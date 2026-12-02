@@ -519,8 +519,11 @@ final class DartsUITests: XCTestCase {
         let advice = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'advice.'")).firstMatch
         tapWhenReachable(app, advice)
         if app.navigationBars["Details"].waitForExistence(timeout: 3) {
-            XCTAssertTrue(app.staticTexts["Confidence"].exists || app.descendants(matching: .any)["Confidence"].exists)
             screenshot(app, "\(prefix)-2-advice-detail")
+            // At large text the numbers are below the fold of the sheet.
+            let confidence = app.staticTexts["Confidence"].firstMatch
+            if !confidence.exists { app.swipeUp() }
+            XCTAssertTrue(confidence.waitForExistence(timeout: 3), "The detail shows the confidence")
             app.buttons["Done"].tap()
         } else {
             XCTFail("The sample data gives no insight and no advice for Anna")
