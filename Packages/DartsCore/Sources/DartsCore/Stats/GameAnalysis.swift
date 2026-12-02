@@ -365,19 +365,17 @@ extension GameAnalysis {
                     counters.finishDarts += 1
                     let target: Segment? = remaining == 50 ? .bull
                         : (remaining <= 40 && remaining % 2 == 0 ? .double(remaining / 2) : nil)
-                    if let target {
+                    // The player aims at the finishing double, unless the screen showed another dart
+                    // (for example 10 D20 from 50 with 3 darts): then the shown dart is the target, and the
+                    // dart is no attempt at the double (owner decision 2026-12-02).
+                    if let target, stored == nil || stored == target {
                         let index = target == .bull ? 25 : remaining / 2
                         counters.doubleAttempts[index] += 1
                         if segment == target { counters.doubleHits[index] += 1 }
-                        // The player aims at the finishing double, unless the screen showed another dart
-                        // (for example 10 D20 from 50 with 3 darts): then the shown dart is the target.
-                        if stored == nil || stored == target {
-                            atOneDartFinish = true
-                            players[p].targetedDarts.append(TargetedDart(segment: segment,
-                                                                         target: Target(segment: target)!,
-                                                                         source: .oneDartFinish,
-                                                                         dartInVisit: position.dartInVisit))
-                        }
+                        atOneDartFinish = true
+                        players[p].targetedDarts.append(TargetedDart(segment: segment, target: Target(segment: target)!,
+                                                                     source: .oneDartFinish,
+                                                                     dartInVisit: position.dartInVisit))
                     }
                 }
             }
