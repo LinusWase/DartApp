@@ -55,7 +55,7 @@ struct SessionSummaryView: View {
                                        description: Text("A session summary shows the completed games of the day."))
             }
         }
-        .navigationTitle(day.formatted(.dateTime.day().month(.abbreviated).year()))
+        .navigationTitle("Session " + day.formatted(.dateTime.day().month(.abbreviated).year()))
         .navigationBarTitleDisplayMode(.inline)
         .task { await stats.refreshIfNeeded(container: context.container) }
         .onChange(of: stats.version, initial: true) { update() }
@@ -78,7 +78,9 @@ struct PlayerSessionSection: View {
             let stats = summary.x01
             LabeledContent("Games", value: summary.games.formatted())
             if stats.x01.darts > 0 {
-                LabeledContent("3-Dart Average", value: stats.threeDartAverage.map(AdviceText.decimal) ?? "–")
+                LabeledContent("3-Dart Average", value: stats.threeDartAverage.map {
+                    AdviceText.decimal($0) + " · \(stats.x01.darts.formatted()) darts"
+                } ?? "–")
                 LabeledContent("Checkout %", value: stats.checkoutPercentage.map {
                     AdviceText.decimal($0) + " % · \(stats.x01.checkoutLegs)/\(stats.x01.finishDarts) darts"
                 } ?? "–")
@@ -86,7 +88,6 @@ struct PlayerSessionSection: View {
                 LabeledContent("100+ / 140+ / 180",
                                value: "\(stats.x01.visits100to139 + stats.x01.visits140to179 + stats.x01.visits180)"
                                    + " / \(stats.x01.visits140to179 + stats.x01.visits180) / \(stats.x01.visits180)")
-                LabeledContent("X01 Darts", value: stats.x01.darts.formatted())
             }
             ForEach(summary.records, id: \.self) { record in
                 HStack(spacing: 12) {

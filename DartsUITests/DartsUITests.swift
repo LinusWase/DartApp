@@ -530,7 +530,7 @@ final class DartsUITests: XCTestCase {
         }
 
         tapWhenReachable(app, app.buttons["statsAdvanced"])
-        XCTAssertTrue(app.navigationBars["Advanced"].waitForExistence(timeout: 5), "The advanced statistics open")
+        XCTAssertTrue(app.navigationBars["Advanced X01"].waitForExistence(timeout: 5), "The advanced statistics open")
         screenshot(app, "\(prefix)-3-advanced")
         app.navigationBars.buttons.firstMatch.tap()
 

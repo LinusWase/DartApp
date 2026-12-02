@@ -12,8 +12,10 @@ struct AdviceItem: Identifiable, Hashable {
     var advice: String
     var reason: String
     var numbers: [Number]
-    /// For example "50 attempts (needs 50)".
+    /// For example "50 darts at D16 (minimum 50)".
     var sample: String
+    /// The sample and the confidence in one short line for the list row, for example "62 darts · Medium confidence".
+    var badge: String
     var confidence: Confidence?
     /// "Assuming you aim at T20" for assumed targets.
     var note: String?
@@ -53,7 +55,12 @@ enum AdviceText {
         return "\(proportion.successes)/\(proportion.attempts) · " + percent(rate)
     }
     static func sample(_ count: Int, _ unit: String, gate: Gate) -> String {
-        "\(count.formatted()) \(unit) (needs \(gate.minimum))"
+        "\(count.formatted()) \(unit) (minimum \(gate.minimum))"
+    }
+
+    /// The short line of a row: the sample and the confidence.
+    static func badge(_ count: Int, _ unit: String, _ confidence: Confidence?) -> String {
+        "\(count.formatted()) \(unit)" + (confidence.map { " · " + AdviceItem.confidenceText($0) + " confidence" } ?? "")
     }
 
     /// The label of the claims from darts at a finish (S level, `STATS_DEFINITIONS.md` §1.4).
@@ -68,7 +75,8 @@ enum AdviceText {
                   unit: String, note: String? = nil) -> AdviceItem {
             AdviceItem(id: insight.id, icon: icon, tone: insight.kind.isNegative ? .weak : .good, title: title,
                        advice: advice, reason: reason, numbers: numbers + cost,
-                       sample: sample(insight.sample, unit, gate: insight.gate), confidence: insight.confidence,
+                       sample: sample(insight.sample, unit, gate: insight.gate),
+                       badge: badge(insight.sample, unit, insight.confidence), confidence: insight.confidence,
                        note: note)
         }
         let n = AdviceItem.Number.init
@@ -176,21 +184,27 @@ enum AdviceText {
                     + (finish ? " at a finish." : " when it is the target."),
                 numbers: [n(zone.label, ratio(zone.proportion)), n("Other doubles", ratio(zone.others))],
                 sample: sample(zone.proportion.attempts, "darts at \(zone.label)", gate: .strengthWeakness),
+                badge: badge(zone.proportion.attempts, "darts at \(zone.label)", zone.proportion.confidence),
                 confidence: zone.proportion.confidence, note: finish ? suggestedNote : nil))
         }
         for drift in aiming.drifts {
             let side = drift.isRight ? "right" : "left"
             let away = drift.isRight ? "left" : "right"
             let assumed = drift.level == .assumed
+            func share(_ count: Int) -> String {
+                "\(count) · " + percent(Double(count) / Double(max(1, drift.right.attempts)))
+            }
             result.append(AdviceItem(
                 id: "drift.\(drift.number).\(drift.level.rawValue)", icon: "arrow.left.and.right.circle",
                 tone: .neutral, title: "Your Misses at \(drift.number)",
-                advice: "When you miss \(drift.number), you mostly hit \(drift.mostHit) (\(side)). "
-                    + "Try to aim a little more to the \(away).",
-                reason: "\(percent(drift.share)) of your darts at a neighbour of \(drift.number) hit \(drift.mostHit).",
-                numbers: [n("\(drift.rightNumber) (right)", "\(drift.right.successes)"),
-                          n("\(drift.leftNumber) (left)", "\(drift.leftHits)")],
-                sample: sample(drift.right.attempts, "darts at a neighbour", gate: AimingAdvice.driftGate),
+                advice: "When you miss \(drift.number), you mostly hit \(drift.mostHit), the number to the \(side) "
+                    + "of \(drift.number) as you face the board. Try to aim a little more to the \(away).",
+                reason: "\(percent(drift.share)) of your darts that hit a number next to \(drift.number) on the board "
+                    + "hit \(drift.mostHit).",
+                numbers: [n("\(drift.rightNumber) (right)", share(drift.right.successes)),
+                          n("\(drift.leftNumber) (left)", share(drift.leftHits))],
+                sample: sample(drift.right.attempts, "darts next to \(drift.number)", gate: AimingAdvice.driftGate),
+                badge: badge(drift.right.attempts, "darts next to \(drift.number)", drift.right.confidence),
                 confidence: drift.right.confidence,
                 note: assumed ? "Assuming you aim at \(drift.assumedTarget?.label ?? "T\(drift.number)") "
                     + "when you have more than 170 left." : "From the darts with a known target (Shanghai, Klockan)."))
@@ -207,6 +221,9 @@ enum AdviceText {
                           n(comparison.worse, ratio(comparison.worseAccuracy))],
                 sample: sample(min(comparison.betterAccuracy.attempts, comparison.worseAccuracy.attempts),
                                "darts at each target", gate: .accuracy),
+                badge: badge(comparison.betterAccuracy.attempts + comparison.worseAccuracy.attempts, "darts",
+                             comparison.worseAccuracy.attempts < comparison.betterAccuracy.attempts
+                                 ? comparison.worseAccuracy.confidence : comparison.betterAccuracy.confidence),
                 confidence: comparison.worseAccuracy.attempts < comparison.betterAccuracy.attempts
                     ? comparison.worseAccuracy.confidence : comparison.betterAccuracy.confidence))
         }
@@ -249,8 +266,11 @@ struct AdviceRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
                     Text(item.advice).font(.subheadline).foregroundStyle(.secondary)
+                    Text(item.badge).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
@@ -315,12 +335,18 @@ struct AdvancedStatsView: View {
                 rate("140+ Visits", stats.visits140, stats.rate140)
                 rate("180s", stats.visits180, stats.rate180)
                 gated("First Dart on Target", stats.firstDartAccuracy, gate: .accuracy, unit: "visits")
-                pressure
             } header: {
                 Text("Scoring")
             } footer: {
-                Text("Rates count all complete visits, also busts (\(stats.completeVisits.formatted()) visits). "
-                     + "First dart on target uses Shanghai and Klockan, where the target is known.")
+                Text("The visit rates use your X01 visits, also busts. First dart on target uses Shanghai and Klockan, "
+                     + "where the target is known.")
+            }
+            Section {
+                pressure
+            } header: {
+                Text("When an Opponent Is on a Finish")
+            } footer: {
+                Text(pressureText)
             }
             Section {
                 gated("Checkout Chances Taken", stats.checkoutEfficiency, gate: AdvancedStats.checkoutEfficiencyGate,
@@ -352,7 +378,7 @@ struct AdvancedStatsView: View {
                      + "Darts per leg: the average of your won legs ± the spread.")
             }
         }
-        .navigationTitle("Advanced")
+        .navigationTitle("Advanced X01")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {
             if !subtitle.isEmpty {
@@ -364,7 +390,9 @@ struct AdvancedStatsView: View {
 
     /// A count and its rate in percent (`AdvancedStats.rate100` …), or "–" without visits.
     private func rate(_ title: String, _ count: Int, _ rate: Double?) -> some View {
-        LabeledContent(title, value: rate.map { "\(count.formatted()) · " + AdviceText.percent($0 / 100) } ?? "–")
+        LabeledContent(title, value: rate.map {
+            "\(count.formatted()) of \(stats.completeVisits.formatted()) · " + AdviceText.percent($0 / 100)
+        } ?? "–")
     }
 
     private func gated(_ title: String, _ proportion: Proportion, gate: Gate, unit: String) -> some View {
@@ -380,26 +408,25 @@ struct AdvancedStatsView: View {
     @ViewBuilder private var pressure: some View {
         if let under = stats.underPressure, let calm = stats.withoutPressure, Gate.visits.passes(under.count),
            Gate.visits.passes(calm.count) {
-            VStack(alignment: .leading, spacing: 4) {
-                LabeledContent("Under Pressure", value: AdviceText.decimal(under.mean) + " a visit")
-                LabeledContent("Without Pressure", value: AdviceText.decimal(calm.mean) + " a visit")
-                Text(pressureText).font(.subheadline).foregroundStyle(.secondary)
-            }
+            LabeledContent("Opponent on a Finish",
+                           value: AdviceText.decimal(under.mean) + " a visit · \(under.count.formatted()) visits")
+            LabeledContent("Other Visits", value: AdviceText.decimal(calm.mean) + " a visit · \(calm.count.formatted()) visits")
         } else if stats.underPressure == nil {
             // Only visits while an opponent is on a finish count: solo games never fill this row.
-            LabeledContent("Under Pressure", value: "Needs games with opponents")
+            LabeledContent("Opponent on a Finish", value: "Needs games with opponents")
         } else {
             // The smaller group decides: both groups need the gate.
             let smaller = min(stats.underPressure?.count ?? 0, stats.withoutPressure?.count ?? 0)
-            LabeledContent("Under Pressure", value: "Not enough data yet (\(Gate.visits.progress(smaller)) visits)")
+            LabeledContent("Opponent on a Finish", value: "Not enough data yet (\(Gate.visits.progress(smaller)) visits)")
         }
     }
 
     private var pressureText: String {
         switch stats.pressureDifference {
-        case .higher: "You score clearly more when an opponent is on a finish."
-        case .lower: "You score clearly less when an opponent is on a finish."
-        case .unclear, nil: "No clear difference when an opponent is on a finish."
+        case .higher: "You score clearly more when an opponent can finish the leg."
+        case .lower: "You score clearly less when an opponent can finish the leg."
+        case .unclear: "The difference is not clear: it can be chance (95 % intervals)."
+        case nil: "Your X01 visits with more than 170 left, while an opponent can finish the leg, against the other visits."
         }
     }
 }

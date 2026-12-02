@@ -211,7 +211,7 @@ struct PlayerProfileSections: View {
         } footer: {
             Text(report.insights.isEmpty
                  ? "An insight needs enough X01 darts and a clear difference. Play more X01 games."
-                 : "The most costly first. Tap an insight for the numbers.")
+                 : "The weakness that costs you the most darts first. Tap an insight for the numbers.")
         }
         .accessibilityIdentifier("profileInsights")
     }
