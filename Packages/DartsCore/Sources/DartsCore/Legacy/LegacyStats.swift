@@ -151,6 +151,8 @@ public struct LegacyStatsPlayer: Hashable, Sendable, Codable {
 public struct LegacyStatsFile: Hashable, Sendable, Codable {
     public static let kind = "legacyStats"
     public static let currentFormatVersion = 1
+    /// The largest count that the file can contain (protects the derived counts from an overflow).
+    public static let maximumCount = 10_000_000
 
     public var formatVersion: Int
     public var kind: String
@@ -213,6 +215,7 @@ public struct LegacyStatsFile: Hashable, Sendable, Codable {
                           s.visits.range60to99, s.visits.range100to139, s.visits.range140to179, s.visits.count180,
                           s.checkout.highest, s.checkout.bestLegDarts ?? 0] + Array(s.segments.counts.values)
             try check(counts.allSatisfy { $0 >= 0 }, "a number is negative.")
+            try check(counts.allSatisfy { $0 <= Self.maximumCount }, "a number is more than \(Self.maximumCount).")
             let decimals = [s.darts.averagePerMatch ?? 0, s.averages.threeDart, s.averages.first9]
             try check(decimals.allSatisfy { $0 >= 0 && $0.isFinite }, "an average is negative.")
             for (label, percent) in [("Double %", s.darts.doublePercent), ("Triple %", s.darts.triplePercent),
@@ -225,6 +228,12 @@ public struct LegacyStatsFile: Hashable, Sendable, Codable {
             try check(s.checkout.highest <= 170, "the highest checkout is more than 170.")
             try check(s.averages.threeDart <= 180 && s.averages.first9 <= 180, "an average is more than 180.")
             try check(s.legs.won == 0 || s.checkout.percent > 0, "legs were won, so Checkout % must be more than 0.")
+            if s.legs.won == 0 {
+                try check(s.checkout.percent == 0, "no legs were won, so Checkout % must be 0.")
+                try check(s.checkout.bestLegDarts == nil, "no legs were won, so there is no best leg.")
+            } else if let best = s.checkout.bestLegDarts {
+                try check(best >= 1, "the best leg must be 1 dart or more.")
+            }
             for key in s.segments.counts.keys {
                 try check(LegacyStats.segment(forKey: key) != nil, "unknown segment key '\(key)'.")
             }
@@ -250,6 +259,7 @@ extension PlayerStats {
         gamesPlayed += s.matches.played
         wins += s.matches.won
         darts += s.darts.total
+        legacyDarts += s.darts.total
         doublesHit += s.doublesHit
         triplesHit += s.triplesHit
         for (key, count) in s.segments.counts {

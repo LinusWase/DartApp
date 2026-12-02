@@ -17,8 +17,10 @@ nonisolated struct StatsReport: Sendable {
     /// True if a selected player has old-app stats (also when the filter does not include them).
     var selectedHaveLegacy = false
 
-    /// True if the numbers include old-app stats.
-    var includesLegacy: Bool { players.contains(where: \.includesLegacy) || everyone.contains(where: \.includesLegacy) }
+    /// True if the numbers of the selected players include old-app stats.
+    var includesLegacy: Bool { players.contains(where: \.includesLegacy) }
+    /// True if the leaderboard (all players) includes old-app stats.
+    var leaderboardIncludesLegacy: Bool { everyone.contains(where: \.includesLegacy) }
 
     nonisolated static func calculate(_ analyses: [GameAnalysis], filter: StatsFilter,
                                       granularity: StatsEngine.Granularity,

@@ -65,8 +65,8 @@ nonisolated enum BackupService {
                                    segment: $0.segmentCode, timestamp: $0.timestamp)
                     })
             },
-            // Without old-app stats, the file stays the same as before this feature.
-            legacyStats: legacy.isEmpty ? nil : legacy.map {
+            // Always written (an empty list means: no old-app stats). A file without the key is from before the feature.
+            legacyStats: legacy.map {
                 BackupLegacyStats(id: $0.id, playerID: $0.playerID, legacyName: $0.legacyName, source: $0.source,
                                   capturedAt: $0.capturedAt, importedAt: $0.importedAt, stats: $0.stats)
             })
@@ -108,14 +108,20 @@ nonisolated enum BackupService {
     /// What a merge would add. Changes nothing.
     static func preview(_ file: BackupFile, mode: ImportMode, context: ModelContext) throws -> ImportResult {
         guard mode == .merge else {
-            return ImportResult(playersAdded: file.players.count, gamesAdded: file.games.count)
+            return ImportResult(playersAdded: file.players.count, gamesAdded: file.games.count,
+                                legacyAdded: file.legacyStats?.count ?? 0)
         }
         let playerIDs = Set(try context.fetch(FetchDescriptor<Player>()).map(\.id))
         let gameIDs = Set(try context.fetch(FetchDescriptor<Game>()).map(\.id))
         let newPlayers = file.players.filter { !playerIDs.contains($0.id) }.count
         let newGames = file.games.filter { !gameIDs.contains($0.id) }.count
+        let local = try context.fetch(FetchDescriptor<LegacyPlayerStats>())
+        let localPlayers = Set(local.map(\.playerID))
+        let localIDs = Set(local.map(\.id))
+        let newLegacy = (file.legacyStats ?? []).filter { !localPlayers.contains($0.playerID) && !localIDs.contains($0.id) }.count
         return ImportResult(playersAdded: newPlayers, gamesAdded: newGames,
-                            playersSkipped: file.players.count - newPlayers, gamesSkipped: file.games.count - newGames)
+                            playersSkipped: file.players.count - newPlayers, gamesSkipped: file.games.count - newGames,
+                            legacyAdded: newLegacy)
     }
 
     /// Imports a validated file in one save. If something fails, the store does not change.
@@ -139,7 +145,10 @@ nonisolated enum BackupService {
         case .replaceAll:
             for game in try context.fetch(FetchDescriptor<Game>()) { context.delete(game) }
             for player in try context.fetch(FetchDescriptor<Player>()) { context.delete(player) }
-            for record in try context.fetch(FetchDescriptor<LegacyPlayerStats>()) { context.delete(record) }
+            // A backup from before the old-app stats feature has no list: keep the records on this iPhone.
+            if file.legacyStats != nil {
+                for record in try context.fetch(FetchDescriptor<LegacyPlayerStats>()) { context.delete(record) }
+            }
         case .merge:
             existingPlayers = Set(try context.fetch(FetchDescriptor<Player>()).map(\.id))
             existingGames = Set(try context.fetch(FetchDescriptor<Game>()).map(\.id))
@@ -188,7 +197,7 @@ nonisolated enum BackupService {
         // without old-app stats on this iPhone (a unique ID upserts, so a known record ID is skipped too).
         var legacyPlayers = Set<UUID>()
         var legacyIDs = Set<UUID>()
-        if mode == .merge {
+        if mode == .merge || file.legacyStats == nil {
             let local = try context.fetch(FetchDescriptor<LegacyPlayerStats>())
             legacyPlayers = Set(local.map(\.playerID))
             legacyIDs = Set(local.map(\.id))

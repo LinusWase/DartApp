@@ -38,7 +38,7 @@ import Testing
     }
 
     /// Each change makes the file invalid.
-    @Test(arguments: 0..<12)
+    @Test(arguments: 0..<16)
     func rejectsBadFiles(change: Int) throws {
         var stats = Self.sample
         var file = Self.file()
@@ -55,6 +55,10 @@ import Testing
         case 9: stats.checkout.percent = 0                              // legs won, but no checkout %
         case 10: file.players.append(LegacyStatsPlayer(name: "ANNA", stats: stats)) // duplicate name
         case 11: stats.visits.highest = 181
+        case 12: stats.checkout.bestLegDarts = 0
+        case 13: stats.legs.won = 0                                      // no legs won, but Checkout % and best leg
+        case 14: stats.legs.won = 0; stats.checkout.percent = 0            // no legs won, but a best leg
+        case 15: stats.legs.played = 20_000_000
         default: break
         }
         if change != 10 { file.players[0].stats = stats }
@@ -125,6 +129,23 @@ import Testing
         #expect(stats.x01.highestVisit == 140 && stats.x01.highestCheckout == 96)
         #expect(stats.count(of: .bounceOut) == 0 && stats.count(of: .miss) == 100)
         #expect(stats.legacySegmentCounts[Segment.single(20).statsIndex] == 500)
+    }
+
+    @Test func noLegsWonIsValidWithoutCheckout() throws {
+        var stats = Self.sample
+        stats.legs.won = 0
+        stats.checkout.percent = 0
+        stats.checkout.bestLegDarts = nil
+        try Self.file(stats).validate()
+    }
+
+    @Test func bounceOutPercentageUsesNewDartsOnly() {
+        // New: 1 bounce-out in 3 darts. Legacy: 900 darts without bounce-outs.
+        let analyses = StatsEngine.analyze([game([.bounceOut, .single(20), .single(20)])])
+        let stats = StatsEngine.playerStats(analyses, filter: StatsFilter(gameType: .x01Combined, playerIDs: [anna]),
+                                            legacy: [anna: Self.sample])[0]
+        #expect(stats.darts == 903 && stats.legacyDarts == 900)
+        #expect(stats.bounceOutPercentage.map { abs($0 - 100.0 / 3) < 0.0001 } == true)
     }
 
     @Test func newOnly() {

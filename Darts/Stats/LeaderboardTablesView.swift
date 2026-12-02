@@ -58,7 +58,7 @@ struct LeaderboardTablesView: View {
                     }
                 }
             }
-            if report.includesLegacy {
+            if report.leaderboardIncludesLegacy {
                 Section {
                     Label("Includes stats imported from the old app.", systemImage: "clock.arrow.circlepath")
                         .font(.footnote).foregroundStyle(.secondary)

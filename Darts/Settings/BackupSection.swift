@@ -188,11 +188,16 @@ private struct ImportChoiceView: View {
                     LabeledContent("Players", value: "\(file.players.count)")
                     LabeledContent("Games", value: "\(file.games.count)")
                     LabeledContent("Darts", value: "\(file.games.reduce(0) { $0 + $1.darts.count })")
+                    if let legacy = file.legacyStats, !legacy.isEmpty {
+                        LabeledContent("Old app stats", value: legacy.count == 1 ? "1 player" : "\(legacy.count) players")
+                    }
                 }
                 Section {
                     Button("Merge") { onChoose(.merge) }
                 } footer: {
-                    Text("Adds \(mergePreview.playersAdded) players and \(mergePreview.gamesAdded) games that are not on this iPhone. Keeps all data on this iPhone.")
+                    Text("Adds \(mergePreview.playersAdded) players and \(mergePreview.gamesAdded) games that are not on this iPhone"
+                         + (mergePreview.legacyAdded > 0 ? ", and old app stats for \(mergePreview.legacyAdded) players" : "")
+                         + ". Keeps all data on this iPhone.")
                 }
                 Section {
                     Button("Replace All…", role: .destructive) {
@@ -200,7 +205,8 @@ private struct ImportChoiceView: View {
                         showReplaceConfirmation = true
                     }
                 } footer: {
-                    Text("Deletes all data on this iPhone, then adds the content of the backup.")
+                    Text("Deletes all data on this iPhone, then adds the content of the backup"
+                         + ((file.legacyStats?.isEmpty ?? true) ? "." : ", also old app stats for \(file.legacyStats!.count) players."))
                 }
             }
             .disabled(isWorking)
@@ -227,7 +233,9 @@ private struct ImportChoiceView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("All players, games and darts on this iPhone will be deleted and replaced by the backup. You cannot undo this. Type REPLACE to confirm.")
+                Text(file.legacyStats == nil
+                     ? "All players, games and darts on this iPhone will be deleted and replaced by the backup. The old app stats stay (this backup has none). You cannot undo this. Type REPLACE to confirm."
+                     : "All players, games, darts and old app stats on this iPhone will be deleted and replaced by the backup. You cannot undo this. Type REPLACE to confirm.")
             }
             .alert("Not Replaced", isPresented: $showWrongText) {
                 Button("OK") {}

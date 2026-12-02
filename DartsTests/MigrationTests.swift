@@ -3,6 +3,12 @@ import SwiftData
 import Testing
 @testable import Darts
 
+/// The migration plan of the app of version 1.
+private enum Version1Plan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
+    static var stages: [MigrationStage] { [] }
+}
+
 /// A store of schema version 1 opens with version 2 and keeps all data.
 @MainActor
 @Suite struct MigrationTests {
@@ -12,16 +18,21 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("store.sqlite")
 
-        // Write data with the frozen version 1 schema.
+        // Write data with the frozen version 1 schema, as the app of version 1 did
+        // (its migration plan had only version 1, and no CloudKit).
         let playerID = UUID()
         let gameID = UUID()
+        let completed = Date(timeIntervalSinceReferenceDate: 800_000_000)
         do {
             let schema = Schema(versionedSchema: SchemaV1.self)
-            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+            let configuration = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
+            let container = try ModelContainer(for: schema, migrationPlan: Version1Plan.self, configurations: [configuration])
             let context = container.mainContext
-            context.insert(SchemaV1.Player(id: playerID, name: "Anna", colorName: "green"))
+            context.insert(SchemaV1.Player(id: playerID, name: "Anna", colorName: "green", emoji: "🎯", isArchived: true))
             let game = SchemaV1.Game(id: gameID, modeRaw: "x01", configData: Data("{}".utf8), playerIDs: [playerID],
-                                     statusRaw: "inProgress")
+                                     statusRaw: "completed", isImported: true)
+            game.completedAt = completed
+            game.winnerIDs = [playerID]
             context.insert(game)
             let dart = SchemaV1.DartThrow(playerID: playerID, sequence: 0, setIndex: 0, legIndex: 0, visitIndex: 0,
                                           dartInVisit: 0, segmentCode: "T20")
@@ -35,8 +46,11 @@ import Testing
         let context = ModelContext(container)
         let players = try context.fetch(FetchDescriptor<Player>())
         #expect(players.map(\.id) == [playerID])
+        #expect(players.first?.emoji == "🎯" && players.first?.isArchived == true)
         let game = try #require(try context.fetch(FetchDescriptor<Game>()).first)
         #expect(game.id == gameID && game.darts.map(\.segmentCode) == ["T20"])
+        #expect(game.statusRaw == "completed" && game.completedAt == completed && game.winnerIDs == [playerID])
+        #expect(game.isImported && game.playerIDs == [playerID])
         #expect(try context.fetchCount(FetchDescriptor<LegacyPlayerStats>()) == 0)
 
         // The new model works in the migrated store.

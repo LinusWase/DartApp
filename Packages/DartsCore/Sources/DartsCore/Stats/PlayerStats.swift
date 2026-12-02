@@ -20,6 +20,8 @@ public struct PlayerStats: Hashable, Sendable {
     public var visits = 0
     /// True if the statistics include imported old-app stats.
     public var includesLegacy = false
+    /// The part of `darts` that comes from imported old-app stats.
+    public var legacyDarts = 0
     public var x01 = X01Counters()
     public var cricket = CricketCounters()
     public var shanghai = ShanghaiCounters()
@@ -73,8 +75,9 @@ public struct PlayerStats: Hashable, Sendable {
     /// Darts per match = darts ÷ matches (games) played.
     public var dartsPerMatch: Double? { Self.ratio(darts, gamesPlayed) }
 
-    /// Bounce-out % = bounce-outs ÷ darts × 100.
-    public var bounceOutPercentage: Double? { Self.ratio(count(of: .bounceOut), darts, times: 100) }
+    /// Bounce-out % = bounce-outs ÷ darts × 100, with the darts of this app only
+    /// (the old app counted bounce-outs as misses).
+    public var bounceOutPercentage: Double? { Self.ratio(count(of: .bounceOut), darts - legacyDarts, times: 100) }
 
     // MARK: - X01
 

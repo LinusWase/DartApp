@@ -143,7 +143,9 @@ private struct LegacyImportPreview: View {
                         LabeledContent("Legs", value: "\(s.legs.won) won of \(s.legs.played)")
                         LabeledContent("3-dart average", value: s.averages.threeDart.formatted(.number.precision(.fractionLength(2))))
                         LabeledContent("Darts", value: s.darts.total.formatted())
-                        ForEach(pending.warnings.filter { $0.playerName == entry.name }, id: \.self) { warning in
+                        ForEach(pending.warnings.filter {
+                            $0.playerName == entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        }, id: \.self) { warning in
                             Label(warning.message, systemImage: "exclamationmark.triangle")
                                 .font(.footnote).foregroundStyle(.orange)
                         }

@@ -8,6 +8,18 @@ This document describes the backup file of the Darts app. The format version is 
 - The encoding is UTF-8. The JSON is compact (no line breaks). The keys are sorted.
 - The code is in `Packages/DartsCore/Sources/DartsCore/Backup/` (`BackupFile`, `BackupValidator`) and `Darts/Persistence/BackupService.swift`.
 
+## Legacy record
+
+| Key | Type | Description |
+|---|---|---|
+| `id` | UUID string | The unique ID of the record. |
+| `playerID` | UUID string | The player. Must be in `players`. At most one record for each player. |
+| `legacyName` | string | The name in the old app. |
+| `source` | string | The name of the old app. |
+| `capturedAt` | string | The date of the screenshots, `YYYY-MM-DD`. |
+| `importedAt` | date | The time of the import. |
+| `stats` | object | The numbers, with the keys `matches`, `legs`, `darts`, `averages`, `visits`, `checkout` and `segments` as in `docs/LEGACY_STATS_FORMAT.md`. |
+
 ## Dates
 
 Each date is a number: the seconds since 2001-01-01 00:00:00 UTC (the Apple reference date). The number has a fraction. This format keeps each date exactly in a round trip.
@@ -23,6 +35,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `appVersion` | string | The app version that wrote the file, for example `1.0 (1)`. Only for information. |
 | `players` | array of player | All players, also archived players. |
 | `games` | array of game | All games, completed and in progress. |
+| `legacyStats` | array of legacy record, or absent | The imported statistics of the old app (SPEC §7.4). An empty list means: no old-app stats. Files from before this feature do not have the key. |
 
 ## Player
 
@@ -119,6 +132,12 @@ The app examines the complete file before it changes data. If one check fails, t
 6. The app replays each game with the rules engine. The player and the position of each dart must agree with the engine. No dart can come after the end of the match.
 7. A completed game must have the stored winners in 1st place and must have `completedAt`. A game in progress must not have a 1st place and must not have `completedAt`.
 8. A completed game can have darts after the dart that decided 1st place. These darts are the play on for the next places. The app replays them with the rules engine.
+
+## Old-app stats in an import
+
+- **Merge**: the app adds a legacy record only for a player who has no old-app stats on the iPhone.
+- **Replace all**: the app replaces all old-app stats with the records of the file. If the file has no `legacyStats` key (a backup from an older app version), the app keeps the old-app stats on the iPhone.
+- An older app version that does not know `legacyStats` ignores the key. The format version stays 1, because the key is optional.
 
 ## Import
 

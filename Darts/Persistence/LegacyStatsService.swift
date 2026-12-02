@@ -108,7 +108,9 @@ nonisolated enum LegacyStatsService {
                 }
                 let old = try context.fetch(FetchDescriptor<LegacyPlayerStats>(predicate: #Predicate { $0.playerID == playerID }))
                 for record in old { context.delete(record) }
-                context.insert(LegacyPlayerStats(playerID: playerID, legacyName: entry.name, source: file.source,
+                context.insert(LegacyPlayerStats(playerID: playerID,
+                                                 legacyName: entry.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                 source: file.source,
                                                  capturedAt: file.capturedAt, importedAt: now, stats: entry.stats))
                 playerIDs.append(playerID)
             }

@@ -97,6 +97,18 @@ import Testing
         var again = try BackupService.makeBackup(context: ModelContext(target))
         again.exportedAt = backup.exportedAt
         #expect(again == backup)
+        // Replace All with a backup from before the feature (no legacyStats key) keeps the records.
+        var older = backup
+        older.legacyStats = nil
+        try BackupService.importBackup(older, mode: .replaceAll, context: target.mainContext)
+        #expect(try ModelContext(target).fetchCount(FetchDescriptor<LegacyPlayerStats>()) == 1)
+        // Replace All with an empty list removes them.
+        var none = backup
+        none.legacyStats = []
+        try BackupService.importBackup(none, mode: .replaceAll, context: target.mainContext)
+        #expect(try ModelContext(target).fetchCount(FetchDescriptor<LegacyPlayerStats>()) == 0)
+        try BackupService.importBackup(backup, mode: .replaceAll, context: target.mainContext)
+        #expect(try BackupService.preview(backup, mode: .merge, context: target.mainContext).legacyAdded == 0)
         // Merge again: no second record for the player.
         let merge = try BackupService.importBackup(backup, mode: .merge, context: target.mainContext)
         #expect(merge.legacyAdded == 0)
