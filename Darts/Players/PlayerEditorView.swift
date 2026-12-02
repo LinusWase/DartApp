@@ -22,6 +22,8 @@ struct PlayerEditorView: View {
     @State private var favouriteDouble: Int?
     /// The `Segment.code` of the usual scoring target, or `nil` for "Not Set".
     @State private var usualTarget: String?
+    /// The learned checkout profile for the summary, calculated off the main thread. `nil` until it is ready.
+    @State private var learned: (profile: CheckoutProfile?, usualTarget: String?)?
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -115,6 +117,16 @@ struct PlayerEditorView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+            .task(id: [stats.hasLoaded ? String(stats.version) : "", usualTarget ?? ""]) {
+                guard let player, stats.hasLoaded else { return }
+                let request = CheckoutProfileRequest.learned(playerID: player.id,
+                                                             usualScoringTarget: usualTarget.flatMap(Segment.init(code:)))
+                let analyses = stats.analyses
+                let target = usualTarget
+                let profile = await Task.detached(priority: .userInitiated) { request.resolve(analyses: analyses) }.value
+                guard !Task.isCancelled else { return }
+                learned = (profile, target)
+            }
             .onAppear {
                 if let player {
                     name = player.name
@@ -178,9 +190,9 @@ struct PlayerEditorView: View {
 
     /// What the app learned for the player, for example "Now: aims at 19, best doubles D16 and D8."
     private var learnedSummary: String? {
-        guard let player else { return nil }
-        guard stats.hasLoaded else { return nil }
-        guard let profile = stats.learnedCheckoutProfile(for: player.id) else {
+        guard player != nil else { return nil }
+        guard stats.hasLoaded, let learned, learned.usualTarget == usualTarget else { return nil }
+        guard let profile = learned.profile else {
             return "Now: not enough X01 darts yet, so the routes are standard."
         }
         let best = (Array(1...20) + [25])

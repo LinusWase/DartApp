@@ -1,3 +1,5 @@
+import Foundation
+
 /// What a player likes to throw, for personal checkout routes (X01).
 ///
 /// - `scoringNumber`: the number that the player aims at to score and to set up a finish (20 for most players).
@@ -185,5 +187,41 @@ public struct CheckoutPlanner: Hashable, Sendable {
         }
         tables.append(best)
         return tables
+    }
+}
+
+extension CheckoutProfile {
+    /// Games of the last this many days count two times in the learned profile.
+    public static let recentDays = 90
+
+    /// The learned profile of a player (SPEC §6.1, `docs/STATS_DEFINITIONS.md` §3.4), or `nil` with too little
+    /// data. It adds the counters of all completed games in `analyses` and gives them to `learned(from:sample:)`.
+    ///
+    /// - The X01 counters of the X01 games (scoring triples, darts at a finish).
+    /// - The darts with a known double ring (K level: Klockan "Doubles only", training) count in the double rates.
+    /// - Games of the last `recentDays` days count two times. The minimums count each dart one time.
+    /// - A usual scoring target with a number from 1 to 20 (A level) is the scoring number, also without other data.
+    public static func learned(playerID: UUID, analyses: [GameAnalysis], now: Date,
+                               usualScoringTarget: Segment? = nil) -> CheckoutProfile? {
+        let recent = now.addingTimeInterval(-Double(recentDays) * 86_400)
+        var weighted = X01Counters()
+        var sample = X01Counters()
+        for analysis in analyses {
+            guard let player = analysis.player(playerID) else { continue }
+            var counters = analysis.modeID == X01State.modeID ? player.x01 ?? X01Counters() : X01Counters()
+            for dart in player.targetedDarts where dart.level == .known && dart.target.ring == .double {
+                counters.doubleAttempts[dart.target.number] += 1
+                if dart.isHit { counters.doubleHits[dart.target.number] += 1 }
+            }
+            sample.add(counters)
+            weighted.add(counters)
+            if analysis.date >= recent { weighted.add(counters) }
+        }
+        var profile = learned(from: weighted, sample: sample)
+        if let number = usualScoringTarget?.number, (1...20).contains(number) {
+            profile = profile ?? CheckoutProfile()
+            profile?.scoringNumber = number
+        }
+        return profile
     }
 }

@@ -40,30 +40,32 @@ extension Player {
 /// The text of a double for the pickers: "D16" or "Bull".
 func doubleTitle(_ number: Int) -> String { number == 25 ? "Bull" : "D\(number)" }
 
-extension StatsStore {
-    /// The checkout profile that the app learned for a player from all completed X01 games.
-    /// Games of the last 90 days count two times, so that the profile follows a change of style.
-    /// `nil` when there is too little data (`CheckoutProfile.learned(from:)`).
-    func learnedCheckoutProfile(for playerID: UUID, now: Date = .now) -> CheckoutProfile? {
-        let recent = now.addingTimeInterval(-90 * 86_400)
-        var weighted = X01Counters()
-        var sample = X01Counters()
-        for analysis in analyses where analysis.modeID == X01State.modeID {
-            guard let x01 = analysis.player(playerID)?.x01 else { continue }
-            sample.add(x01)
-            weighted.add(x01)
-            if analysis.date >= recent { weighted.add(x01) }
-        }
-        // The minimum data counts each dart one time.
-        return CheckoutProfile.learned(from: weighted, sample: sample)
-    }
+/// What the checkout planner of a player needs, as plain values. The app makes it on the main thread and
+/// resolves it off the main thread, because the learned profile reads all analyses.
+nonisolated enum CheckoutProfileRequest: Sendable, Hashable {
+    case standard
+    case learned(playerID: UUID, usualScoringTarget: Segment?)
+    case chosen(CheckoutProfile)
 
-    /// The checkout profile for a player under the player's checkout style, or `nil` for the standard routes.
-    func checkoutProfile(for player: PlayerSnapshot) -> CheckoutProfile? {
-        switch player.checkoutStyle {
+    /// The profile, or `nil` for the standard routes. `analyses` are all analyses of the store.
+    func resolve(analyses: [GameAnalysis], now: Date = .now) -> CheckoutProfile? {
+        switch self {
         case .standard: nil
-        case .learned: learnedCheckoutProfile(for: player.id)
-        case .chosen: CheckoutProfile.chosen(scoringNumber: player.scoringNumber, favouriteDouble: player.favouriteDouble)
+        case .learned(let playerID, let usualScoringTarget):
+            CheckoutProfile.learned(playerID: playerID, analyses: analyses, now: now,
+                                    usualScoringTarget: usualScoringTarget)
+        case .chosen(let profile): profile
+        }
+    }
+}
+
+extension PlayerSnapshot {
+    /// The checkout profile request under the player's checkout style.
+    var checkoutProfileRequest: CheckoutProfileRequest {
+        switch checkoutStyle {
+        case .standard: .standard
+        case .learned: .learned(playerID: id, usualScoringTarget: usualScoringTarget)
+        case .chosen: .chosen(CheckoutProfile.chosen(scoringNumber: scoringNumber, favouriteDouble: favouriteDouble))
         }
     }
 }

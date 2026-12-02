@@ -1,3 +1,4 @@
+import DartsCore
 import SwiftUI
 
 /// The avatar colours. The raw value is stored in `Player.colorName`. Do not change raw values.
@@ -46,6 +47,8 @@ struct PlayerSnapshot: Identifiable, Hashable {
     var checkoutStyle = CheckoutStyle.learned
     var scoringNumber = 20
     var favouriteDouble: Int?
+    /// The usual scoring target (`Player.usualScoringTargetCode`), or `nil`.
+    var usualScoringTarget: Segment?
 
     init(id: UUID, name: String, colorName: String, emoji: String?) {
         self.id = id
@@ -59,6 +62,7 @@ struct PlayerSnapshot: Identifiable, Hashable {
         checkoutStyle = player.checkoutStyle
         scoringNumber = player.scoringNumber
         favouriteDouble = player.favouriteDouble
+        usualScoringTarget = player.usualScoringTargetCode.flatMap(Segment.init(code:))
     }
 
     /// A placeholder for a player that is not in the store.

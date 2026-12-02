@@ -49,10 +49,14 @@ struct X01GameView: View {
         // The learned profiles change when the statistics load. A planner builds its tables off the main thread.
         .task(id: stats.version) {
             let outRule = session.config.outRule
-            let profiles = session.players.map { stats.checkoutProfile(for: $0) }
+            let requests = session.players.map(\.checkoutProfileRequest)
+            let analyses = stats.analyses
             let made = await Task.detached(priority: .userInitiated) {
-                profiles.map { profile in profile.map { CheckoutPlanner(outRule: outRule, profile: $0) } }
+                requests.map { request in
+                    request.resolve(analyses: analyses).map { CheckoutPlanner(outRule: outRule, profile: $0) }
+                }
             }.value
+            guard !Task.isCancelled else { return }
             if session.state.currentVisit.count == 0 {
                 planners = made
             } else {

@@ -167,3 +167,65 @@ import Testing
         #expect(state.checkoutRoute(forPlayer: 0, planner: planner) == [.double(19)])
     }
 }
+
+/// The learned profile from the analyses (PLAN.md §2.5): known doubles and the usual scoring target.
+@Suite struct LearnedProfileExtensionTests {
+    static let anna = UUID()
+    static let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    static func game<C: Encodable>(_ mode: String, _ config: C, daysAgo: Double = 1, _ darts: [Segment]) -> GameAnalysis {
+        GameAnalysis.analyze(StatsGameInput(id: UUID(), modeID: mode, configData: try! JSONEncoder().encode(config),
+                                            playerIDs: [anna], date: now.addingTimeInterval(-daysAgo * 86_400),
+                                            darts: darts))!
+    }
+
+    /// Klockan "Doubles only": D1 to D20 in 20 darts (K darts with a known double ring).
+    static let klockanDoubles = game("klockan", KlockanConfig(variant: .doublesOnly), (1...20).map { Segment.double($0) })
+    /// X01 scoring: 30 triples of 19 in the scoring phase.
+    static let nineteens = game("x01", X01Config(startScore: 2001), Array(repeating: .triple(19), count: 30))
+
+    /// A learned profile with known doubles and a usual target, for the route checks.
+    static let example = CheckoutProfile.learned(playerID: anna, analyses: [klockanDoubles, nineteens], now: now,
+                                                 usualScoringTarget: .triple(18))!
+
+    @Test func knownDoublesCountInTheDoubleRates() throws {
+        #expect(CheckoutProfile.learned(playerID: Self.anna, analyses: [], now: Self.now) == nil)
+        let profile = try #require(CheckoutProfile.learned(playerID: Self.anna, analyses: [Self.klockanDoubles],
+                                                           now: Self.now))
+        #expect(profile.averageRate == 1 && profile.scoringNumber == 20, "20 known double darts pass the minimum")
+        // Klockan "standard" darts have no known ring: they do not count.
+        let standard = Self.game("klockan", KlockanConfig(), (1...20).map { Segment.double($0) })
+        #expect(CheckoutProfile.learned(playerID: Self.anna, analyses: [standard], now: Self.now) == nil)
+    }
+
+    @Test func recentGamesCountTwoTimes() throws {
+        // 20 misses at D1 long ago, 20 hits (D1…D20) recently: the weighted average is 40 ÷ 60.
+        let old = Self.game("klockan", KlockanConfig(variant: .doublesOnly), daysAgo: 200,
+                            Array(repeating: .miss, count: 20))
+        let profile = try #require(CheckoutProfile.learned(playerID: Self.anna, analyses: [old, Self.klockanDoubles],
+                                                           now: Self.now))
+        #expect(abs(profile.averageRate - 40.0 / 60) < 1e-9)
+    }
+
+    @Test func usualTargetIsTheScoringNumber() throws {
+        #expect(CheckoutProfile.learned(playerID: Self.anna, analyses: [Self.nineteens], now: Self.now)?.scoringNumber == 19)
+        let usual = try #require(CheckoutProfile.learned(playerID: Self.anna, analyses: [Self.nineteens], now: Self.now,
+                                                         usualScoringTarget: .triple(18)))
+        #expect(usual.scoringNumber == 18, "The usual target wins over the learned number")
+        #expect(CheckoutProfile.learned(playerID: Self.anna, analyses: [], now: Self.now,
+                                        usualScoringTarget: .single(16))?.scoringNumber == 16)
+        #expect(CheckoutProfile.learned(playerID: Self.anna, analyses: [], now: Self.now,
+                                        usualScoringTarget: .bull) == nil, "The bull is no scoring number")
+    }
+
+    @Test func extendedProfileKeepsAllRoutesLegal() {
+        CheckoutProfileTests.forAllRoutes(Self.example) { outRule, darts, score, personal, standard in
+            #expect((personal == nil) == (standard == nil), "\(outRule) \(score): \(String(describing: personal))")
+            guard let personal else { return }
+            #expect(personal.count <= darts)
+            #expect(personal.reduce(0) { $0 + $1.score } == score, "\(score): \(personal)")
+            #expect(personal.allSatisfy { $0.isHit && $0.isValid })
+            #expect(outRule.finishes(with: personal.last!), "\(score): \(personal)")
+        }
+    }
+}
