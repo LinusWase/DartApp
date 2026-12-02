@@ -204,7 +204,7 @@ struct StatsView: View {
                 StatsDashboard(filter: filter, report: model.currentReport,
                                granularity: chosenGranularity($granularity, chosen: $granularityChosen),
                                isLoading: !store.hasLoaded, comparisonTitle: values.period.comparisonTitle,
-                               onShowAllTime: { values.period = .allTime })
+                               filterSummary: values.summary, onShowAllTime: { values.period = .allTime })
             }
             .navigationTitle("Stats")
             .refreshable { await store.refreshIfNeeded(container: context.container) }
@@ -321,9 +321,17 @@ struct PlayerStatsView: View {
     @State private var model = StatsReportModel()
     @State private var showEditor = false
     @State private var showFilters = false
+    @State private var profile = PersonalStatsModel()
     @AppStorage(SettingsKeys.statsFilter) private var storedFilter = ""
+    @AppStorage(SettingsKeys.profilePeriod) private var profilePeriod = ProfilePeriod.lastTenSessions
 
     private var filter: StatsFilter { values.filter(playerIDs: [player.id]) }
+
+    private var profileKey: PersonalStatsModel.Key {
+        PersonalStatsModel.Key(playerID: player.id, period: profilePeriod, version: store.version,
+                               includeLegacy: values.includeLegacy, usualTarget: player.usualScoringTargetCode,
+                               day: Calendar.current.startOfDay(for: .now))
+    }
 
     var body: some View {
         List {
@@ -337,7 +345,9 @@ struct PlayerStatsView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-            Section {
+            PlayerProfileSections(playerName: player.name, report: store.hasLoaded ? profile.currentReport : nil,
+                                  period: $profilePeriod)
+            Section("All Statistics") {
                 StatsFilterSummaryRow(text: values.summary
                                       + (store.legacy[player.id] != nil && values.legacyApplies ? " · Old App Stats" : "")) {
                     showFilters = true
@@ -346,7 +356,8 @@ struct PlayerStatsView: View {
             StatsDashboard(filter: filter, report: model.currentReport,
                            granularity: chosenGranularity($granularity, chosen: $granularityChosen),
                            showsLeaderboard: false, isLoading: !store.hasLoaded,
-                           comparisonTitle: values.period.comparisonTitle, onShowAllTime: { values.period = .allTime })
+                           comparisonTitle: values.period.comparisonTitle, filterSummary: values.summary,
+                           onShowAllTime: { values.period = .allTime })
         }
         .sheet(isPresented: $showFilters) {
             StatsFilterSheet(values: $values, x01StartScores: store.x01StartScores,
@@ -371,6 +382,9 @@ struct PlayerStatsView: View {
                                            previous: values.previousFilter(playerIDs: [player.id])),
                   initial: true) { _, key in
             model.update(analyses: store.analyses, legacy: store.legacy, key: key)
+        }
+        .onChange(of: profileKey, initial: true) { _, key in
+            profile.update(analyses: store.analyses, legacy: store.legacy[player.id], key: key)
         }
         .onChange(of: store.version, initial: true) {
             if !granularityChosen {

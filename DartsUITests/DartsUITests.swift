@@ -428,6 +428,67 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "\(prefix)-7-players")
     }
 
+    /// The player profile: key numbers, consistency, records, the board with a tapped segment, and the
+    /// usual scoring target in the editor. Saves screenshots when SCREENSHOT_DIR is set.
+    @MainActor
+    func testPlayerProfileAndBoard() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData"]
+        if ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        app.launch()
+        let prefix = ProcessInfo.processInfo.environment["SCREENSHOT_PREFIX"] ?? "pf"
+
+        app.tabBars.buttons["Players"].tap()
+        app.staticTexts["Anna"].firstMatch.tap()
+        let board = app.buttons["profileBoard"]
+        XCTAssertTrue(board.waitForExistence(timeout: 20), "The profile loads")
+        screenshot(app, "\(prefix)-1-profile")
+        app.swipeUp()
+        screenshot(app, "\(prefix)-2-profile-more")
+        app.swipeDown()
+        sleep(1)
+        // A slow drag without momentum: the rows of "Your Game" move to the middle of the screen.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+
+        app.buttons["profileConsistency"].tap()
+        XCTAssertTrue(app.staticTexts["What It Means"].firstMatch.waitForExistence(timeout: 5), "The consistency sheet opens")
+        screenshot(app, "\(prefix)-3-consistency")
+        app.buttons["Done"].tap()
+
+        app.buttons["profileRecords"].tap()
+        XCTAssertTrue(app.navigationBars["Records"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Highest Visit"].exists, "The first values show as records")
+        screenshot(app, "\(prefix)-4-records")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["profileBoard"].tap()
+        let dartboard = app.descendants(matching: .any)["dartboard"]
+        XCTAssertTrue(dartboard.waitForExistence(timeout: 3))
+        // Points that do not depend on the exact board size: the centre, and 60 pt up and right of it
+        // (inside the inner single area for each board size on an iPhone).
+        let centre = dartboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let detail = app.staticTexts["heatmapDetail"]
+        for (offset, expected) in [(CGVector(dx: 0, dy: 0), "Bull: "), (CGVector(dx: 60, dy: 0), "6: "),
+                                   (CGVector(dx: 0, dy: -60), "20: ")] {
+            centre.withOffset(offset).tap()
+            XCTAssertTrue(detail.label.hasPrefix(expected), "Expected \(expected) but got: \(detail.label)")
+        }
+        screenshot(app, "\(prefix)-5-board-hits")
+        for mode in ["Doubles", "Triples", "Accuracy"] {
+            app.buttons[mode].tap()
+            screenshot(app, "\(prefix)-6-board-\(mode.lowercased())")
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Edit"].tap()
+        tapWhenReachable(app, app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Usual Scoring Target'")).firstMatch,
+                         timeout: 3)
+        screenshot(app, "\(prefix)-7-editor-target")
+    }
+
     /// The legacy parts of the Stats tab and Settings, with sample data.
     @MainActor
     func testLegacyStatsScreens() throws {
@@ -640,6 +701,8 @@ final class DartsUITests: XCTestCase {
             // A swipe can move the element past the top: then swipe back down.
             if !hittable, midY < top { app.swipeDown() } else { app.swipeUp() }
             tries += 1
+            // After a swipe the list still moves: wait until it stops before the next measurement.
+            usleep(800_000)
         }
         if element.exists, element.isHittable { element.tap() }
     }

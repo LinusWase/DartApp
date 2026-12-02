@@ -1,0 +1,455 @@
+import DartsCore
+import SwiftUI
+
+extension ProfilePeriod {
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .lastTenSessions: "10 Sessions"
+        case .last30Days: "30 Days"
+        case .allTime: "All Time"
+        }
+    }
+
+    /// The longer title, for example in the header of the board.
+    var longTitle: String {
+        switch self {
+        case .today: "Today"
+        case .lastTenSessions: "Last 10 Sessions"
+        case .last30Days: "Last 30 Days"
+        case .allTime: "All Time"
+        }
+    }
+
+    /// The previous period of the change of a key number, or `nil` for all time.
+    var comparisonTitle: String? {
+        switch self {
+        case .today: "vs last session"
+        case .lastTenSessions: "vs the 10 before"
+        case .last30Days: "vs the 30 days before"
+        case .allTime: nil
+        }
+    }
+}
+
+/// Calculates the player profile off the main thread. A newer request replaces an older one,
+/// and an older result never replaces a newer one.
+@Observable
+final class PersonalStatsModel {
+    private(set) var report: PlayerProfileReport?
+    private var key: Key?
+    private var task: Task<Void, Never>?
+
+    struct Key: Hashable {
+        var playerID: UUID
+        var period: ProfilePeriod
+        var version: Int
+        /// The toggle "Include old app stats".
+        var includeLegacy: Bool
+        /// The `Segment.code` of the usual scoring target of the player, or `nil`.
+        var usualTarget: String?
+        /// The start of the current day: "Today" and the other periods move at midnight.
+        var day: Date
+    }
+
+    func update(analyses: [GameAnalysis], legacy: LegacyStats?, key: Key) {
+        guard key != self.key else { return }
+        self.key = key
+        task?.cancel()
+        task = Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                PlayerProfileReport.calculate(analyses: analyses, playerID: key.playerID, period: key.period,
+                                              now: .now, legacy: key.includeLegacy ? legacy : nil,
+                                              usualTarget: key.usualTarget.flatMap(Segment.init(code:)))
+            }.value
+            guard !Task.isCancelled, self.key == key else { return }
+            report = result
+        }
+    }
+
+    /// The report if it belongs to the current player and period, else `nil` (the view shows placeholders).
+    var currentReport: PlayerProfileReport? {
+        guard let report, let key, report.playerID == key.playerID, report.period == key.period else { return nil }
+        return report
+    }
+}
+
+/// The personal sections at the top of the player statistics (A1, A4–A7): the period, key numbers with
+/// the change, consistency, the board, records, and strengths and weaknesses.
+struct PlayerProfileSections: View {
+    let playerName: String
+    let report: PlayerProfileReport?
+    @Binding var period: ProfilePeriod
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var showConsistency = false
+
+    var body: some View {
+        Section {
+            // A segmented control truncates the titles at accessibility sizes: a menu then.
+            if dynamicTypeSize.isAccessibilitySize {
+                periodPicker.pickerStyle(.menu)
+            } else {
+                periodPicker.pickerStyle(.segmented)
+            }
+        }
+        if let report {
+            if report.games == 0 {
+                Section {
+                    ContentUnavailableView {
+                        Label("No Games", systemImage: "chart.bar")
+                    } description: {
+                        Text("\(playerName) has no completed games in this period.")
+                    } actions: {
+                        if period != .allTime {
+                            Button("Show All Time") { period = .allTime }.buttonStyle(.borderedProminent)
+                        }
+                    }
+                }
+            } else {
+                keyNumbers(report)
+                yourGame(report)
+                strengths(report)
+            }
+        } else {
+            Section {
+                keyGrid(cards: Self.keyItems.map { ($0.title, "00.0", nil) })
+                    .redacted(reason: .placeholder)
+                    .accessibilityLabel("Loading the profile")
+            }
+        }
+    }
+
+    private var periodPicker: some View {
+        Picker("Period", selection: $period) {
+            ForEach(ProfilePeriod.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .accessibilityIdentifier("profilePeriod")
+    }
+
+    // MARK: - Key numbers
+
+    private static let keyItems: [StatItem] = {
+        let all = StatsCatalog.items(for: .x01Combined)
+        return ["avg", "checkout", "doublePct"].compactMap { id in all.first { $0.id == id } }
+    }()
+
+    private func keyNumbers(_ report: PlayerProfileReport) -> some View {
+        let trends = [report.averageTrend, report.checkoutTrend, report.doubleTrend]
+        var cards = zip(Self.keyItems, trends).map { item, trend in
+            (item.title, item.text(for: report.x01), change(trend, format: item.format))
+        }
+        cards.append(("Games", report.games.formatted(), nil))
+        return Section {
+            keyGrid(cards: cards)
+        } footer: {
+            Text(keyFooter(report))
+        }
+    }
+
+    private func keyGrid(cards: [(String, String, StatCard.Change?)]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            ForEach(cards, id: \.0) { card in
+                StatCard(title: card.0, value: card.1, change: card.2)
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+        .listRowBackground(Color.clear)
+    }
+
+    private func change(_ trend: Trend?, format: StatItem.Format) -> StatCard.Change? {
+        guard let trend, let comparison = period.comparisonTitle else { return nil }
+        let difference = trend.change
+        let text = difference == 0 ? "No change" : (difference > 0 ? "▲ " : "▼ ") + StatItem.format(abs(difference), format)
+        return StatCard.Change(text: text + " " + comparison, isBetter: difference == 0 ? nil : difference > 0)
+    }
+
+    /// The sample of the key numbers, and why a change does not show.
+    private func keyFooter(_ report: PlayerProfileReport) -> String {
+        let darts = report.x01.darts - report.x01.legacyDarts
+        var text = darts == 0 ? "No X01 darts in this period." : "From \(darts.formatted()) X01 darts."
+        if report.x01.includesLegacy { text += " Includes the old app stats." }
+        if period != .allTime, report.averageTrend == nil {
+            let gate = Gate.trendX01Darts
+            if let previous = report.previousX01 {
+                text += " A change shows when this period and the period before each have \(gate.minimum) X01 darts"
+                    + " (now \(gate.progress(darts)) and \(gate.progress(previous.darts)))."
+            } else {
+                text += " There is no period before to compare with."
+            }
+        }
+        return text
+    }
+
+    // MARK: - Your game
+
+    private func yourGame(_ report: PlayerProfileReport) -> some View {
+        Section("Your Game") {
+            Button { showConsistency = true } label: {
+                row(icon: "waveform.path.ecg", title: "Consistency", detail: consistencyDetail(report.consistency),
+                    value: report.consistency.label.map(Self.title) ?? "")
+            }
+            .foregroundStyle(.primary)
+            .accessibilityIdentifier("profileConsistency")
+            .sheet(isPresented: $showConsistency) { ConsistencySheet(consistency: report.consistency) }
+            NavigationLink {
+                HeatmapView(board: report.board, assumed: report.assumed, subtitle: period.longTitle)
+            } label: {
+                row(icon: "target", title: "Your Board",
+                    detail: report.board.boardHits == 0 ? "No darts on the board"
+                        : "\(report.board.boardHits.formatted()) darts on the board", value: "")
+            }
+            .accessibilityIdentifier("profileBoard")
+            NavigationLink {
+                RecordsView(records: report.records)
+            } label: {
+                row(icon: "trophy", title: "Records",
+                    detail: report.records.isEmpty ? "No records yet" : recordsDetail(report.records), value: "")
+            }
+            .accessibilityIdentifier("profileRecords")
+        }
+    }
+
+    /// A list row with an icon. An HStack, because a `Label` wraps under the icon at accessibility sizes.
+    private func row(icon: String, title: String, detail: String, value: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if !value.isEmpty { Text(value).font(.headline) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    static func title(_ label: Consistency.Label) -> String {
+        switch label {
+        case .steady: "Steady"
+        case .variable: "Variable"
+        case .streaky: "Streaky"
+        }
+    }
+
+    private func consistencyDetail(_ consistency: Consistency) -> String {
+        guard let low = consistency.lowerQuartile, let high = consistency.upperQuartile else {
+            return "Not enough data yet (\(Consistency.gate.progress(consistency.visits)) visits)"
+        }
+        return "Most visits between \(low) and \(high)"
+    }
+
+    private func recordsDetail(_ records: [RecordEvent]) -> String {
+        let average = records.filter { $0.kind == .gameAverage }.max { $0.value < $1.value }
+        let visit = records.first { $0.kind == .highestVisit }
+        let parts = [average.map { "Best game " + RecordText.value($0) }, visit.map { "Highest visit " + RecordText.value($0) }]
+            .compactMap { $0 }
+        return parts.isEmpty ? "\(records.count) records" : parts.joined(separator: " · ")
+    }
+
+    // MARK: - Strengths and weaknesses
+
+    private func strengths(_ report: PlayerProfileReport) -> some View {
+        let zones = report.zones
+        let lists: [(Zone, String)] = zones.doubles.map { ($0, "\($0.label) at a finish") }
+            + zones.knownDoubles.map { ($0, "\($0.label) when it is the target") }
+            + zones.checkoutRanges.map { ($0, "Checkout from \($0.label)") }
+        return Section {
+            if !zones.scoringNumbers.isEmpty {
+                Text(scoringText(zones))
+            }
+            ForEach(lists, id: \.1) { zone, title in
+                zoneRow(zone, title: title)
+            }
+            if lists.isEmpty && zones.scoringNumbers.isEmpty {
+                Text("No clear strengths or weaknesses yet.").foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Strengths and Weaknesses")
+        } footer: {
+            Text(strengthsFooter(zones, empty: lists.isEmpty))
+        }
+    }
+
+    private func zoneRow(_ zone: Zone, title: String) -> some View {
+        let strong = zone.kind == .strong
+        return HStack(spacing: 12) {
+            Image(systemName: strong ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                .foregroundStyle(strong ? .green : .orange).frame(width: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text((strong ? "Better" : "Worse") + " than the others: " + percent(zone.proportion)
+                     + " (\(zone.proportion.successes)/\(zone.proportion.attempts)) vs " + percent(zone.others))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func percent(_ proportion: Proportion) -> String {
+        (proportion.rate ?? 0).formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    /// For example "You hit 20s most often (31 %), then 5s (9 %) and 1s (8 %)."
+    private func scoringText(_ zones: HotColdZones) -> String {
+        let parts = zones.scoringNumbers.map { share in
+            (share.number == 25 ? "bulls" : "\(share.number)s") + " ("
+                + share.share.formatted(.percent.precision(.fractionLength(0))) + ")"
+        }
+        guard let first = parts.first else { return "" }
+        let rest = parts.dropFirst()
+        return "In X01 scoring visits you hit \(first) most often"
+            + (rest.isEmpty ? "." : ", then " + rest.formatted(.list(type: .and)) + ".")
+    }
+
+    private func strengthsFooter(_ zones: HotColdZones, empty: Bool) -> String {
+        var parts: [String] = []
+        if empty {
+            parts.append("A strength or weakness needs \(Gate.strengthWeakness.minimum) darts and a clear difference "
+                         + "to the others (most darts at one double: \(zones.largestDoubleSample)).")
+        }
+        if zones.scoringNumbers.isEmpty {
+            parts.append("The most hit numbers show after \(Gate.scoringDarts.minimum) X01 scoring darts "
+                         + "(now \(Gate.scoringDarts.progress(zones.scoringDarts))).")
+        }
+        return parts.joined(separator: " ")
+    }
+}
+
+/// The explanation of the consistency (A6).
+struct ConsistencySheet: View {
+    let consistency: Consistency
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if let label = consistency.label, let low = consistency.lowerQuartile,
+                       let high = consistency.upperQuartile {
+                        Text(PlayerProfileSections.title(label)).font(.title2.bold())
+                        Text("Most of your scoring visits are between \(low) and \(high) points.")
+                        if let mean = consistency.mean, let deviation = consistency.standardDeviation {
+                            LabeledContent("Average Visit", value: mean.formatted(.number.precision(.fractionLength(1))))
+                            LabeledContent("Spread", value: deviation.formatted(.number.precision(.fractionLength(1))))
+                        }
+                        LabeledContent("Visits", value: consistency.visits.formatted())
+                    } else {
+                        Text("Not enough data yet: \(consistency.visits) of \(Consistency.gate.minimum) visits. "
+                             + "Play more X01 games.")
+                    }
+                }
+                Section("What It Means") {
+                    Text("The app uses your complete 3-dart X01 visits when you have more than 170 left. "
+                         + "Busts do not count.")
+                    Text("The spread is the standard deviation of the points. It shows how much your visits change.")
+                    Text("Steady: the spread is less than 35 % of your average visit. Variable: 35 % to 50 %. "
+                         + "Streaky: 50 % or more.")
+                    Text("A steady player scores about the same each visit. A streaky player has big and small visits.")
+                }
+            }
+            .navigationTitle("Consistency")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+}
+
+/// The texts of the records, for the records list and the result screen.
+enum RecordText {
+    static func title(_ record: RecordEvent) -> String {
+        let start = record.startScore.map { " (\($0))" } ?? ""
+        switch record.kind {
+        case .gameAverage: return "Best Game Average" + start
+        case .sessionAverage: return "Best Session Average"
+        case .highestVisit: return "Highest Visit"
+        case .highestCheckout: return "Highest Checkout"
+        case .bestLeg: return "Best Leg" + start
+        case .session180s: return "Most 180s in a Session"
+        case .session100s: return "Most 100+ in a Session"
+        case .doubleStreak: return "Longest Double Streak"
+        case .legStreak: return "Longest Leg Streak"
+        case .first180: return "First 180"
+        case .first100Checkout: return "First 100+ Checkout"
+        }
+    }
+
+    static func value(_ record: RecordEvent) -> String { value(record.value, kind: record.kind) }
+
+    static func value(_ value: Double, kind: RecordKind) -> String {
+        let count = Int(value.rounded())
+        switch kind {
+        case .gameAverage, .sessionAverage: return value.formatted(.number.precision(.fractionLength(2)))
+        case .bestLeg: return "\(count) darts"
+        case .doubleStreak: return "\(count) in a row"
+        case .legStreak: return "\(count) legs in a row"
+        case .highestVisit, .highestCheckout, .session180s, .session100s, .first180, .first100Checkout:
+            return count.formatted()
+        }
+    }
+}
+
+/// The current records and the achievements of a player (A7).
+struct RecordsView: View {
+    let records: [RecordEvent]
+
+    var body: some View {
+        List {
+            let best = records.filter { !$0.kind.isFirstTime }
+            let firsts = records.filter(\.kind.isFirstTime)
+            if !best.isEmpty {
+                Section {
+                    ForEach(best, id: \.self) { row($0) }
+                } footer: {
+                    Text("Records come from completed X01 games. The old app stats do not count.")
+                }
+            }
+            if !firsts.isEmpty {
+                Section("Achievements") {
+                    ForEach(firsts, id: \.self) { row($0) }
+                }
+            }
+        }
+        .overlay {
+            if records.isEmpty {
+                ContentUnavailableView("No Records Yet", systemImage: "trophy",
+                                       description: Text("Play X01 games. Your best values show here."))
+            }
+        }
+        .navigationTitle("Records")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ record: RecordEvent) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(RecordText.title(record))
+                Spacer(minLength: 8)
+                Text(RecordText.value(record)).font(.headline).monospacedDigit()
+            }
+            Text(record.date.formatted(date: .abbreviated, time: .omitted)
+                 + (record.previous.map { " · before: " + RecordText.value($0, kind: record.kind) } ?? ""))
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+#Preview("Profile") {
+    @Previewable @State var period = ProfilePeriod.lastTenSessions
+    NavigationStack {
+        List {
+            PlayerProfileSections(playerName: "Anna", report: PreviewData.profile, period: $period)
+        }
+    }
+}
+
+#Preview("Records") {
+    NavigationStack { RecordsView(records: PreviewData.profile.records) }
+}
+
+#Preview("Consistency") {
+    ConsistencySheet(consistency: PreviewData.profile.consistency)
+}

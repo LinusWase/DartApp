@@ -16,6 +16,8 @@ nonisolated struct StatsReport: Sendable {
     var headToHead: [HeadToHead]
     /// The statistics of each selected player in the previous period, or empty for all time.
     var previousPlayers: [PlayerStats] = []
+    /// The heatmap data, only for exactly one selected player.
+    var board: BoardData?
 
     /// True if the numbers of the selected players include old-app stats.
     var includesLegacy: Bool { players.contains(where: \.includesLegacy) }
@@ -24,18 +26,20 @@ nonisolated struct StatsReport: Sendable {
                                       granularity: StatsEngine.Granularity,
                                       legacy: [UUID: LegacyStats] = [:], previous: StatsFilter? = nil) -> StatsReport {
         let games = StatsEngine.filtered(analyses, by: filter)
+        let players = StatsEngine.playerStats(games, filter: filter, legacy: legacy)
         // The previous period never includes old-app stats: they apply only to all time.
         let previousPlayers = previous.map {
             StatsEngine.playerStats(StatsEngine.filtered(analyses, by: $0), filter: $0)
         } ?? []
         return StatsReport(
             filter: filter, games: games,
-            players: StatsEngine.playerStats(games, filter: filter, legacy: legacy),
+            players: players,
             everyone: StatsEngine.allPlayerStats(games, filter: filter, legacy: legacy),
             timeline: StatsEngine.timeline(games, filter: filter, granularity: granularity),
             headToHead: filter.playerIDs.count == 1
                 ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [],
-            previousPlayers: previousPlayers)
+            previousPlayers: previousPlayers,
+            board: players.count == 1 ? BoardData(stats: players[0], analyses: games) : nil)
     }
 }
 
@@ -73,6 +77,8 @@ struct StatsDashboard: View {
     var isLoading = false
     /// For example "vs last week", or `nil` for all time.
     var comparisonTitle: String?
+    /// The filter as text, for example "X01 (all) · All Time", for the header of the board.
+    var filterSummary = ""
     /// Sets the period to All Time. The "No Games" state offers it when the period is not All Time.
     var onShowAllTime: (() -> Void)?
 
@@ -151,6 +157,12 @@ struct StatsDashboard: View {
                     NavigationLink(details) {
                         ModeDetailsView(report: report, names: names)
                     }
+                }
+                if let board = report.board {
+                    NavigationLink("Board") {
+                        HeatmapView(board: board, subtitle: filterSummary)
+                    }
+                    .accessibilityIdentifier("statsBoard")
                 }
                 NavigationLink("Segments") {
                     SegmentTableView(players: report.players, names: names)

@@ -33,6 +33,28 @@ enum PreviewData {
         names.prefix(count).map { PlayerSnapshot(id: UUID(), name: $0.0, colorName: $0.1, emoji: $0.2) }
     }
 
+    /// Analyses of 40 days of sample games with the sample personas. Player 0 (Anna) aims at T20 and drifts right.
+    static let sampleAnalyses: [GameAnalysis] = {
+        let ids = sampleIDs
+        let start = Calendar.current.date(byAdding: .day, value: -40, to: .now)!
+        return SampleGames.generate(days: 40, gamesPerDay: 3, playerCount: 4, start: start,
+                                    profiles: SamplePlayerProfile.personas)
+            .compactMap { game in
+                GameAnalysis.analyze(StatsGameInput(id: UUID(), modeID: game.modeID, configData: game.configData,
+                                                    playerIDs: game.playerIndices.map { ids[$0] }, date: game.date,
+                                                    darts: game.darts))
+            }
+    }()
+
+    static let sampleIDs = (0..<4).map { _ in UUID() }
+    static var samplePlayerID: UUID { sampleIDs[0] }
+
+    /// The player profile of the first sample player for the last 10 sessions.
+    static let profile = PlayerProfileReport.calculate(analyses: sampleAnalyses, playerID: samplePlayerID,
+                                                       period: .lastTenSessions, now: .now, usualTarget: .triple(20))
+
+    static var board: BoardData { profile.board }
+
     /// The view model of the sample game.
     @MainActor static func x01Game() -> GameSession<X01State> {
         let context = container.mainContext

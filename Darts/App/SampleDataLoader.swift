@@ -10,7 +10,11 @@ enum SampleDataLoader {
                         ("Johan", "purple", "🎯"), ("Maja", "pink", nil)] as [(String, String, String?)]
 
     static func fill(_ context: ModelContext, days: Int = 20, gamesPerDay: Int = 6) throws {
-        let players = names.map { Player(name: $0.0, colorName: $0.1, emoji: $0.2) }
+        // Anna and Sara aim at the scoring numbers of their personas (T20 and T19).
+        let targets: [String?] = ["T20", nil, "T19", nil, nil]
+        let players = zip(names, targets).map {
+            Player(name: $0.0.0, colorName: $0.0.1, emoji: $0.0.2, usualScoringTargetCode: $0.1)
+        }
         players.forEach(context.insert)
         let start = Calendar.current.date(byAdding: .day, value: -days - days / 2, to: .now) ?? .now
         // Anna, Erik, Sara and Johan get the tendencies of `SamplePlayerProfile.personas` (same order).

@@ -20,6 +20,8 @@ struct PlayerEditorView: View {
     @State private var checkoutStyle = CheckoutStyle.learned
     @State private var scoringNumber = 20
     @State private var favouriteDouble: Int?
+    /// The `Segment.code` of the usual scoring target, or `nil` for "Not Set".
+    @State private var usualTarget: String?
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -96,6 +98,7 @@ struct PlayerEditorView: View {
                     .padding(.vertical, 4)
                 }
                 checkoutSection
+                scoringTargetSection
             }
             .navigationTitle(player == nil ? "New Player" : "Edit Player")
             .navigationBarTitleDisplayMode(.inline)
@@ -120,6 +123,7 @@ struct PlayerEditorView: View {
                     checkoutStyle = player.checkoutStyle
                     scoringNumber = player.scoringNumber
                     favouriteDouble = player.favouriteDouble
+                    usualTarget = player.usualScoringTargetCode
                 }
             }
         }
@@ -144,6 +148,24 @@ struct PlayerEditorView: View {
             Text("X01 Checkout")
         } footer: {
             Text(checkoutStyle.detail + (checkoutStyle == .learned ? learnedSummary.map { " " + $0 } ?? "" : ""))
+        }
+    }
+
+    /// The usual X01 scoring target: the heatmap assumes that the player aims at it (`TargetLevel.assumed`).
+    private var scoringTargetSection: some View {
+        Section {
+            Picker("Usual Scoring Target", selection: $usualTarget) {
+                Text("Not Set").tag(String?.none)
+                ForEach([20, 19, 18], id: \.self) { Text("T\($0)").tag(String?.some("T\($0)")) }
+                Divider()
+                ForEach(Array((1...17).reversed()), id: \.self) { Text("T\($0)").tag(String?.some("T\($0)")) }
+                Text("Bull").tag(String?.some(Segment.bull.code))
+            }
+        } header: {
+            Text("X01 Scoring")
+        } footer: {
+            Text("The board shows how often you hit this target. The app assumes that you aim at it in X01 "
+                 + "when you have more than 170 left.")
         }
     }
 
@@ -172,10 +194,12 @@ struct PlayerEditorView: View {
             player.checkoutStyle = checkoutStyle
             player.scoringNumber = scoringNumber
             player.favouriteDouble = favouriteDouble
+            player.usualScoringTargetCode = usualTarget
         }
         let created = player == nil
             ? Player(name: trimmedName, colorName: colorName, emoji: storedEmoji, checkoutStyleRaw: checkoutStyle.rawValue,
-                     scoringNumber: scoringNumber, favouriteDouble: favouriteDouble)
+                     scoringNumber: scoringNumber, favouriteDouble: favouriteDouble,
+                     usualScoringTargetCode: usualTarget)
             : nil
         if let created { context.insert(created) }
         do {
