@@ -140,8 +140,10 @@ private func stats(_ inputs: [StatsGameInput], type: StatsGameType = .all, playe
         let analyses = StatsEngine.analyze(games)
         #expect(StatsEngine.filtered(analyses, by: StatsFilter(gameType: .x01Combined)).count == 2)
         #expect(StatsEngine.filtered(analyses, by: StatsFilter(gameType: .x01(startScore: 301))).count == 1)
-        #expect(StatsEngine.filtered(analyses, by: StatsFilter(gameType: .all, period: late...late)).count == 2)
-        #expect(StatsEngine.filtered(analyses, by: StatsFilter(gameType: .cricket, period: early...early)).isEmpty)
+        #expect(StatsEngine.filtered(analyses, by: StatsFilter(gameType: .all, period: late..<late + 1)).count == 2)
+        #expect(StatsEngine.filtered(analyses, by: StatsFilter(gameType: .cricket, period: early..<early + 1)).isEmpty)
+        #expect(StatsEngine.filtered(analyses, by: StatsFilter(gameType: .all, period: early..<late)).count == 1,
+                "The end of a period is not included")
     }
 
     @Test func headToHeadUsesPlaces() {
@@ -166,6 +168,24 @@ private func stats(_ inputs: [StatsGameInput], type: StatsGameType = .all, playe
         #expect(byMonth.count == 1)
         #expect(byMonth[0].value == 80, "Weighted: 80 points in 3 darts")
         #expect(StatsEngine.timeline(analyses, filter: StatsFilter(gameType: .all, playerIDs: [anna]), granularity: .game).isEmpty)
+    }
+
+    @Test func legsPlayedCountsLegsWithoutADart() {
+        // 101, first to 2 legs: Anna wins leg 1, Erik leg 2, Anna leg 3, each in 3 darts.
+        let darts: [Segment] = [t(20), s(1), d(20), t(20), s(1), d(20), t(20), s(1), d(20)]
+        let result = stats([input("x01", X01Config(startScore: 101, format: MatchFormat(legs: .firstTo(2))), darts)])
+        #expect(result[0].x01.legsPlayed == 3 && result[0].x01.legsWon == 2)
+        #expect(result[1].x01.legsPlayed == 3 && result[1].x01.legsWon == 1)
+        #expect(result[1].legWinPercentage.map { abs($0 - 100.0 / 3) < 0.0001 } == true)
+    }
+
+    @Test func cricketMarkRoundsCountWholeVisits() {
+        // Cut-throat, 3 players: a visit of T20 T19 (6 marks) counts once as a 6-mark round.
+        let game = input("cricket", CricketConfig(cutThroat: true), players: [anna, erik, UUID()],
+                         [t(20), t(19), .miss])
+        let a = stats([game], type: .cricket)[0]
+        #expect(a.cricket.markRounds[6] == 1)
+        #expect(a.cricket.markRounds.reduce(0, +) == 1)
     }
 
     @Test func playOnDartsCountButOnlyFirstPlaceWins() {

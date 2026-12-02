@@ -238,8 +238,12 @@ extension GameAnalysis {
             if legKey.map({ $0.set != position.setIndex || $0.leg != position.legIndex }) ?? true {
                 legKey = (position.setIndex, position.legIndex)
                 legDarts = [:]
+                // All players without a place at the start of the leg play the leg, also if the leg
+                // ends before their first dart.
+                for i in players.indices where !before.isPlaced(i) {
+                    playedLegs.insert("\(i)-\(position.setIndex)-\(position.legIndex)")
+                }
             }
-            playedLegs.insert("\(p)-\(position.setIndex)-\(position.legIndex)")
             if position.dartInVisit == 0 {
                 visitDarts = []
                 first9Pending = []
@@ -321,6 +325,7 @@ extension GameAnalysis {
             }
             for key in playedLegs {
                 let p = Int(key.split(separator: "-")[0])!
+                if players[p].x01 == nil { players[p].x01 = X01Counters() }
                 players[p].x01?.legsPlayed += 1
             }
         })
@@ -329,23 +334,26 @@ extension GameAnalysis {
     // MARK: - Cricket
 
     private static func analyzeCricket(_ input: StatsGameInput, config: CricketConfig) -> GameAnalysis? {
-        var visitMarks = 0
-        return analyzeCommon(input, config: config, as: CricketState.self, perDart: { players, _, segment, outcome in
+        analyzeCommon(input, config: config, as: CricketState.self, perDart: { players, _, segment, outcome in
             let p = outcome.position.playerIndex
             var counters = players[p].cricket ?? CricketCounters()
-            if outcome.position.dartInVisit == 0 { visitMarks = 0 }
             let marks = CricketTarget.marks(of: segment)
             counters.darts += 1
             counters.marks += marks
-            visitMarks += marks
             if let target = CricketTarget.index(of: segment) {
                 counters.targetHits += 1
                 counters.marksPerTarget[target] += marks
             }
-            let ended = outcome.position.dartInVisit == 2 || outcome.event == .gameWon || outcome.event == .placed
-            if ended, (5...9).contains(visitMarks) { counters.markRounds[visitMarks] += 1 }
             players[p].cricket = counters
-        }, finish: { _, _ in })
+        }, finish: { players, _ in
+            // Mark rounds from the complete visits of each player (one visit is one round).
+            for i in players.indices {
+                for visit in players[i].visits {
+                    let marks = visit.reduce(0) { $0 + CricketTarget.marks(of: $1) }
+                    if (5...9).contains(marks) { players[i].cricket?.markRounds[marks] += 1 }
+                }
+            }
+        })
     }
 
     // MARK: - Shanghai

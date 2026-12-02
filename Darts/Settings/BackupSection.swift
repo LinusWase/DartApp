@@ -94,6 +94,7 @@ struct BackupSection: View {
 private struct BackupPresenters: ViewModifier {
     @Bindable var controller: BackupController
     @Environment(\.modelContext) private var context
+    @Environment(StatsStore.self) private var stats
 
     func body(content: Content) -> some View {
         content
@@ -106,6 +107,8 @@ private struct BackupPresenters: ViewModifier {
             .sheet(item: $controller.pending, onDismiss: controller.importSheetDismissed) { pending in
                 ImportChoiceView(file: pending.file, mergePreview: pending.mergePreview) { mode in
                     controller.runImport(mode: mode, context: context)
+                    // A Replace All import can keep the same counts: load the statistics again.
+                    stats.invalidate()
                 }
             }
             .alert(item: $controller.message) { message in

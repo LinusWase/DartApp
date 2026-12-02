@@ -12,10 +12,11 @@ struct CombinationsView: View {
     @State private var mode = Mode.mostCommon
     @State private var exactOrder = false
     @State private var shownCount = 20
-    @State private var results: [CombinationStats] = []
+    @State private var results: [CombinationStats]?
     @State private var scoreText = ""
+    @State private var scorePlayerID: UUID?
 
-    private struct Key: Hashable { var exactOrder: Bool; var players: [UUID]; var games: Int }
+    private struct Key: Hashable { var exactOrder: Bool; var players: [UUID]; var games: [UUID] }
 
     var body: some View {
         List {
@@ -29,27 +30,39 @@ struct CombinationsView: View {
                 Text(exactOrder ? "Different orders are different combinations."
                      : "The order does not matter: 1 · 20 · 5 is the same as 20 · 5 · 1. Miss is 0, bounce-out is B.")
             }
-            switch mode {
-            case .mostCommon: mostCommon
-            case .byScore: byScore
+            if let results {
+                if results.allSatisfy({ $0.visitCount == 0 }) {
+                    Section { Text("No visits in this filter.").foregroundStyle(.secondary) }
+                } else {
+                    switch mode {
+                    case .mostCommon: mostCommon(results)
+                    case .byScore: byScore(results)
+                    }
+                }
+            } else {
+                Section { ProgressView().frame(maxWidth: .infinity) }
             }
         }
         .navigationTitle("Visit Combinations")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: Key(exactOrder: exactOrder, players: report.filter.playerIDs, games: report.games.count)) {
+        .task(id: Key(exactOrder: exactOrder, players: report.filter.playerIDs, games: report.games.map(\.gameID))) {
             let games = report.games
             let ids = report.filter.playerIDs
             let exact = exactOrder
-            results = await Task.detached(priority: .userInitiated) {
+            results = nil
+            let calculated = await Task.detached(priority: .userInitiated) {
                 ids.map { CombinationStats.calculate(playerID: $0, analyses: games, exactOrder: exact) }
             }.value
+            // A newer key cancelled this task: do not show the older result.
+            guard !Task.isCancelled else { return }
+            results = calculated
         }
     }
 
     // MARK: - Most common
 
     @ViewBuilder
-    private var mostCommon: some View {
+    private func mostCommon(_ results: [CombinationStats]) -> some View {
         if results.count == 1, let stats = results.first {
             Section {
                 ForEach(stats.ranked.prefix(shownCount), id: \.combination) { item in
@@ -95,7 +108,7 @@ struct CombinationsView: View {
     // MARK: - By score
 
     @ViewBuilder
-    private var byScore: some View {
+    private func byScore(_ results: [CombinationStats]) -> some View {
         Section {
             TextField("Type a score, for example 50", text: $scoreText)
                 .keyboardType(.numberPad)
@@ -116,7 +129,14 @@ struct CombinationsView: View {
                     }
                 }
             }
-        } else if let stats = results.first {
+        } else if let stats = results.first(where: { $0.playerID == scorePlayerID }) ?? results.first {
+            if results.count > 1 {
+                Section {
+                    Picker("Player", selection: Binding { scorePlayerID ?? stats.playerID } set: { scorePlayerID = $0 }) {
+                        ForEach(results, id: \.playerID) { Text(names.name($0.playerID)).tag($0.playerID) }
+                    }
+                }
+            }
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                     ForEach(stats.scoreCounts.keys.sorted(by: >), id: \.self) { score in
@@ -166,7 +186,8 @@ struct OccurrencesView: View {
     let combination: Combination
     let occurrences: [CombinationOccurrence]
 
-    @Query private var games: [Game]
+    @Environment(\.modelContext) private var context
+    @State private var titles: [UUID: String] = [:]
 
     var body: some View {
         List {
@@ -191,6 +212,12 @@ struct OccurrencesView: View {
         }
         .navigationTitle("Where It Happened")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            // Fetch only the games of the occurrences.
+            let ids = Array(Set(occurrences.map(\.gameID)))
+            let games = (try? context.fetch(FetchDescriptor<Game>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
+            titles = Dictionary(games.map { ($0.id, $0.summaryTitle) }, uniquingKeysWith: { first, _ in first })
+        }
     }
 
     /// The occurrences grouped by game, most recent first.
@@ -207,6 +234,6 @@ struct OccurrencesView: View {
     }
 
     private func title(of id: UUID) -> String {
-        games.first { $0.id == id }?.summaryTitle ?? "Deleted game"
+        titles[id] ?? " "
     }
 }

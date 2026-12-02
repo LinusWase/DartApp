@@ -2,48 +2,28 @@ import DartsCore
 import SwiftData
 import SwiftUI
 
-/// The Stats tab: filters at the top, then the dashboard.
-struct StatsView: View {
-    @Environment(\.modelContext) private var context
-    @Environment(StatsStore.self) private var store
-    @Query(sort: \Player.createdAt) private var players: [Player]
+/// The filter values that the Stats tab and the player statistics share.
+struct StatsFilterValues: Equatable {
+    var gameType = StatsGameType.all
+    var period = StatsPeriod.allTime
+    var customStart = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now
+    var customEnd = Date.now
 
-    @State private var gameType = StatsGameType.all
-    @State private var period = StatsPeriod.allTime
-    @State private var customStart = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now
-    @State private var customEnd = Date.now
-    @State private var selectedIDs: [UUID] = []
-    @State private var didSelectDefault = false
+    func filter(playerIDs: [UUID]) -> StatsFilter {
+        StatsFilter(gameType: gameType, period: period.range(custom: customStart...max(customStart, customEnd)),
+                    playerIDs: playerIDs)
+    }
+}
+
+/// The game type and period controls (SPEC §7.1). The X01 start scores come from the completed games.
+struct StatsFilterSection<Extra: View>: View {
+    @Binding var values: StatsFilterValues
+    let x01StartScores: [Int]
+    @ViewBuilder var extra: () -> Extra
 
     var body: some View {
-        NavigationStack {
-            List {
-                filterSection
-                StatsDashboard(filter: filter)
-            }
-            .navigationTitle("Stats")
-            .overlay(alignment: .top) {
-                if store.isLoading { ProgressView().padding(.top, 4) }
-            }
-            .refreshable { await store.refreshIfNeeded(container: context.container) }
-        }
-        .task { await store.refreshIfNeeded(container: context.container) }
-        .onAppear(perform: selectDefaultPlayers)
-    }
-
-    private var filter: StatsFilter {
-        StatsFilter(gameType: gameType, period: period.range(custom: customStart...max(customStart, customEnd)),
-                    playerIDs: selectedIDs)
-    }
-
-    /// The X01 start scores that the completed games use.
-    private var x01StartScores: [Int] {
-        Set(store.analyses.compactMap(\.x01StartScore)).sorted()
-    }
-
-    private var filterSection: some View {
         Section {
-            Picker("Game", selection: $gameType) {
+            Picker("Game", selection: $values.gameType) {
                 Text(StatsGameType.all.title).tag(StatsGameType.all)
                 Text(StatsGameType.x01Combined.title).tag(StatsGameType.x01Combined)
                 ForEach(x01StartScores, id: \.self) { score in
@@ -53,19 +33,59 @@ struct StatsView: View {
                 Text("Shanghai").tag(StatsGameType.shanghai)
                 Text("Klockan").tag(StatsGameType.klockan)
             }
-            Picker("Period", selection: $period) {
+            Picker("Period", selection: $values.period) {
                 ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
             }
-            if period == .custom {
-                DatePicker("From", selection: $customStart, displayedComponents: .date)
-                DatePicker("To", selection: $customEnd, in: customStart..., displayedComponents: .date)
+            if values.period == .custom {
+                DatePicker("From", selection: $values.customStart, displayedComponents: .date)
+                DatePicker("To", selection: $values.customEnd, in: values.customStart..., displayedComponents: .date)
             }
-            NavigationLink {
-                PlayerSelectionView(players: players, selectedIDs: $selectedIDs)
-            } label: {
-                LabeledContent("Players", value: playersSummary)
-            }
+            extra()
         }
+    }
+}
+
+/// The Stats tab: filters at the top, then the dashboard.
+struct StatsView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(StatsStore.self) private var store
+    @Query(sort: \Player.createdAt) private var players: [Player]
+
+    @State private var values = StatsFilterValues()
+    @State private var selectedIDs: [UUID] = []
+    @State private var didSelectDefault = false
+    @State private var granularity = StatsEngine.Granularity.game
+    @State private var model = StatsReportModel()
+
+    private var filter: StatsFilter { values.filter(playerIDs: selectedIDs) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                StatsFilterSection(values: $values, x01StartScores: store.x01StartScores) {
+                    NavigationLink {
+                        PlayerSelectionView(players: players, selectedIDs: $selectedIDs)
+                    } label: {
+                        LabeledContent("Players", value: playersSummary)
+                    }
+                }
+                StatsDashboard(filter: filter, report: model.currentReport, granularity: $granularity)
+            }
+            .navigationTitle("Stats")
+            .overlay(alignment: .top) {
+                if store.isLoading { ProgressView().padding(.top, 4) }
+            }
+            .refreshable { await store.refreshIfNeeded(container: context.container) }
+        }
+        .task { await store.refreshIfNeeded(container: context.container) }
+        .onAppear(perform: selectDefaultPlayers)
+        .onChange(of: reportKey, initial: true) { _, key in
+            model.update(analyses: store.analyses, key: key)
+        }
+    }
+
+    private var reportKey: StatsReportModel.Key {
+        StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity)
     }
 
     private var playersSummary: String {
@@ -80,6 +100,11 @@ struct StatsView: View {
         didSelectDefault = true
         selectedIDs = Array(players.filter { !$0.isArchived }.prefix(4).map(\.id))
     }
+}
+
+extension StatsStore {
+    /// The X01 start scores that the completed games use.
+    var x01StartScores: [Int] { Set(analyses.compactMap(\.x01StartScore)).sorted() }
 }
 
 /// Selects one or more players for the statistics. Archived players are in their own section.
@@ -132,9 +157,12 @@ struct PlayerStatsView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(StatsStore.self) private var store
-    @State private var gameType = StatsGameType.all
-    @State private var period = StatsPeriod.allTime
+    @State private var values = StatsFilterValues()
+    @State private var granularity = StatsEngine.Granularity.game
+    @State private var model = StatsReportModel()
     @State private var showEditor = false
+
+    private var filter: StatsFilter { values.filter(playerIDs: [player.id]) }
 
     var body: some View {
         List {
@@ -148,20 +176,8 @@ struct PlayerStatsView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-            Section {
-                Picker("Game", selection: $gameType) {
-                    Text(StatsGameType.all.title).tag(StatsGameType.all)
-                    Text(StatsGameType.x01Combined.title).tag(StatsGameType.x01Combined)
-                    Text("Cricket").tag(StatsGameType.cricket)
-                    Text("Shanghai").tag(StatsGameType.shanghai)
-                    Text("Klockan").tag(StatsGameType.klockan)
-                }
-                Picker("Period", selection: $period) {
-                    ForEach(StatsPeriod.allCases.filter { $0 != .custom }) { Text($0.title).tag($0) }
-                }
-            }
-            StatsDashboard(filter: StatsFilter(gameType: gameType, period: period.range(custom: Date.now...Date.now),
-                                               playerIDs: [player.id]),
+            StatsFilterSection(values: $values, x01StartScores: store.x01StartScores) { EmptyView() }
+            StatsDashboard(filter: filter, report: model.currentReport, granularity: $granularity,
                            showsLeaderboard: false)
         }
         .navigationTitle(player.name)
@@ -173,6 +189,10 @@ struct PlayerStatsView: View {
         }
         .sheet(isPresented: $showEditor) { PlayerEditorView(player: player) }
         .task { await store.refreshIfNeeded(container: context.container) }
+        .onChange(of: StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity),
+                  initial: true) { _, key in
+            model.update(analyses: store.analyses, key: key)
+        }
     }
 }
 

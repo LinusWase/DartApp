@@ -37,4 +37,5 @@ struct SettingsView: View {
 #Preview {
     SettingsView()
         .modelContainer(PreviewData.container)
+        .environment(StatsStore())
 }

@@ -32,47 +32,42 @@ nonisolated struct StatsReport: Sendable {
 struct StatsPlayers {
     let byID: [UUID: PlayerSnapshot]
 
+    /// Names that two or more players share get a number, so that chart series stay apart.
+    private let uniqueNames: [UUID: String]
+
     init(_ players: [Player]) {
         byID = Dictionary(players.map { ($0.id, PlayerSnapshot($0)) }, uniquingKeysWith: { first, _ in first })
+        var seen: [String: Int] = [:]
+        var unique: [UUID: String] = [:]
+        for player in players.sorted(by: { $0.createdAt < $1.createdAt }) {
+            let count = seen[player.name, default: 0] + 1
+            seen[player.name] = count
+            unique[player.id] = count == 1 ? player.name : "\(player.name) (\(count))"
+        }
+        uniqueNames = unique
     }
 
     func snapshot(_ id: UUID) -> PlayerSnapshot { byID[id] ?? .unknown(id: id) }
-    func name(_ id: UUID) -> String { snapshot(id).name }
+    func name(_ id: UUID) -> String { uniqueNames[id] ?? snapshot(id).name }
 }
 
 /// The content of a statistics screen for a filter: key numbers, charts and links to the details.
+/// The owner (StatsView, PlayerStatsView) calculates the report with `StatsReportModel` and passes it in.
 struct StatsDashboard: View {
     let filter: StatsFilter
+    let report: StatsReport?
+    @Binding var granularity: StatsEngine.Granularity
     var showsLeaderboard = true
 
-    @Environment(StatsStore.self) private var store
     @Query private var allPlayers: [Player]
-    @State private var report: StatsReport?
-    @State private var granularity = StatsEngine.Granularity.game
 
     private var names: StatsPlayers { StatsPlayers(allPlayers) }
 
-    private struct ReportKey: Hashable {
-        var filter: StatsFilter
-        var version: Int
-        var granularity: StatsEngine.Granularity
-    }
-
     var body: some View {
-        Group {
-            if let report, report.filter == filter {
-                content(report)
-            } else {
-                Section { ProgressView().frame(maxWidth: .infinity) }
-            }
-        }
-        .task(id: ReportKey(filter: filter, version: store.version, granularity: granularity)) {
-            let analyses = store.analyses
-            let filter = filter
-            let granularity = granularity
-            report = await Task.detached(priority: .userInitiated) {
-                StatsReport.calculate(analyses, filter: filter, granularity: granularity)
-            }.value
+        if let report {
+            content(report)
+        } else {
+            Section { ProgressView().frame(maxWidth: .infinity) }
         }
     }
 

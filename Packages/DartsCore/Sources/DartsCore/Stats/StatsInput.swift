@@ -64,12 +64,12 @@ public enum StatsGameType: Hashable, Sendable {
 /// The filter of the statistics: game type, period and players.
 public struct StatsFilter: Hashable, Sendable {
     public var gameType: StatsGameType
-    /// The period, or `nil` for all time. The bounds are included.
-    public var period: ClosedRange<Date>?
+    /// The period, or `nil` for all time. The start is included, the end is not.
+    public var period: Range<Date>?
     /// The players to show. Empty means: no player.
     public var playerIDs: [UUID]
 
-    public init(gameType: StatsGameType = .all, period: ClosedRange<Date>? = nil, playerIDs: [UUID] = []) {
+    public init(gameType: StatsGameType = .all, period: Range<Date>? = nil, playerIDs: [UUID] = []) {
         self.gameType = gameType
         self.period = period
         self.playerIDs = playerIDs

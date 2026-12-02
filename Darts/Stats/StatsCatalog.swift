@@ -18,10 +18,10 @@ enum StatsPeriod: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// The date range of the period, or `nil` for all time.
-    func range(custom: ClosedRange<Date>, now: Date = .now, calendar: Calendar = .current) -> ClosedRange<Date>? {
-        func interval(_ component: Calendar.Component) -> ClosedRange<Date>? {
-            calendar.dateInterval(of: component, for: now).map { $0.start...$0.end }
+    /// The date range of the period (end not included), or `nil` for all time.
+    func range(custom: ClosedRange<Date>, now: Date = .now, calendar: Calendar = .current) -> Range<Date>? {
+        func interval(_ component: Calendar.Component) -> Range<Date>? {
+            calendar.dateInterval(of: component, for: now).map { $0.start..<$0.end }
         }
         switch self {
         case .today: return interval(.day)
@@ -32,7 +32,7 @@ enum StatsPeriod: String, CaseIterable, Identifiable, Hashable {
         case .custom:
             let start = calendar.startOfDay(for: custom.lowerBound)
             let end = calendar.dateInterval(of: .day, for: custom.upperBound)?.end ?? custom.upperBound
-            return start...max(start, end)
+            return start..<max(start, end)
         }
     }
 }
