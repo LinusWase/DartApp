@@ -1,0 +1,214 @@
+import DartsCore
+import Foundation
+import Observation
+import SwiftData
+
+/// A haptic or visual signal for one change in a game. `id` changes each time, so that
+/// the same kind twice in a row also triggers.
+struct GameFeedback: Equatable {
+    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, matchWon, placed, undo }
+    var id = 0
+    var kind = Kind.dart
+    /// The player who threw the dart.
+    var playerIndex = 0
+}
+
+/// The view model of a running game of any mode.
+///
+/// The dart log in SwiftData is the only truth. The session applies each new dart to the cached
+/// state and saves the dart at once. Undo deletes the last dart and replays the log.
+@Observable
+final class GameSession<State: DartGame>: Identifiable {
+    let game: Game
+    let config: State.Config
+    /// The players in throw order.
+    let players: [PlayerSnapshot]
+    private(set) var state: State
+    private(set) var feedback = GameFeedback()
+    /// The last error of a save. The view shows it.
+    var errorMessage: String?
+    /// The dart count when the user chose to play on for the next place. The board shows again.
+    private(set) var continuedAtDartCount: Int?
+
+    private let context: ModelContext
+    private var darts: [DartThrow]
+    private var segments: [Segment]
+
+    var id: UUID { game.id }
+
+    /// Loads a game and replays its dart log.
+    init(game: Game, context: ModelContext) throws {
+        guard game.modeRaw == State.modeID else { throw GameDataError.unknownMode(game.modeRaw) }
+        self.game = game
+        self.context = context
+        let config: State.Config = try game.decodedConfig()
+        guard config.isValid, State.playerCountRange.contains(game.playerIDs.count) else {
+            throw GameDataError.badConfig
+        }
+        self.config = config
+        let stored = try context.fetch(FetchDescriptor<Player>())
+        let byID = Dictionary(stored.map { ($0.id, PlayerSnapshot($0)) }, uniquingKeysWith: { first, _ in first })
+        players = game.playerIDs.map { byID[$0] ?? .unknown(id: $0) }
+        let sorted = game.sortedDarts
+        let loaded = try game.segments(of: sorted)
+        darts = sorted
+        segments = loaded
+        state = State.replay(config: config, playerCount: game.playerIDs.count, darts: loaded)
+    }
+
+    /// Makes, saves and loads a new game.
+    static func start(config: State.Config, playerIDs: [UUID], context: ModelContext) throws -> GameSession<State> {
+        let game = try Game(mode: State.modeID, config: config, playerIDs: playerIDs)
+        context.insert(game)
+        try context.save()
+        return try GameSession(game: game, context: context)
+    }
+
+    var canUndo: Bool { !darts.isEmpty }
+
+    /// The number of darts in the log.
+    var dartCount: Int { darts.count }
+
+    /// The names of the winners, joined for display.
+    var winnerNames: String {
+        state.winnerIndices.map { players[$0].name }.formatted(.list(type: .and))
+    }
+
+    /// Applies a dart, adds it to the log and saves.
+    func throwDart(_ segment: Segment) {
+        placementsBeforeLastDart = state.placements.count
+        var next = state
+        guard let outcome = next.play(segment) else { return }
+        let position = outcome.position
+        let now = Date.now
+        let dart = DartThrow(playerID: players[position.playerIndex].id, sequence: darts.count,
+                             setIndex: position.setIndex, legIndex: position.legIndex,
+                             visitIndex: position.visitIndex, dartInVisit: position.dartInVisit,
+                             segmentCode: segment.code, timestamp: now)
+        context.insert(dart)
+        dart.game = game
+        darts.append(dart)
+        segments.append(segment)
+        game.updatedAt = now
+        if next.isFinished, game.status != .completed {
+            game.status = .completed
+            game.completedAt = now
+            game.winnerIDs = next.winnerIndices.map { players[$0].id }
+        }
+        state = next
+        feedback = GameFeedback(id: feedback.id + 1, kind: Self.feedbackKind(for: outcome.event),
+                                playerIndex: position.playerIndex)
+        save()
+    }
+
+    /// Deletes the last dart of the log, replays and saves. Reopens a completed game.
+    func undo() {
+        guard let last = darts.popLast() else { return }
+        segments.removeLast()
+        context.delete(last)
+        game.updatedAt = .now
+        state = State.replay(config: config, playerCount: players.count, darts: segments)
+        continuedAtDartCount = nil
+        placementsBeforeLastDart = nil
+        if !state.isFinished, game.status == .completed {
+            // Undo of the dart that decided 1st place: the game is in progress again.
+            game.status = .inProgress
+            game.completedAt = nil
+            game.winnerIDs = []
+        }
+        feedback = GameFeedback(id: feedback.id + 1, kind: .undo)
+        save()
+    }
+
+    /// True when the result screen shows: the game is over, or the last dart decided a place
+    /// and the user did not choose to play on.
+    var showsResult: Bool {
+        state.isOver || (state.lastDartDecidedPlace && continuedAtDartCount != state.dartCount)
+    }
+
+    /// Shows the board again so that the remaining players play for the next place.
+    func continuePlaying() {
+        guard state.nextPlace != nil else { return }
+        continuedAtDartCount = state.dartCount
+    }
+
+    /// The places that the last dart decided, for example "Erik takes 2nd place." `nil` if none.
+    var lastPlacementText: String? {
+        guard state.lastDartDecidedPlace, let groups = placementsBeforeLastDart.map({ Array(state.placements.dropFirst($0)) }),
+              let group = groups.first else { return nil }
+        let place = state.placements.prefix(state.placements.count - groups.count).reduce(1) { $0 + $1.count }
+        return "\(group.map { players[$0].name }.formatted(.list(type: .and))) "
+            + (group.count > 1 ? "share \(ordinal(place)) place." : "takes \(ordinal(place)) place.")
+    }
+
+    /// The number of place groups before the last dart.
+    private var placementsBeforeLastDart: Int?
+
+    /// The players of each place, in sequence.
+    var placedPlayers: [[PlayerSnapshot]] {
+        state.placements.map { group in group.map { players[$0] } }
+    }
+
+    /// Deletes the game and its darts. Returns false, and keeps the game, if the save fails.
+    func discard() -> Bool {
+        context.delete(game)
+        do {
+            try context.save()
+            return true
+        } catch {
+            context.rollback()
+            errorMessage = "The game was not discarded: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    private func save() {
+        do {
+            try context.save()
+        } catch {
+            errorMessage = "The last change was not saved: \(error.localizedDescription)"
+        }
+    }
+
+    private static func feedbackKind(for event: GameEvent) -> GameFeedback.Kind {
+        switch event {
+        case .scored: .dart
+        case .bust: .bust
+        case .legWon: .legWon
+        case .setWon: .setWon
+        case .playerFinished: .playerFinished
+        case .gameWon: .matchWon
+        case .placed: .placed
+        }
+    }
+}
+
+typealias X01GameViewModel = GameSession<X01State>
+
+/// A loaded game of any mode, for presentation.
+enum ActiveGame: Identifiable {
+    case x01(GameSession<X01State>)
+    case cricket(GameSession<CricketState>)
+    case shanghai(GameSession<ShanghaiState>)
+    case klockan(GameSession<KlockanState>)
+
+    var id: UUID {
+        switch self {
+        case .x01(let session): session.id
+        case .cricket(let session): session.id
+        case .shanghai(let session): session.id
+        case .klockan(let session): session.id
+        }
+    }
+
+    /// Loads a stored game with the engine of its mode.
+    init(game: Game, context: ModelContext) throws {
+        switch game.mode {
+        case .x01: self = .x01(try GameSession(game: game, context: context))
+        case .cricket: self = .cricket(try GameSession(game: game, context: context))
+        case .shanghai: self = .shanghai(try GameSession(game: game, context: context))
+        case .klockan: self = .klockan(try GameSession(game: game, context: context))
+        case nil: throw GameDataError.unknownMode(game.modeRaw)
+        }
+    }
+}

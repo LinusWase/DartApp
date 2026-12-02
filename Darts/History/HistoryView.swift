@@ -1,0 +1,172 @@
+import DartsCore
+import SwiftData
+import SwiftUI
+
+/// The History tab: all games, newest first, grouped by day.
+struct HistoryView: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Game.createdAt, order: .reverse) private var games: [Game]
+    @Query private var players: [Player]
+
+    @State private var activeGame: ActiveGame?
+    @State private var errorMessage: String?
+    @State private var path: [UUID] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                let byID = Dictionary(players.map { ($0.id, PlayerSnapshot($0)) }, uniquingKeysWith: { first, _ in first })
+                ForEach(groupedByDay, id: \.day) { group in
+                    Section {
+                        ForEach(group.games) { game in
+                            let snapshots = game.playerIDs.map { byID[$0] ?? .unknown(id: $0) }
+                            HistoryListRow(game: game, players: snapshots) { delete(game) }
+                        }
+                    } header: {
+                        Text(group.day, format: .dateTime.weekday(.wide).day().month(.wide).year())
+                    }
+                }
+            }
+            .overlay {
+                if games.isEmpty {
+                    ContentUnavailableView("No Games", systemImage: "clock",
+                                           description: Text("Played games show here."))
+                }
+            }
+            .navigationTitle("History")
+            .navigationDestination(for: UUID.self) { id in
+                if let game = games.first(where: { $0.id == id }) {
+                    GameDetailView(game: game, onResume: { resume(game) }, onDelete: { delete(game) })
+                }
+            }
+            .alert("Error", isPresented: Binding(presenting: $errorMessage)) {
+                Button("OK") {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+        .fullScreenCover(item: $activeGame, onDismiss: removeDeletedFromPath) { game in
+            ActiveGameView(game: game) { activeGame = nil }
+        }
+        .onChange(of: games.map(\.id)) { removeDeletedFromPath() }
+    }
+
+    private var groupedByDay: [(day: Date, games: [Game])] {
+        let calendar = Calendar.current
+        var groups: [(day: Date, games: [Game])] = []
+        for game in games {
+            let day = calendar.startOfDay(for: game.createdAt)
+            if groups.last?.day == day {
+                groups[groups.count - 1].games.append(game)
+            } else {
+                groups.append((day, [game]))
+            }
+        }
+        return groups
+    }
+
+    /// Closes detail views of games that no longer exist (discarded or replaced by an import).
+    private func removeDeletedFromPath() {
+        let ids = Set(games.map(\.id))
+        path.removeAll { !ids.contains($0) }
+    }
+
+    private func resume(_ game: Game) {
+        do {
+            activeGame = try ActiveGame(game: game, context: context)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func delete(_ game: Game) {
+        path.removeAll { $0 == game.id }
+        context.delete(game)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            errorMessage = "The game was not deleted: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// A row of the history list with its own delete confirmation, so that the dialog shows at the row.
+private struct HistoryListRow: View {
+    let game: Game
+    let players: [PlayerSnapshot]
+    let onDelete: () -> Void
+    @State private var confirmDelete = false
+
+    var body: some View {
+        NavigationLink(value: game.id) {
+            HistoryRow(game: game, players: players)
+        }
+        .swipeActions(edge: .trailing) {
+            // No destructive role: the row stays until the user confirms.
+            Button("Delete", systemImage: "trash") { confirmDelete = true }
+                .tint(.red)
+        }
+        .deleteGameConfirmation(isPresented: $confirmDelete, onDelete: onDelete)
+    }
+}
+
+extension View {
+    /// The confirmation before a game is deleted. It shows at the view that it is attached to.
+    func deleteGameConfirmation(isPresented: Binding<Bool>, onDelete: @escaping () -> Void) -> some View {
+        confirmationDialog("Delete this game?", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Delete Game", role: .destructive, action: onDelete)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The game and all its darts will be deleted. The statistics change. You cannot undo this.")
+        }
+    }
+}
+
+/// One game in the history list.
+struct HistoryRow: View {
+    let game: Game
+    let players: [PlayerSnapshot]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.headline).lineLimit(1)
+                Spacer()
+                Text(game.createdAt, format: .dateTime.hour().minute())
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 6) {
+                if game.status == .inProgress {
+                    Text("In progress")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.orange.opacity(0.18), in: Capsule())
+                        .foregroundStyle(.orange)
+                } else if !winners.isEmpty {
+                    Label(winners.count > 1 ? "Draw: " + winners.formatted(.list(type: .and)) : winners[0],
+                          systemImage: "trophy.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(.primary)
+                }
+                Text(players.map(\.name).formatted(.list(type: .and)))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String { game.summaryTitle }
+
+    /// The winner names in stored order (for Klockan: by darts used).
+    private var winners: [String] {
+        game.winnerIDs.compactMap { id in players.first { $0.id == id }?.name }
+    }
+}
+
+#Preview {
+    HistoryView()
+        .modelContainer(PreviewData.container)
+}

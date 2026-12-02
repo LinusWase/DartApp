@@ -1,0 +1,114 @@
+import SwiftData
+import SwiftUI
+
+/// Adds a new player, or changes the name and avatar of a player.
+struct PlayerEditorView: View {
+    /// The player to change, or `nil` to add a new player.
+    let player: Player?
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var emoji = ""
+    @State private var colorName = PlayerColor.allCases.randomElement()!.rawValue
+    @State private var errorMessage: String?
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Spacer()
+                        PlayerAvatarView(player: PlayerSnapshot(id: UUID(), name: trimmedName.isEmpty ? "?" : trimmedName,
+                                                                colorName: colorName, emoji: emoji), size: 80)
+                        Spacer()
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                Section("Name") {
+                    TextField("Name", text: $name)
+                        .textInputAutocapitalization(.words)
+                        .submitLabel(.done)
+                }
+                Section {
+                    TextField("Emoji (optional)", text: $emoji)
+                        .onChange(of: emoji) { _, newValue in
+                            if newValue.count > 1 { emoji = String(newValue.suffix(1)) }
+                        }
+                } header: {
+                    Text("Emoji")
+                } footer: {
+                    Text("The avatar shows the emoji. Without an emoji, it shows the initials.")
+                }
+                Section("Colour") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
+                        ForEach(PlayerColor.allCases) { option in
+                            Button {
+                                colorName = option.rawValue
+                            } label: {
+                                Circle()
+                                    .fill(option.color.gradient)
+                                    .frame(width: 36, height: 36)
+                                    .overlay {
+                                        if option.rawValue == colorName {
+                                            Image(systemName: "checkmark").font(.headline).foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(option.title)
+                            .accessibilityAddTraits(option.rawValue == colorName ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .navigationTitle(player == nil ? "New Player" : "Edit Player")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save).disabled(trimmedName.isEmpty)
+                }
+            }
+            .alert("Cannot Save", isPresented: Binding(presenting: $errorMessage)) {
+                Button("OK") {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+            .onAppear {
+                if let player {
+                    name = player.name
+                    emoji = player.emoji ?? ""
+                    colorName = player.colorName
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let storedEmoji = emoji.isEmpty ? nil : emoji
+        if let player {
+            player.name = trimmedName
+            player.emoji = storedEmoji
+            player.colorName = colorName
+        } else {
+            context.insert(Player(name: trimmedName, colorName: colorName, emoji: storedEmoji))
+        }
+        do {
+            try context.save()
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+#Preview("New") {
+    PlayerEditorView(player: nil)
+        .modelContainer(PreviewData.container)
+}

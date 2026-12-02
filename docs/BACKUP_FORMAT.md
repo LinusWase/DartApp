@@ -1,0 +1,134 @@
+# Backup file format
+
+This document describes the backup file of the Darts app. The format version is 1.
+
+## File
+
+- The app writes one JSON file: `darts-backup-YYYY-MM-DD.json`. The date is the local date of the export.
+- The encoding is UTF-8. The keys are sorted.
+- The code is in `Packages/DartsCore/Sources/DartsCore/Backup/` (`BackupFile`, `BackupValidator`) and `Darts/Persistence/BackupService.swift`.
+
+## Dates
+
+Each date is a number: the seconds since 2001-01-01 00:00:00 UTC (the Apple reference date). The number has a fraction. This format keeps each date exactly in a round trip.
+
+Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
+
+## Top level
+
+| Key | Type | Description |
+|---|---|---|
+| `formatVersion` | integer | The version of the format. Version 1 is the current version. |
+| `exportedAt` | date | The time of the export. |
+| `appVersion` | string | The app version that wrote the file, for example `1.0 (1)`. Only for information. |
+| `players` | array of player | All players, also archived players. |
+| `games` | array of game | All games, completed and in progress. |
+
+## Player
+
+| Key | Type | Description |
+|---|---|---|
+| `id` | UUID string | The unique ID of the player. |
+| `name` | string | The name. It must not be empty. |
+| `colorName` | string | The avatar colour: `red`, `orange`, `yellow`, `green`, `mint`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink` or `brown`. The app shows an unknown value as blue. |
+| `emoji` | string or absent | An optional emoji for the avatar. |
+| `createdAt` | date | The time when the player was added. |
+| `isArchived` | boolean | True if the player is archived. |
+
+## Game
+
+| Key | Type | Description |
+|---|---|---|
+| `id` | UUID string | The unique ID of the game. |
+| `mode` | string | The game mode: `x01`, `cricket`, `shanghai` or `klockan`. |
+| `config` | object | The configuration of the mode. See the configuration sections. |
+| `playerIDs` | array of UUID strings | 1 to 8 different players, in throw order. Each ID must be in `players`. |
+| `status` | string | `inProgress` or `completed`. |
+| `createdAt` | date | The start of the game. |
+| `updatedAt` | date | The time of the last change. |
+| `completedAt` | date or absent | The time of the winning dart. |
+| `winnerIDs` | array of UUID strings | The players in 1st place. Empty for a game in progress. More than one for a shared win. For Klockan, the order is by darts used (fewest first). |
+| `isImported` | boolean | Reserved for a future import of old statistics. |
+| `darts` | array of dart | The dart log, in throw order. |
+
+## Dart
+
+| Key | Type | Description |
+|---|---|---|
+| `id` | UUID string | The unique ID of the dart. |
+| `playerID` | UUID string | The player who threw the dart. |
+| `sequence` | integer | The position in the dart log: 0, 1, 2, and so on, with no gaps. |
+| `setIndex` | integer | The set, from 0. Always 0 without sets and in modes other than X01. |
+| `legIndex` | integer | The leg in the set, from 0. Always 0 in modes other than X01. |
+| `visitIndex` | integer | The round in the leg, from 0. |
+| `dartInVisit` | integer | The dart in the visit: 0, 1 or 2. |
+| `segment` | string | The segment code. See "Segment codes". |
+| `timestamp` | date | The time when the dart was entered. |
+
+## Segment codes
+
+| Code | Segment | Score |
+|---|---|---|
+| `M` | Miss (outside the scoring area) | 0 |
+| `BO` | Bounce-out | 0 |
+| `S1` … `S20` | Single 1 to 20 | 1 to 20 |
+| `D1` … `D20` | Double 1 to 20 | 2 to 40 |
+| `T1` … `T20` | Triple 1 to 20 | 3 to 60 |
+| `S25` | Outer bull | 25 |
+| `D25` | Bull (counts as a double) | 50 |
+
+## X01 configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `startScore` | integer | 2 to 9999. |
+| `inRule` | string | `straight`, `double` or `master`. |
+| `outRule` | string | `straight`, `double` or `master`. |
+| `format.legs` | object | `{"kind": "firstTo" or "bestOf", "count": N}`. With `bestOf`, N must be odd. |
+| `format.sets` | object or absent | The same structure as `format.legs`. Absent for a match without sets. |
+
+## Cricket configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `cutThroat` | boolean | True for cut-throat scoring. |
+| `roundLimit` | integer or absent | 5 to 99 rounds. Absent for no limit. |
+
+## Shanghai configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `rounds` | integer | 1 to 20. Round N targets number N. |
+
+## Klockan configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `variant` | string | `standard`, `skip`, `doublesOnly` or `triplesOnly`. |
+| `innerBullOnly` | boolean or absent | True if only the bull (50) finishes. Absent means false. |
+
+## Validation
+
+The app examines the complete file before it changes data. If one check fails, the import stops and the data does not change. The app makes these checks:
+
+1. `formatVersion` is 1. (Version 1 files from before Cricket, Shanghai and Klockan contain only `x01` games. The format did not change.)
+2. All player IDs, game IDs and dart IDs are unique in the file.
+3. Each player has a name.
+4. Each game has a known mode, a valid configuration, a known status and 1 to 8 different players from the file.
+5. The darts of each game have the sequence 0, 1, 2, … and known segment codes. Each code must have the exact form in the table (for example `S5`, not `S05`).
+6. The app replays each game with the rules engine. The player and the position of each dart must agree with the engine. No dart can come after the end of the match.
+7. A completed game must have the stored winners in 1st place and must have `completedAt`. A game in progress must not have a 1st place and must not have `completedAt`.
+8. A completed game can have darts after the dart that decided 1st place. These darts are the play on for the next places. The app replays them with the rules engine.
+
+## Import
+
+The user selects one of two modes:
+
+- **Merge**: The app adds the players and games whose IDs are not on the iPhone. The app keeps all data on the iPhone. If a new game contains a dart ID that is already on the iPhone, the import stops.
+- **Replace all**: The app deletes all players, games and darts on the iPhone. Then it adds the content of the file. The user must type `REPLACE` to confirm.
+
+The app saves an import in one step. If the save fails, the data does not change.
+
+## Changes to the format
+
+If a later app version changes the format, it will increase `formatVersion`. The app reads all earlier versions. The app does not read a file with a higher version.

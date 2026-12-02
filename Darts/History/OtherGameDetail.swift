@@ -1,0 +1,133 @@
+import DartsCore
+import SwiftUI
+
+/// The history data of a Cricket, Shanghai or Klockan game.
+struct OtherGameDetail {
+    struct Standing {
+        var playerIndex: Int
+        var place: Int?
+        var line: String
+    }
+
+    struct VisitLine {
+        var round: Int
+        var playerIndex: Int
+        var darts: String
+        var result: String
+    }
+
+    var summary: String
+    var standings: [Standing]
+    var visits: [VisitLine]
+
+    static func load(_ game: Game) -> Result<OtherGameDetail, any Error> {
+        Result {
+            let segments = try game.segments(of: game.sortedDarts)
+            let count = game.playerIDs.count
+            switch game.mode {
+            case .cricket:
+                let config: CricketConfig = try game.decodedConfig()
+                let state = CricketState.replay(config: config, playerCount: count, darts: segments)
+                let log = CricketState.visitLog(config: config, playerCount: count, darts: segments)
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: state.players.indices.map { i in
+                        let p = state.players[i]
+                        let mpr = p.darts == 0 ? 0 : Double(p.totalMarks) / Double(p.darts) * 3
+                        return Standing(playerIndex: i, place: state.place(of: i),
+                                        line: "\(p.points) points · \(p.closingMarks) of 21 marks · MPR "
+                                            + mpr.formatted(.number.precision(.fractionLength(2))))
+                    },
+                    visits: log.map { record in
+                        let marks = record.segments.reduce(0) { $0 + CricketTarget.marks(of: $1) }
+                        return VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
+                                         darts: record.segments.map(\.label).joined(separator: " · "),
+                                         result: "\(marks) marks" + (record.points > 0 ? " · +\(record.points)" : ""))
+                    })
+            case .shanghai:
+                let config: ShanghaiConfig = try game.decodedConfig()
+                let state = ShanghaiState.replay(config: config, playerCount: count, darts: segments)
+                let log = ShanghaiState.visitLog(config: config, playerCount: count, darts: segments)
+                return OtherGameDetail(
+                    summary: config.summary + (state.shanghaiPlayerIndex != nil ? " · Shanghai!" : ""),
+                    standings: state.players.indices.map { i in
+                        Standing(playerIndex: i, place: state.place(of: i),
+                                 line: "Total \(state.players[i].total) · \(state.players[i].darts) darts")
+                    },
+                    visits: log.map { record in
+                        VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
+                                  darts: record.segments.map(\.label).joined(separator: " · "), result: "+\(record.points)")
+                    })
+            case .klockan:
+                let config: KlockanConfig = try game.decodedConfig()
+                let state = KlockanState.replay(config: config, playerCount: count, darts: segments)
+                let log = KlockanState.visitLog(config: config, playerCount: count, darts: segments)
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: state.players.indices.map { i in
+                        let p = state.players[i]
+                        let line = p.finishedAfterDarts.map { "Finished in \($0) darts" }
+                            ?? "Next target \(klockanTargetText(p.target)) · \(p.darts) darts"
+                        return Standing(playerIndex: i, place: state.place(of: i), line: line)
+                    },
+                    visits: log.map { record in
+                        VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
+                                  darts: record.segments.map(\.label).joined(separator: " · "),
+                                  result: record.points == 1 ? "1 hit" : "\(record.points) hits")
+                    })
+            case .x01, nil:
+                throw GameDataError.unknownMode(game.modeRaw)
+            }
+        }
+    }
+}
+
+/// The detail list of a Cricket, Shanghai or Klockan game.
+struct OtherGameDetailList: View {
+    let game: Game
+    let detail: OtherGameDetail
+    let players: [PlayerSnapshot]
+    let onResume: () -> Void
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Game", value: detail.summary)
+                LabeledContent("Status", value: game.status == .completed ? "Completed" : "In progress")
+                if game.status == .inProgress {
+                    Button("Resume Game", systemImage: "play.fill", action: onResume)
+                }
+            }
+            Section("Players") {
+                ForEach(detail.standings.sorted { ($0.place ?? 99, $0.playerIndex) < ($1.place ?? 99, $1.playerIndex) },
+                        id: \.playerIndex) { standing in
+                    HStack(spacing: 12) {
+                        PlayerAvatarView(player: players[standing.playerIndex], size: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text(players[standing.playerIndex].name).font(.headline)
+                                if let place = standing.place { PlaceBadge(place: place) }
+                            }
+                            Text(standing.line).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            Section("Visits") {
+                ForEach(Array(detail.visits.enumerated()), id: \.offset) { _, visit in
+                    HStack(spacing: 8) {
+                        Text("R\(visit.round + 1)")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 30, alignment: .leading)
+                        Text(players[visit.playerIndex].name).lineLimit(1)
+                        Spacer()
+                        Text(visit.darts).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(visit.result).font(.subheadline.weight(.semibold).monospacedDigit())
+                            .frame(minWidth: 60, alignment: .trailing)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}

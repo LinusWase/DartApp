@@ -1,0 +1,156 @@
+import DartsCore
+import Foundation
+import SwiftData
+import Testing
+@testable import Darts
+
+/// The shared game session with the Cricket, Shanghai and Klockan engines.
+@MainActor
+@Suite struct OtherModesSessionTests {
+    let container: ModelContainer
+    let context: ModelContext
+    let ids: [UUID]
+
+    init() throws {
+        container = try ModelContainer.makeDarts(inMemory: true)
+        context = container.mainContext
+        let players = [Player(name: "A", colorName: "red"), Player(name: "B", colorName: "blue")]
+        players.forEach(context.insert)
+        try context.save()
+        ids = players.map(\.id)
+    }
+
+    func reload<G: DartGame>(_ session: GameSession<G>) throws -> GameSession<G> {
+        let fresh = ModelContext(container)
+        let id = session.game.id
+        let game = try #require(try fresh.fetch(FetchDescriptor<Game>(predicate: #Predicate { $0.id == id })).first)
+        return try GameSession<G>(game: game, context: fresh)
+    }
+
+    @Test func cricketWinUndoAndReload() throws {
+        let session = try GameSession<CricketState>.start(config: CricketConfig(), playerIDs: ids, context: context)
+        #expect(session.game.modeRaw == "cricket")
+        let misses: [Segment] = [.miss, .miss, .miss]
+        for target: Segment in [.triple(20), .triple(19), .triple(18), .triple(17), .triple(16), .triple(15)] {
+            for dart in [target, .miss, .miss] + misses { session.throwDart(dart) }
+        }
+        session.throwDart(.bull)
+        session.throwDart(.outerBull)
+        #expect(session.state.winnerIndices == [0])
+        #expect(session.game.status == .completed)
+        #expect(session.game.winnerIDs == [ids[0]])
+        #expect(try reload(session).state == session.state)
+        session.undo()
+        #expect(session.game.status == .inProgress && session.game.winnerIDs.isEmpty)
+        #expect(try reload(session).state == session.state)
+    }
+
+    @Test func shanghaiSharedWinStoresAllWinners() throws {
+        let session = try GameSession<ShanghaiState>.start(config: ShanghaiConfig(), playerIDs: ids, context: context)
+        for _ in 0..<(7 * 6) { session.throwDart(.miss) }
+        #expect(session.state.winnerIndices == [0, 1])
+        #expect(session.game.winnerIDs == ids)
+        #expect(session.winnerNames == "A and B")
+    }
+
+    @Test func klockanSessionAndActiveGameLoad() throws {
+        let session = try GameSession<KlockanState>.start(config: KlockanConfig(variant: .skip), playerIDs: ids,
+                                                          context: context)
+        session.throwDart(.triple(1))
+        #expect(session.state.players[0].target == 4)
+        let loaded = try ActiveGame(game: session.game, context: ModelContext(container))
+        guard case .klockan(let again) = loaded else {
+            Issue.record("Wrong mode")
+            return
+        }
+        #expect(again.state == session.state)
+    }
+
+    @Test func sessionRejectsWrongMode() throws {
+        let session = try GameSession<ShanghaiState>.start(config: ShanghaiConfig(), playerIDs: ids, context: context)
+        #expect(throws: GameDataError.self) { try GameSession<CricketState>(game: session.game, context: context) }
+    }
+
+    @Test func summaries() {
+        #expect(CricketConfig().summary == "Cricket · 20 rounds")
+        #expect(CricketConfig(cutThroat: true, roundLimit: nil).summary == "Cricket · Cut-throat · No round limit")
+        #expect(ShanghaiConfig(rounds: 20).summary == "Shanghai · 20 rounds")
+        #expect(KlockanConfig().summary == "Klockan")
+        #expect(KlockanConfig(variant: .doublesOnly).summary == "Klockan · Doubles only")
+    }
+}
+
+/// The stored setup keys must never change, or the app forgets the last settings.
+@MainActor
+@Suite struct SettingsKeyTests {
+    @Test func setupKeysKeepTheirStrings() {
+        #expect(SettingsKeys.setup("x01", "lastConfig") == "setup.x01.lastConfig")
+        #expect(SettingsKeys.setup("x01", "lastPlayers") == "setup.x01.lastPlayers")
+        #expect(SettingsKeys.setup("x01", "randomOrder") == "setup.x01.randomOrder")
+        #expect(SettingsKeys.setup(CricketState.modeID, "lastConfig") == "setup.cricket.lastConfig")
+        #expect(SettingsKeys.hapticsEnabled == "settings.hapticsEnabled")
+    }
+}
+
+/// Play on for places after the first winner.
+@MainActor
+@Suite struct PlayOnSessionTests {
+    let container: ModelContainer
+    let context: ModelContext
+    let ids: [UUID]
+
+    init() throws {
+        container = try ModelContainer.makeDarts(inMemory: true)
+        context = container.mainContext
+        let players = ["A", "B", "C"].map { Player(name: $0, colorName: "red") }
+        players.forEach(context.insert)
+        try context.save()
+        ids = players.map(\.id)
+    }
+
+    @Test func x01PlayOnKeepsTheWinnerAndShowsTheResultAtEachPlace() throws {
+        let session = try GameSession<X01State>.start(config: X01Config(startScore: 101), playerIDs: ids, context: context)
+        for dart: Segment in [.triple(20), .single(1), .double(20)] { session.throwDart(dart) }
+        #expect(session.game.status == .completed)
+        #expect(session.game.winnerIDs == [ids[0]])
+        let completedAt = try #require(session.game.completedAt)
+        #expect(session.showsResult)
+        #expect(session.state.nextPlace == 2)
+
+        session.continuePlaying()
+        #expect(!session.showsResult)
+        for dart: Segment in [.triple(20), .single(1), .double(20)] { session.throwDart(dart) }
+        #expect(session.feedback.kind == .placed)
+        #expect(session.lastPlacementText == "B takes 2nd place.", "Not C, who gets 3rd automatically")
+        #expect(session.showsResult)
+        #expect(session.state.isOver)
+        #expect(session.state.placements == [[0], [1], [2]])
+        #expect(session.game.winnerIDs == [ids[0]], "Only 1st place is the winner")
+        #expect(session.game.completedAt == completedAt, "The completion time is the 1st place")
+
+        // The backup accepts darts after the win.
+        let backup = try BackupService.makeBackup(context: context)
+        _ = try BackupService.read(try backup.encoded())
+
+        // Undo a play-on dart: the game stays completed.
+        session.undo()
+        #expect(session.game.status == .completed)
+        #expect(!session.showsResult)
+        // Undo back to the winning dart, then once more: in progress again.
+        session.undo(); session.undo()
+        #expect(session.showsResult)
+        session.undo()
+        #expect(session.game.status == .inProgress)
+        #expect(session.game.winnerIDs.isEmpty)
+        #expect(!session.showsResult)
+    }
+
+    @Test func twoPlayersHaveNoContinue() throws {
+        let session = try GameSession<X01State>.start(config: X01Config(startScore: 40), playerIDs: Array(ids.prefix(2)),
+                                                      context: context)
+        session.throwDart(.double(20))
+        #expect(session.state.isOver)
+        #expect(session.state.nextPlace == nil)
+        #expect(session.showsResult)
+    }
+}

@@ -1,0 +1,119 @@
+import SwiftUI
+
+/// The rules of a game mode, for the "?" button on the setup screen.
+struct RulesView: View {
+    let mode: GameMode
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(Self.sections(for: mode), id: \.title) { section in
+                    Section(section.title) {
+                        ForEach(section.rules, id: \.self) { rule in
+                            Text(rule)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("\(mode.title) Rules")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    struct RuleSection {
+        let title: String
+        let rules: [String]
+    }
+
+    private static let common = RuleSection(title: "All modes", rules: [
+        "Enter each dart on the pad. Tap DOUBLE or TRIPLE before the number. DOUBLE + 25 is the bull (50).",
+        "0 is a miss (outside the scoring area). Bounce is a dart that hit the board but fell out. Both count as a thrown dart.",
+        "Undo removes the last dart, also from an earlier player.",
+        "With 3 or more players, the others can play on for 2nd place, 3rd place and so on after the winner.",
+    ])
+
+    static func sections(for mode: GameMode) -> [RuleSection] {
+        let specific: [RuleSection] = switch mode {
+        case .x01: [
+            RuleSection(title: "Goal", rules: [
+                "Each player starts at the start score (for example 501) and counts down to exactly 0.",
+            ]),
+            RuleSection(title: "In and out", rules: [
+                "Double In: darts score only from the first double. Master In: from the first double or triple.",
+                "Double Out: the last dart must be a double or the bull. Master Out: a double, a triple or the bull.",
+            ]),
+            RuleSection(title: "Bust", rules: [
+                "If a dart takes the score below 0, the visit busts.",
+                "With Double Out or Master Out, a visit also busts at 1 left, or at 0 with a wrong last dart.",
+                "A bust ends the visit. The score goes back to the score at the start of the visit.",
+            ]),
+            RuleSection(title: "Legs and sets", rules: [
+                "First to N: the first player to win N legs (or sets) wins. Best of N: the player who wins most of N.",
+                "The first thrower moves to the next player each leg. Each set starts with the next player.",
+                "During play on, the current leg continues without the winner. New legs start with the next remaining player.",
+            ]),
+        ]
+        case .cricket: [
+            RuleSection(title: "Goal", rules: [
+                "Close 20, 19, 18, 17, 16, 15 and Bull, and have at least as many points as each opponent.",
+            ]),
+            RuleSection(title: "Marks", rules: [
+                "A single gives 1 mark, a double 2 and a triple 3. The outer bull gives 1 mark and the bull 2.",
+                "Three marks close a number. The board shows / for 1 mark, X for 2 and Ⓧ for closed.",
+                "Other numbers give no marks.",
+            ]),
+            RuleSection(title: "Points", rules: [
+                "Extra marks on a number that you closed give points (the number, Bull 25), while an opponent has the number open.",
+                "When all players closed a number, it is dead and gives no points.",
+                "Cut-throat: your extra marks give points to the opponents who have the number open. The lowest score wins.",
+            ]),
+            RuleSection(title: "Round limit", rules: [
+                "At the round limit, the best score wins (cut-throat: the lowest). On equal points, the most marks on the board win (at most 3 for each number). Else it is a draw.",
+            ]),
+        ]
+        case .shanghai: [
+            RuleSection(title: "Goal", rules: [
+                "Round 1 targets the 1, round 2 targets the 2, and so on. The highest total after the last round wins.",
+            ]),
+            RuleSection(title: "Points", rules: [
+                "Only the number of the round scores: a single scores the number, a double 2 times, a triple 3 times.",
+                "All other segments score 0.",
+            ]),
+            RuleSection(title: "Shanghai", rules: [
+                "A single, a double and a triple of the round's number in one visit (any order) is a Shanghai. It wins at once (during play on: it takes the next place at once).",
+                "Equal totals at the end share the place.",
+            ]),
+        ]
+        case .klockan: [
+            RuleSection(title: "Goal", rules: [
+                "Hit 1, 2, 3 … up to 20 in sequence, then the bull to finish.",
+                "After a hit, continue at the next number with the darts left of the visit.",
+            ]),
+            RuleSection(title: "Variants", rules: [
+                "Standard: a single, double or triple of the number is one hit.",
+                "Skip: a double moves 2 numbers on, a triple 3. You cannot skip past 20 to the bull.",
+                "Doubles only / Triples only: only a double / triple of the number counts.",
+            ]),
+            RuleSection(title: "Bull", rules: [
+                "The outer bull (25) and the bull (50) both finish, in all variants.",
+                "With \"Finish on inner bull only\", only the bull (50) finishes.",
+            ]),
+            RuleSection(title: "Equal turns", rules: [
+                "When a player finishes, the round continues so that all players have the same number of visits.",
+                "All players who finish in that round share the place, listed by the darts they used.",
+            ]),
+        ]
+        }
+        return specific + [common]
+    }
+}
+
+#Preview {
+    RulesView(mode: .klockan)
+}

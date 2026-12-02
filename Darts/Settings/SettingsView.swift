@@ -1,0 +1,40 @@
+import SwiftData
+import SwiftUI
+
+/// The keys of the values in `UserDefaults`. Do not change the key strings.
+enum SettingsKeys {
+    static let hapticsEnabled = "settings.hapticsEnabled"
+
+    /// The key of a remembered setup value, for example "setup.x01.lastConfig".
+    static func setup(_ modeID: String, _ name: String) -> String { "setup.\(modeID).\(name)" }
+}
+
+/// The Settings tab.
+struct SettingsView: View {
+    @AppStorage(SettingsKeys.hapticsEnabled) private var hapticsEnabled = true
+
+    @State private var backup = BackupController()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Feedback") {
+                    Toggle("Haptics", isOn: $hapticsEnabled)
+                }
+                BackupSection(controller: backup)
+                Section("About") {
+                    LabeledContent("Version", value: BackupService.appVersion)
+                    Text("All data stays on this iPhone. Reinstall the app from Xcode at least every 7 days.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Settings")
+            .backupPresenters(backup)
+        }
+    }
+}
+
+#Preview {
+    SettingsView()
+        .modelContainer(PreviewData.container)
+}

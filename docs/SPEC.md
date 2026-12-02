@@ -1,0 +1,250 @@
+# Darts Scorer – Project Specification
+
+You are building a personal iOS darts scoring app in this folder. Read this entire file before writing any code. It is the source of truth; if something here is ambiguous, ask before guessing.
+
+---
+
+## 1. Context
+
+- **Owner:** one person, installing on their own iPhone 15 (latest iOS) from Xcode on a MacBook Pro with a **free Apple ID (Personal Team)**.
+- **Usage:** a group of colleagues plays at an office dartboard every day. One phone is used to score for everyone (1–8 players per game).
+- **Data:** 100% local on the device. No accounts, no network, no cloud, no analytics, no ads.
+- **Language:** English UI.
+- **Priorities, in order:** (1) correct rules and never losing data, (2) fast and smooth input with zero lag, (3) clean modern Apple-style design, (4) easy to extend with new features.
+
+### Free Personal Team constraints
+- Do **not** add capabilities that a free account can't sign: no iCloud/CloudKit, no Push, no App Groups, no Sign in with Apple, no HealthKit, no widgets/extensions that need App Groups.
+- The app has to be reinstalled from Xcode every 7 days. Data survives reinstalls **only if the bundle identifier never changes**, so never change the bundle ID or the product module setup.
+
+---
+
+## 2. Tech stack & architecture
+
+- **Swift + SwiftUI, SwiftData, Swift Charts.** No third-party dependencies.
+- Use the newest Swift language mode and SDK available in the installed Xcode. Deployment target: iOS 18.0 (or newer if the installed Xcode requires it).
+- Portrait only, iPhone only. Support Light and Dark mode (follow the system).
+
+### Module layout
+1. **`DartsCore`** – a local Swift Package inside the repo (`Packages/DartsCore`). Pure Swift, **no SwiftUI/SwiftData imports**. It contains:
+   - Value types: `Segment`, `Dart`, game configs, game state.
+   - One rules engine per game mode (X01, Cricket, Shanghai, Klockan).
+   - Checkout suggestion calculator.
+   - Statistics calculator.
+   - All of it is covered by unit tests runnable with `swift test` (fast, no simulator needed).
+2. **App target** – SwiftUI views, view models (`@Observable`), the SwiftData persistence layer, and mapping between SwiftData models and `DartsCore` types.
+
+### Core design principle: the dart log is the only truth
+- A game is stored as its **configuration + players in order + an ordered list of darts**. Nothing else is persisted as truth.
+- The game state (scores, whose turn it is, legs/sets won, busts, marks, winner) is always **derived by replaying the darts** through the pure rules engine: `state = engine.replay(config, players, darts)`.
+- **Undo** = delete the last dart and replay. That's the only undo mechanism, so it can never get out of sync.
+- Replaying ~1,000 darts must take well under 1 ms. Keep the engines allocation-light. Cache the current state in the view model and apply new darts incrementally (`state.applying(dart)`). Use full replay only on load and undo. Add a unit test asserting that incremental application == full replay for random dart sequences.
+- Statistics are computed from the stored darts, so new statistics added later automatically work for all historical games.
+
+### Dart model
+- `Segment`: `miss` (0), `bounceOut` (0), `single(1...20)`, `double(1...20)`, `triple(1...20)`, `outerBull` (25), `bull` (50, counts as a double).
+- **Miss** = the dart landed outside the scoring area. **Bounce-out** = the dart hit the board but fell out. Both score 0, count as a thrown dart, and never count as a hit in any mode. They're stored and shown **separately** in statistics.
+- Each persisted dart has: id (UUID), game, player, sequence index, set index, leg index, visit (round) index, dart-in-visit index (0–2), segment, timestamp.
+
+---
+
+## 3. Persistence (SwiftData)
+
+- Use a **`VersionedSchema` (SchemaV1) and a `SchemaMigrationPlan` from day one**, even with only one version. Every future model change must add a new schema version with a migration. **Never** change models in a way that wipes or invalidates existing data.
+- Models (suggested):
+  - `Player`: id, name, colour/emoji avatar, createdAt, isArchived.
+  - `Game`: id, mode, config (Codable, stored as data/JSON), ordered player ids, status (`inProgress`, `completed`), createdAt, updatedAt, completedAt, winner player id(s), `isImported` (Bool, default false – reserved for a possible future import of old stats).
+  - `DartThrow`: fields from §2, related to its game (cascade delete) and player.
+- **Save immediately after every dart and every undo.** Force-quitting the app or a crash mid-game must lose nothing.
+- Deleting a player is never allowed if they have games. Archive instead: hidden from the player picker, but all stats are kept. Players with zero games may be deleted.
+
+---
+
+## 4. Game lifecycle
+
+- Statuses: **in progress** and **completed**.
+- Leaving a running game shows two choices: **"Save & Exit"** (stays in progress and can be resumed anytime) or **"Discard Game"** (deleted after a confirmation).
+- In-progress games appear at the top of the Play tab as "Resume" cards, and in History.
+- **Only completed games count towards statistics.** In-progress games are excluded everywhere in stats.
+- When the winning dart is thrown, show a result screen (winner, key stats of the match). Undo is still available on that screen. Undoing the winning dart reopens the game as in progress.
+- Completed games can be deleted from History (with confirmation); stats update accordingly.
+- Keep the screen awake during a game (`isIdleTimerDisabled = true`) and restore it when leaving the game screen or when the app goes to the background.
+
+---
+
+## 5. Input (all game modes)
+
+**Every game is scored dart by dart**, including X01.
+
+- Input pad, fixed at the bottom of the game screen (the owner likes this layout from the old app):
+  ```
+  [ 1 ][ 2 ][ 3 ][ 4 ][ 5 ][ 6 ][ 7 ]
+  [ 8 ][ 9 ][10 ][11 ][12 ][13 ][14 ]
+  [15 ][16 ][17 ][18 ][19 ][20 ][25 ]
+  [ 0 ][Bounce][ DOUBLE ][ TRIPLE ][ Undo ]
+  ```
+  - `0` = Miss, `Bounce` = bounce-out. Both register one dart immediately.
+  - **DOUBLE** and **TRIPLE** are toggles: tap one (it highlights), then a number. The toggle resets after each dart. **DOUBLE + 25 = Bull (50).** TRIPLE + 25 isn't allowed, so the 25 key is disabled while TRIPLE is active.
+  - Give DOUBLE, TRIPLE and Undo distinct colours (tinted system colours), and make all keys large, evenly spaced tap targets.
+- **Undo** button: removes the latest dart (even across visits and players) so it can be re-entered.
+- Show the current visit's three dart slots (e.g. `T20 · 19 · –`) and the visit total.
+- A visit ends automatically after 3 darts, a bust, or a finish. Advance to the next player immediately, with a subtle animation. No confirmation dialog, because speed matters.
+- Big tap targets designed for one-handed use while standing at the board. Input must feel instant: no blocking work on the main thread when tapping.
+- Haptics: a light tap for each dart, distinct feedback for bust, leg won, and match won. Sounds off by default (toggle in Settings).
+- In modes where only some segments matter (Cricket, Shanghai, Klockan), still allow any segment to be entered, but visually highlight the relevant targets.
+
+---
+
+## 6. Game modes & rules
+
+### 6.1 X01
+- **Start score:** 101, 201, 301, 401, 501, 601, 701, 801, 901, or a custom value.
+- **In:** Straight In / Double In / Master In (double or triple). Before a player has "opened", darts score 0 but still count as thrown.
+- **Out:** Straight Out / Double Out / Master Out (double or triple). Bull (50) counts as a double.
+- **Bust:** the visit ends immediately and the score reverts to the score at the start of the visit if:
+  - the score goes below 0, or
+  - it hits exactly 0 with a dart that doesn't satisfy the out rule, or
+  - with Double Out it leaves 1 (with Master Out, also leaves 1).
+
+  Busted darts count as thrown, and the visit scores 0.
+- **Match format:** legs and optional sets, each "First to N" or "Best of N". The starting player rotates each leg (and each set starts with the next player in rotation).
+- **Checkout suggestion:** when a finish is possible with the darts left in the visit under the current out rule, show the recommended route (e.g. `T20 T20 Bull` for 170, `T20 D20` for 100, `D16` for 32). Use standard professional routes: prefer finishing on D20, D16, D8, D18, D12, Bull. Show "No checkout" for bogey numbers (169, 168, 166, 165, 163, 162, 159 with double out). Unit-test the full table from 2 to 170.
+- Scoreboard: one row/card per player, stacked vertically, with the active player clearly highlighted. Each row shows:
+  - remaining score (large) and name
+  - the three dart boxes of their current or last visit (e.g. `T20 · D25 · 20`) with the visit total underneath
+  - sets/legs won, darts thrown in this leg, and 3-dart average for this match
+  - the checkout suggestion when available
+- Header: mode summary, e.g. "501 · Double Out · First to 3 legs".
+
+### 6.2 Cricket (standard rules)
+- Targets: 15, 16, 17, 18, 19, 20 and Bull.
+- Marks: single = 1, double = 2, triple = 3; outer bull = 1 mark, bull = 2 marks.
+- Three marks close a number. Additional marks on a number you've closed score its value (Bull = 25 per mark) **only if at least one opponent hasn't closed it**. Once everyone has closed a number, it's dead.
+- **Win:** close all seven targets **and** have points ≥ every opponent. If you close everything but trail on points, keep throwing to score.
+- Options: **Cut-throat** (points go to opponents who haven't closed the number, lowest score wins). **Round limit** (default 20; when reached, highest points wins, tie → most marks, still tied → draw).
+- Scoreboard: classic cricket board with mark symbols (/, X, Ⓧ), points, current round.
+
+### 6.3 Shanghai
+- Round N targets number N. Options: **7 rounds (default)** or **20 rounds**.
+- Only the current round's number scores: single = N, double = 2N, triple = 3N. All other segments score 0.
+- **Shanghai:** single + double + triple of the round's number within one visit (any order) = instant win.
+- Otherwise, the highest total after the last round wins. A tie at the top = draw (shared win).
+- Scoreboard: per-round score grid per player, highlighting the current round.
+
+### 6.4 Klockan (Around the Clock)
+- Hit 1 → 20 in order, then Bull (outer bull or bull both count) to finish.
+- **Default:** single, double and triple all count as one hit on the current target. After a hit, the player continues with the remaining darts in the visit at the next target.
+- Options: **Skip mode** (double advances 2 targets, triple advances 3, capped at 20 before bull), **Doubles only**, **Triples only** (bull target always accepts outer bull/bull).
+- **Equal turns:** when a player finishes, the round is completed so every player gets the same number of visits. Everyone who finishes in that round shares the win, ranked by darts used.
+- Scoreboard: each player's current target and progress (1–20 + Bull track).
+
+---
+
+## 7. Statistics
+
+Statistics only use **completed** games. All formulas live in `DartsCore`, each with unit tests and a short doc comment defining it.
+
+### 7.1 Filters (shared by all stats screens)
+- **Game type:** X01 per start score (301, 501, …), **X01 combined** (all start scores together), Cricket, Shanghai, Klockan, and **All modes** (for stats that make sense across modes: segment distribution, combinations, bounce-outs, games played).
+- **Period:** Today, This week, This month, This year, All time, Custom range.
+- **Players:** one player, or compare several.
+
+### 7.2 Definitions
+**X01**
+- **3-dart average** = points scored ÷ darts thrown × 3. Busted visits score 0; their darts count. Darts before opening (Double/Master In) score 0 and count.
+- **First-9 average** = average of the first 9 darts of each leg (or fewer if the leg was shorter).
+- **Checkout %** = legs finished ÷ darts thrown at a finish. A "dart at a finish" is a dart thrown when the remaining score can be finished with one dart under the out rule (Double Out: 2–40 even, or 50). Shown only for Double/Master Out games.
+- **Highest checkout**, **best leg** (fewest darts), **average darts per leg**.
+- **Visit counts:** 60+, 100+, 140+, 180, and highest visit (busted visits excluded).
+- **Busts** count, **legs won / win %**, **matches won / win %**.
+- **Double hit rate per double** (D1–D20, Bull) when shooting at a finish.
+
+**Cricket:** MPR (marks per round = marks ÷ darts × 3), 5/6/7/8/9-mark rounds, hit % on cricket targets, marks per target, win %.
+
+**Shanghai:** average score, best score, number of Shanghais, hit % per number.
+
+**Klockan:** average and best darts to finish, hit % per target, win %.
+
+**All modes (per player):** games played, wins, win %, head-to-head records vs each opponent.
+
+**Segment distribution (all modes, filterable):** hit counts for every segment: Miss, Bounce-out, 1–20, 25, D1–D20, Bull, T1–T20, plus totals per number (e.g. all 19s = S19 + D19 + T19). Also show bounce-out count and bounce-out % per player.
+
+**Visit combinations (all modes, filterable):**
+- A *combination* is the set of darts in one visit by one player: 1, 2 or 3 darts, never more. Visits with fewer than 3 darts occur on finishes, busts, or a game ending.
+- Combinations are **order-independent** by default: `1, 20, 5` and `20, 5, 1` are the same combination. Display them in a canonical order (highest value first, e.g. `20 · 5 · 1`). Add a toggle "Exact order" that treats different orders as different.
+- Segments stay exact: `D20` ≠ `20 + 20`, `T19` ≠ `19`. Miss is shown as `0`, bounce-out as `B`.
+- **Visit score** for combinations = the plain sum of the darts' face values (Miss/Bounce = 0, Bull = 50). This ignores mode-specific scoring (busts, Double In, Cricket points), so the same throw always gives the same number in every mode.
+- Views:
+  1. **Most common combinations:** ranked list (top 20, "Show more") with count and % of the player's visits.
+  2. **By score:** a list or grid of every visit score 0–180 that the player has thrown, with how often. Tap a score (e.g. **50**) to see the ranked combinations that produced it, for example `Bull` ×41, `20 · 20 · 10` ×12, `T10 · 20` ×9, `25 · 25` ×6. Include a search field to type a score directly.
+  3. Tapping a combination shows when and in which games it happened (most recent first).
+- Compare mode shows the top combinations of several players side by side.
+
+### 7.3 Charts (Swift Charts, interactive)
+- **Segment distribution** bar chart per player. Tap or drag across bars to select one and see exact values (e.g. "19: 1,204 · D19: 87 · T19: 342 · total 1,633").
+- **Average over time** line chart (3-dart avg for X01, MPR for Cricket, etc.), one point per game or aggregated per week/month, with drag-to-inspect.
+- Compare mode: multiple players in one chart with a legend.
+- Use `chartXSelection` / `chartOverlay` for selection. Animate changes when filters change. Charts must stay smooth with years of data (pre-aggregate in `DartsCore` off the main thread).
+
+---
+
+## 8. Screens & navigation
+
+Tab bar with 5 tabs:
+
+1. **Play** – resume cards for in-progress games, then the game mode picker → setup screen (mode options, pick players, drag to reorder, "Start"). Remember the last used settings per mode.
+2. **Players** – list, add, rename, choose a colour/emoji avatar, archive/unarchive. Tapping a player opens their personal stats overview.
+3. **Stats** – filters at the top, key numbers as cards, charts, combinations (most common + by score), leaderboard per stat.
+4. **History** – completed and in-progress games, grouped by date. Detail view: final scoreboard, per-leg breakdown, every visit, delete.
+5. **Settings** – default game settings, haptics/sounds, backup export/import, about/version.
+
+---
+
+## 9. Design
+
+The app should look and feel like a first-party Apple app.
+
+- Use **standard SwiftUI components and system styling** (`NavigationStack`, `TabView`, `List`/`Form` with inset grouped style, sheets, `.toolbar`, materials, SF Symbols, system fonts with Dynamic Type, semantic colours). Avoid custom chrome that fights the system, so the app automatically picks up the current iOS design language (including Liquid Glass when built with the iOS 26 SDK).
+- One accent colour (pick a fresh, sporty green as default) and per-player avatar colours.
+- The game screen is the exception: a focused full-screen layout with a large, legible scoreboard and the input pad. It still uses system fonts, materials, rounded rectangles and SF Symbols.
+- Use `.contentTransition(.numericText())` for changing scores, subtle spring animations, and `sensoryFeedback` for haptics.
+- Make it accessible: VoiceOver labels on input buttons and scoreboards, sufficient contrast, and no information conveyed by colour alone.
+- Add SwiftUI `#Preview`s with sample data for every main view.
+
+---
+
+## 10. Backup
+
+- **Export:** Settings → "Export Backup" creates one versioned JSON file (`darts-backup-YYYY-MM-DD.json`) with all players, games and darts, shared via the share sheet (Files / iCloud Drive / AirDrop).
+- **Import:** pick a backup file. Choose **Merge** (adds players/games whose UUIDs don't exist yet) or **Replace all** (strong confirmation). Validate the file fully before changing anything.
+- The JSON format has a `formatVersion` and is documented in `docs/BACKUP_FORMAT.md`.
+- Round-trip test: export → import into an empty store → identical data.
+
+---
+
+## 11. Out of scope (for now)
+Camera/AI scoring, online play, sync between devices, accounts, ads, iPad/Mac layouts, importing stats from the old app (but keep `isImported` in the model so it can be added later).
+
+---
+
+## 12. Working agreement
+
+- Start by creating **`CLAUDE.md`** in the repo root: a concise summary of the architecture, the rules in §6, the stat definitions in §7, the build/test commands, and the non-negotiables below. Keep it up to date when decisions change.
+- Move this spec to `docs/SPEC.md` and keep it as the reference.
+- `git init` and commit after each completed step with clear messages. Add a sensible `.gitignore` for Xcode.
+- **Non-negotiables:**
+  1. Never change the bundle identifier.
+  2. Never change SwiftData models without a new schema version and migration.
+  3. Game rules and statistics live in `DartsCore` and have tests. `swift test` must pass before every commit.
+  4. The app must build without warnings for the iOS Simulator (`xcodebuild … build`).
+  5. No third-party dependencies, no network code.
+- Run the app logic in tests and the UI in the Simulator. The owner tests on the real phone after each phase.
+- After each phase: stop, summarise what was built, list anything you were unsure about, and wait for the owner to test and say "continue".
+
+### Phases
+0. **Setup:** inspect the existing Xcode project and installed Xcode/Swift versions, create the `DartsCore` package and link it, create `CLAUDE.md`, `docs/SPEC.md`, git. Make no app features yet.
+1. **Core + X01 engine:** dart/segment types, X01 engine (all in/out modes, busts, legs/sets, rotation), checkout table, full unit tests.
+2. **Playable X01:** SwiftData schema V1, players, X01 setup + game screen + result screen, autosave, undo, resume, keep-awake, haptics. → **Owner tests on the phone.**
+3. **History + backup:** history list/detail, delete, export/import.
+4. **Cricket, Shanghai, Klockan:** engines with tests, then their setup and game screens.
+5. **Statistics:** stats engine with tests (including combinations and by-score lookups), Stats tab, player stats, filters, interactive charts.
+6. **Polish:** animations, accessibility pass, empty states, app icon placeholder, performance check with a generated dataset of ~2 years of daily games.

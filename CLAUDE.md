@@ -1,0 +1,145 @@
+# Darts Scorer – agent guide
+
+Personal iOS darts scoring app for one iPhone. The full specification is in `docs/SPEC.md`. The specification is the source of truth. If this file and the specification disagree, the specification wins. Update this file when a decision changes.
+
+## Non-negotiables
+
+1. Never change the bundle identifier (`com.linuswase.Darts`). Data survives a reinstall only with the same bundle identifier.
+2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`.
+3. Game rules and statistics live in `DartsCore` and have tests. `swift test` must pass before each phase handover.
+4. The app must build without warnings for the iOS Simulator.
+5. No third-party dependencies. No network code.
+6. No capabilities that a free Personal Team cannot sign (iCloud, Push, App Groups, Sign in with Apple, HealthKit, extensions).
+
+## Project decisions (differ from or add to the specification)
+
+- No git. The owner keeps the project local. Ignore the git steps in `docs/SPEC.md` §12.
+- Deployment target: iOS 27.2 (the owner's phone runs 27.2.1). The `DartsCore` package declares iOS 18 / macOS 15 so that `swift test` runs on the Mac.
+- Xcode 27.2, Swift 6.4.2, Swift 6 language mode. iPhone only, portrait only.
+- The Xcode project uses the JSON project format (`Darts.xcodeproj/project.xcproj`). After a manual edit, run `xcprojformatter Darts.xcodeproj` to check the file. The local package link is in the top-level `"packages"` key and in `"package-product-members"` of the `Darts` target.
+- The app target uses `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. `DartsCore` uses the default (nonisolated). Keep `DartsCore` types `Sendable`.
+- X01 set rotation is PDC style: set `s` starts with player `s mod n`, leg `l` of a set starts with `(s + l) mod n`.
+- "Best of N" permits only odd N. It means "first to N / 2 + 1".
+- A bust reverts the whole visit, also an opening (Double In / Master In) in that visit.
+- Checkout: Double Out uses the curated chart in `DoubleOutChart.swift`. Straight Out and Master Out use a cost search in `CheckoutCalculator.swift`. Before a player opens, the app shows a route only if its first dart opens.
+- `Segment.code` (`M`, `BO`, `S1`…`T20`, `S25`, `D25`) is the storage format. Never change it.
+- `DartsCore` identifies players by their index in the player order. The app maps indexes to player UUIDs.
+- `DartPosition.legIndex` counts inside the set. `visitIndex` is the round inside the leg.
+- Double Out with exactly 3 darts left: 50 = `10 D20` and 101 = `T20 1 D20` (`DoubleOutChart.threeDartSetups`). With 2 darts left: Bull and `T17 Bull`.
+- A new leg clears the dart boxes of all players (`lastVisit = nil`).
+- The checkout route stays stable in a visit: while the darts follow the route from the start of the visit, the app shows the rest of that route (`X01State.checkoutRoute`).
+- The game screen shows the checkout only for the current player, in `CheckoutBanner` above the input pad. The scoreboard rows show no checkout.
+- X01 setup has a "Random order" toggle (remembered). It shuffles the players when the game starts.
+- `LegWonBanner` shows after a won leg or set, until the first dart of the next leg. It comes from the state only.
+- Backup: `docs/BACKUP_FORMAT.md`. Dates are seconds since 2001-01-01 (`deferredToDate`) for an exact round trip. `BackupValidator` (DartsCore) replays every game before an import. The import saves in one step and rolls back on error.
+- All modes implement `DartGame` (DartsCore). The app uses one `GameSession<State>` (save, undo, replay), one `GameScreen` shell and one `ModeSetupView`. A new mode needs: an engine with tests, an entry in `GameModes.all` and `GameMode`, a setup view, a game view, a case in `ActiveGame`, and a history detail.
+- Cricket: at the round limit, the best points win (cut-throat: lowest), then the most marks on the board (at most 3 for each target), else a shared win. After each dart, every player who meets the win condition wins (in cut-throat, another player's dart can make a player the lowest).
+- Klockan: the variants are one choice (standard, skip, doubles only, triples only). Winners are all players who finish in the same round, ordered by darts used.
+- Non-X01 darts have `setIndex = 0` and `legIndex = 0`. `visitIndex` is the round.
+- Play on for places (all modes, 3+ players): engines keep `placements` (groups in place order) and `isOver`. A game is `completed` when 1st place is decided; `winnerIDs` and win statistics use 1st place only. Darts after the win are the play on; no extra field is stored. `GameSession.showsResult` / `continuePlaying()` switch between the result screen and the board. X01: the current leg continues without the winner; later legs among the rest (rotation over the remaining players).
+- Shanghai: 1 to 20 rounds (default 7). Klockan: option `innerBullOnly` (default false; old configs decode as false).
+- Each setup screen has a "?" button with the rules (`RulesView`). Delete confirmations attach to the row or the toolbar button, so the dialog shows at that place.
+- App icon: `Darts/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (1024 px, no alpha), made from the owner's "Elegant dartboard with red bullseye.png". The same file is used for light and dark. The tinted slot is empty (iOS derives it).
+- `@Attribute(.unique)` upserts silently. Code that inserts with a known ID must check for existing IDs first (see `BackupService` merge).
+- `DartThrow` stores `playerID` (UUID), not a relationship to `Player`. `Game.playerIDs` keeps the throw order.
+- Raw values that are stored and must never change: `GameMode`, `GameStatus`, `PlayerColor`, `SettingsKeys`.
+- If the store cannot open, the app shows `StoreErrorView`. It never deletes or recreates the store.
+
+## Build and test
+
+`xcode-select` points to the Command Line Tools on this Mac. Set `DEVELOPER_DIR` for each command:
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+
+# Core logic tests (fast, no simulator)
+cd Packages/DartsCore && swift test
+
+# App build for the simulator
+xcodebuild -project Darts.xcodeproj -scheme Darts \
+  -destination 'platform=iOS Simulator,name=iPhone 17' build
+
+# App unit tests (persistence, undo) and the UI smoke test
+xcodebuild -project Darts.xcodeproj -scheme Darts \
+  -destination 'platform=iOS Simulator,name=iPhone 17' test
+```
+
+The UI test starts the app with `-uiTestingInMemoryStore`, so it does not touch real data. To save screenshots, set `TEST_RUNNER_SCREENSHOT_DIR=<dir>`.
+
+The `appintentsmetadataprocessor` line "Metadata extraction skipped" is a tool log line, not a compiler warning.
+
+## Architecture
+
+- `Packages/DartsCore` – local Swift package. Pure Swift. Do not import SwiftUI or SwiftData. It contains `Segment`, `Dart`, game configs, game state, one rules engine for each mode, the checkout calculator and the statistics calculator. `swift test` covers all of it.
+- `Darts` (app target) – SwiftUI views, `@Observable` view models, the SwiftData persistence layer, and the mapping between SwiftData models and `DartsCore` types.
+
+### The dart log is the only truth
+
+- The app persists a game as configuration + ordered players + an ordered list of darts. Nothing else is truth.
+- All game state comes from a replay: `state = engine.replay(config, players, darts)`.
+- Undo deletes the last dart and replays. There is no other undo mechanism.
+- The view model caches the state and applies new darts incrementally (`state.applying(dart)`). Full replay occurs only on load and undo. A test must show that incremental application equals full replay for random dart sequences.
+- A replay of about 1,000 darts must take much less than 1 ms. Keep engines low on allocations.
+- Statistics come from the stored darts, so new statistics work for all old games.
+
+### Segments
+
+`miss` (0), `bounceOut` (0), `single(1...20)`, `double(1...20)`, `triple(1...20)`, `outerBull` (25), `bull` (50, counts as a double). Miss and bounce-out count as thrown darts, are never a hit, and the statistics keep them separate.
+
+### Persistence
+
+- `VersionedSchema` (SchemaV1) and `SchemaMigrationPlan` from the start.
+- Models: `Player`, `Game` (config as Codable data, `isImported` default false), `DartThrow` (cascade delete with its game).
+- Save after each dart and each undo.
+- A player with games cannot be deleted. Archive the player instead.
+- Only completed games count in statistics.
+
+## Rules (summary of `docs/SPEC.md` §6)
+
+### X01
+- Start: 101–901 in steps of 100, or custom. In: Straight / Double / Master (double or triple). Out: Straight / Double / Master. Bull is a double.
+- Before a player opens, darts score 0 but count.
+- Bust: score below 0, or exactly 0 with a dart that does not satisfy the out rule, or 1 left with Double Out or Master Out. A bust ends the visit, the score goes back to the start of the visit, and the darts count.
+- Match: legs and optional sets, "First to N" or "Best of N". The first player rotates each leg. Each set starts with the next player in the rotation.
+- Checkout: show a route when a finish is possible with the darts left. Prefer D20, D16, D8, D18, D12, Bull. Bogey numbers (Double Out): 169, 168, 166, 165, 163, 162, 159. Test the full table from 2 to 170.
+
+### Cricket
+- Targets 15–20 and Bull. Marks: single 1, double 2, triple 3, outer bull 1, bull 2.
+- Three marks close a number. Extra marks score (Bull = 25 for each mark) only while at least one opponent has the number open.
+- Win: all seven closed and points ≥ each opponent.
+- Cut-throat: points go to opponents who have the number open. Lowest score wins.
+- Round limit (default 20): highest points wins, then most marks, else draw.
+
+### Shanghai
+- Round N targets N. 7 rounds (default) or 20 rounds. Only N scores: N, 2N, 3N.
+- Single + double + triple of N in one visit (any order) is an instant win.
+- Else the highest total wins. A tie at the top is a draw (shared win).
+
+### Klockan (Around the Clock)
+- Hit 1 to 20 in sequence, then Bull (outer bull or bull).
+- Default: single, double and triple each count as one hit. The player continues at the next target in the same visit.
+- Options: Skip mode (double +2, triple +3, capped at 20 before Bull), Doubles only, Triples only. The Bull target always accepts outer bull and bull.
+- Equal turns: the round completes so each player has the same number of visits. All players who finish in that round share the win, ranked by darts used.
+
+## Statistics (summary of `docs/SPEC.md` §7)
+
+Only completed games. All formulas live in `DartsCore` with a doc comment and tests.
+
+- **3-dart average** = points ÷ darts × 3. Busted visits score 0, and their darts count. Darts before opening score 0 and count.
+- **First-9 average** = average of the first 9 darts of each leg (fewer if the leg is shorter).
+- **Checkout %** = legs finished ÷ darts at a finish. A dart at a finish is a dart thrown when one dart can finish under the out rule (Double Out: 2–40 even, or 50). Only for Double Out and Master Out.
+- Highest checkout, best leg (fewest darts), average darts for each leg.
+- Visit counts 60+, 100+, 140+, 180, highest visit (busted visits excluded). Busts, legs won and win %, matches won and win %.
+- Double hit rate for each double (D1–D20, Bull) when the player shoots at a finish.
+- **Cricket:** MPR = marks ÷ darts × 3, 5–9 mark rounds, hit % on cricket targets, marks for each target, win %.
+- **Shanghai:** average score, best score, number of Shanghais, hit % for each number.
+- **Klockan:** average and best darts to finish, hit % for each target, win %.
+- **All modes:** games played, wins, win %, head-to-head records.
+- **Segment distribution:** counts for Miss, Bounce-out, 1–20, 25, D1–D20, Bull, T1–T20, totals for each number, bounce-out count and %.
+- **Visit combinations:** the darts of one visit (1–3 darts). Order-independent by default, canonical order is highest value first. Toggle "Exact order". Segments stay exact (`D20` ≠ `20 + 20`). Miss = `0`, bounce-out = `B`. Visit score = plain sum of face values (Bull = 50), with no mode rules.
+
+## Working agreement
+
+- Work in the phases of `docs/SPEC.md` §12. After each phase, stop, summarize, list open points, and wait for "continue".
+- Run logic in `swift test`. Run the UI in the simulator. The owner tests on the phone.
+- Add `#Preview`s with sample data for each main view.

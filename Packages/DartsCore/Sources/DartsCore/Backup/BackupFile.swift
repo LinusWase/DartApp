@@ -1,0 +1,119 @@
+import Foundation
+
+/// The backup file: all players, games and darts. `docs/BACKUP_FORMAT.md` describes the format.
+///
+/// Dates are seconds since 2001-01-01 00:00:00 UTC (`JSONEncoder.DateEncodingStrategy.deferredToDate`),
+/// so that a round trip keeps each date exactly.
+public struct BackupFile: Hashable, Sendable, Codable {
+    /// The format version that this code writes.
+    public static let currentFormatVersion = 1
+
+    public var formatVersion: Int
+    public var exportedAt: Date
+    /// The app version that wrote the file. Only for information.
+    public var appVersion: String
+    public var players: [BackupPlayer]
+    public var games: [BackupGame]
+
+    public init(formatVersion: Int = BackupFile.currentFormatVersion, exportedAt: Date, appVersion: String,
+                players: [BackupPlayer], games: [BackupGame]) {
+        self.formatVersion = formatVersion
+        self.exportedAt = exportedAt
+        self.appVersion = appVersion
+        self.players = players
+        self.games = games
+    }
+
+    /// Encodes the file as JSON with sorted keys.
+    public func encoded() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .deferredToDate
+        return try encoder.encode(self)
+    }
+
+    /// Decodes a file. Call `BackupValidator.validate(_:)` before you use the content.
+    public static func decode(_ data: Data) throws -> BackupFile {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .deferredToDate
+        return try decoder.decode(BackupFile.self, from: data)
+    }
+}
+
+public struct BackupPlayer: Hashable, Sendable, Codable {
+    public var id: UUID
+    public var name: String
+    public var colorName: String
+    public var emoji: String?
+    public var createdAt: Date
+    public var isArchived: Bool
+
+    public init(id: UUID, name: String, colorName: String, emoji: String?, createdAt: Date, isArchived: Bool) {
+        self.id = id
+        self.name = name
+        self.colorName = colorName
+        self.emoji = emoji
+        self.createdAt = createdAt
+        self.isArchived = isArchived
+    }
+}
+
+public struct BackupGame: Hashable, Sendable, Codable {
+    public var id: UUID
+    /// The mode: `x01` (later also `cricket`, `shanghai`, `klockan`).
+    public var mode: String
+    /// The configuration of the mode, for example an `X01Config`.
+    public var config: JSONValue
+    /// The players in throw order.
+    public var playerIDs: [UUID]
+    /// `inProgress` or `completed`.
+    public var status: String
+    public var createdAt: Date
+    public var updatedAt: Date
+    public var completedAt: Date?
+    public var winnerIDs: [UUID]
+    public var isImported: Bool
+    /// The dart log, sorted by `sequence`.
+    public var darts: [BackupDart]
+
+    public init(id: UUID, mode: String, config: JSONValue, playerIDs: [UUID], status: String, createdAt: Date,
+                updatedAt: Date, completedAt: Date?, winnerIDs: [UUID], isImported: Bool, darts: [BackupDart]) {
+        self.id = id
+        self.mode = mode
+        self.config = config
+        self.playerIDs = playerIDs
+        self.status = status
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.completedAt = completedAt
+        self.winnerIDs = winnerIDs
+        self.isImported = isImported
+        self.darts = darts
+    }
+}
+
+public struct BackupDart: Hashable, Sendable, Codable {
+    public var id: UUID
+    public var playerID: UUID
+    public var sequence: Int
+    public var setIndex: Int
+    public var legIndex: Int
+    public var visitIndex: Int
+    public var dartInVisit: Int
+    /// A `Segment.code`.
+    public var segment: String
+    public var timestamp: Date
+
+    public init(id: UUID, playerID: UUID, sequence: Int, setIndex: Int, legIndex: Int, visitIndex: Int,
+                dartInVisit: Int, segment: String, timestamp: Date) {
+        self.id = id
+        self.playerID = playerID
+        self.sequence = sequence
+        self.setIndex = setIndex
+        self.legIndex = legIndex
+        self.visitIndex = visitIndex
+        self.dartInVisit = dartInVisit
+        self.segment = segment
+        self.timestamp = timestamp
+    }
+}

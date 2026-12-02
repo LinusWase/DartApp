@@ -1,0 +1,184 @@
+import DartsCore
+import Foundation
+import SwiftData
+
+/// Export and import of backup files. See `docs/BACKUP_FORMAT.md`.
+@MainActor
+enum BackupService {
+    enum ImportMode {
+        /// Adds players and games whose IDs are not in the store. Keeps all existing data.
+        case merge
+        /// Deletes all players and games, then adds the content of the file.
+        case replaceAll
+    }
+
+    struct ImportResult: Equatable {
+        var playersAdded = 0
+        var gamesAdded = 0
+        var playersSkipped = 0
+        var gamesSkipped = 0
+    }
+
+    enum ImportError: LocalizedError {
+        case unreadable(String)
+        case invalid(BackupError)
+        case dartIDConflict
+
+        var errorDescription: String? {
+            switch self {
+            case .unreadable(let detail): "The file is not a Darts backup. \(detail)"
+            case .invalid(let error): "The backup is not valid. \(error.description)"
+            case .dartIDConflict: "The backup contains darts that are already in the app under other games."
+            }
+        }
+    }
+
+    // MARK: - Export
+
+    /// Makes a backup of all players, games and darts.
+    static func makeBackup(context: ModelContext, now: Date = .now) throws -> BackupFile {
+        let players = try context.fetch(FetchDescriptor<Player>(sortBy: [SortDescriptor(\.createdAt)]))
+        let games = try context.fetch(FetchDescriptor<Game>(sortBy: [SortDescriptor(\.createdAt)]))
+        return BackupFile(
+            exportedAt: now,
+            appVersion: appVersion,
+            players: players.map {
+                BackupPlayer(id: $0.id, name: $0.name, colorName: $0.colorName, emoji: $0.emoji,
+                             createdAt: $0.createdAt, isArchived: $0.isArchived)
+            },
+            games: try games.map { game in
+                BackupGame(
+                    id: game.id, mode: game.modeRaw,
+                    config: try JSONDecoder().decode(JSONValue.self, from: game.configData),
+                    playerIDs: game.playerIDs, status: game.statusRaw, createdAt: game.createdAt,
+                    updatedAt: game.updatedAt, completedAt: game.completedAt, winnerIDs: game.winnerIDs,
+                    isImported: game.isImported,
+                    darts: game.sortedDarts.map {
+                        BackupDart(id: $0.id, playerID: $0.playerID, sequence: $0.sequence, setIndex: $0.setIndex,
+                                   legIndex: $0.legIndex, visitIndex: $0.visitIndex, dartInVisit: $0.dartInVisit,
+                                   segment: $0.segmentCode, timestamp: $0.timestamp)
+                    })
+            })
+    }
+
+    /// Writes a backup to a temporary file `darts-backup-YYYY-MM-DD.json` (local date) and returns its URL.
+    static func exportFile(context: ModelContext, now: Date = .now, calendar: Calendar = .current) throws -> URL {
+        let data = try makeBackup(context: context, now: now).encoded()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName(for: now, calendar: calendar))
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
+    /// `darts-backup-YYYY-MM-DD.json` with the local date.
+    static func fileName(for date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        return "darts-backup-\(day).json"
+    }
+
+    // MARK: - Import
+
+    /// Reads and fully validates a backup file. Changes nothing.
+    static func read(_ data: Data) throws -> BackupFile {
+        let file: BackupFile
+        do {
+            file = try BackupFile.decode(data)
+        } catch {
+            throw ImportError.unreadable(error.localizedDescription)
+        }
+        do {
+            try BackupValidator.validate(file)
+        } catch {
+            throw ImportError.invalid(error)
+        }
+        return file
+    }
+
+    /// What a merge would add. Changes nothing.
+    static func preview(_ file: BackupFile, mode: ImportMode, context: ModelContext) throws -> ImportResult {
+        guard mode == .merge else {
+            return ImportResult(playersAdded: file.players.count, gamesAdded: file.games.count)
+        }
+        let playerIDs = Set(try context.fetch(FetchDescriptor<Player>()).map(\.id))
+        let gameIDs = Set(try context.fetch(FetchDescriptor<Game>()).map(\.id))
+        let newPlayers = file.players.filter { !playerIDs.contains($0.id) }.count
+        let newGames = file.games.filter { !gameIDs.contains($0.id) }.count
+        return ImportResult(playersAdded: newPlayers, gamesAdded: newGames,
+                            playersSkipped: file.players.count - newPlayers, gamesSkipped: file.games.count - newGames)
+    }
+
+    /// Imports a validated file in one save. If something fails, the store does not change.
+    @discardableResult
+    static func importBackup(_ file: BackupFile, mode: ImportMode, context: ModelContext) throws -> ImportResult {
+        do {
+            let result = try apply(file, mode: mode, context: context)
+            try context.save()
+            return result
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    private static func apply(_ file: BackupFile, mode: ImportMode, context: ModelContext) throws -> ImportResult {
+        var result = ImportResult()
+        var existingPlayers = Set<UUID>()
+        var existingGames = Set<UUID>()
+        switch mode {
+        case .replaceAll:
+            for game in try context.fetch(FetchDescriptor<Game>()) { context.delete(game) }
+            for player in try context.fetch(FetchDescriptor<Player>()) { context.delete(player) }
+        case .merge:
+            existingPlayers = Set(try context.fetch(FetchDescriptor<Player>()).map(\.id))
+            existingGames = Set(try context.fetch(FetchDescriptor<Game>()).map(\.id))
+            // A unique ID upserts in SwiftData, so a dart ID that exists must stop the import.
+            let newDartIDs = file.games.filter { !existingGames.contains($0.id) }.flatMap { $0.darts.map(\.id) }
+            if !newDartIDs.isEmpty {
+                let conflicts = try context.fetchCount(FetchDescriptor<DartThrow>(
+                    predicate: #Predicate { newDartIDs.contains($0.id) }))
+                if conflicts > 0 { throw ImportError.dartIDConflict }
+            }
+        }
+
+        for player in file.players {
+            guard !existingPlayers.contains(player.id) else {
+                result.playersSkipped += 1
+                continue
+            }
+            context.insert(Player(id: player.id, name: player.name, colorName: player.colorName, emoji: player.emoji,
+                                  createdAt: player.createdAt, isArchived: player.isArchived))
+            result.playersAdded += 1
+        }
+        for backupGame in file.games {
+            guard !existingGames.contains(backupGame.id) else {
+                result.gamesSkipped += 1
+                continue
+            }
+            let game = Game(id: backupGame.id, modeRaw: backupGame.mode,
+                            configData: try JSONEncoder().encode(backupGame.config), playerIDs: backupGame.playerIDs,
+                            statusRaw: backupGame.status, createdAt: backupGame.createdAt,
+                            isImported: backupGame.isImported)
+            game.updatedAt = backupGame.updatedAt
+            game.completedAt = backupGame.completedAt
+            game.winnerIDs = backupGame.winnerIDs
+            context.insert(game)
+            for dart in backupGame.darts {
+                let stored = DartThrow(id: dart.id, playerID: dart.playerID, sequence: dart.sequence,
+                                       setIndex: dart.setIndex, legIndex: dart.legIndex, visitIndex: dart.visitIndex,
+                                       dartInVisit: dart.dartInVisit, segmentCode: dart.segment,
+                                       timestamp: dart.timestamp)
+                context.insert(stored)
+                stored.game = game
+            }
+            result.gamesAdded += 1
+        }
+        return result
+    }
+
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+}
