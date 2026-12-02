@@ -37,6 +37,10 @@ playground.xcworkspace
 darts-backup-*.json
 legacy-stats*.json
 LEGACY_STATS_PROMPT.md
+UX_IMPROVEMENTS_PROMPT.md
+
+# UX audit screenshots: large, kept local
+docs/ux-screenshots/
 
 # Editors (IntelliJ IDEA, Vim)
 .idea/
