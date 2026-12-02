@@ -27,12 +27,14 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
     /// The short message after a bust, an undo or a turn change. It goes away after a moment.
     @SwiftUI.State private var message: GameMessage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.startRematch) private var startRematch
 
     var body: some View {
         VStack(spacing: 0) {
             header
             if session.showsResult {
                 result()
+                    .environment(\.rematchCurrentGame, startRematch.map { start in EnvironmentAction { start(session.game) } })
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             } else {
                 board()
@@ -242,6 +244,8 @@ struct ResultScaffold<Table: View>: View {
     let onDone: () -> Void
     @ViewBuilder let table: () -> Table
 
+    @Environment(\.rematchCurrentGame) private var rematch
+
     private var winners: [PlayerSnapshot] { placements.first ?? [] }
 
     var body: some View {
@@ -278,14 +282,34 @@ struct ResultScaffold<Table: View>: View {
             VStack(spacing: 12) {
                 if let nextPlace {
                     Button(action: onContinue) {
-                        Text("Continue for \(ordinal(nextPlace)) place").font(.headline)
+                        Text("Continue for \(ordinal(nextPlace)) Place").font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
-                    Button(action: onDone) {
-                        Text("End Game").frame(maxWidth: .infinity, minHeight: 44)
+                    HStack(spacing: 12) {
+                        if let rematch {
+                            Button { rematch(()) } label: {
+                                Label("Rematch", systemImage: "arrow.clockwise").frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        Button(action: onDone) {
+                            Text("End Game").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.bordered)
+                } else if let rematch {
+                    HStack(spacing: 12) {
+                        Button(action: onDone) {
+                            Text("Done").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        Button { rematch(()) } label: {
+                            Label("Rematch", systemImage: "arrow.clockwise").font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
                 } else {
                     Button(action: onDone) {
                         Text("Done").font(.headline).frame(maxWidth: .infinity, minHeight: 44)

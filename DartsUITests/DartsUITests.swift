@@ -151,7 +151,7 @@ final class DartsUITests: XCTestCase {
         app.buttons["Triple"].tap(); app.buttons["Triple 20"].tap()
         app.buttons["1"].tap()
         app.buttons["Double"].tap(); app.buttons["Double 20"].tap()
-        let continueButton = app.buttons["Continue for 2nd place"]
+        let continueButton = app.buttons["Continue for 2nd Place"]
         XCTAssertTrue(continueButton.waitForExistence(timeout: 3))
         screenshot(app, "po-2-result")
         continueButton.tap()
@@ -234,6 +234,48 @@ final class DartsUITests: XCTestCase {
         app.staticTexts["Anna"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 3))
         screenshot(app, "st-5-player")
+    }
+
+    /// Rematch from the result screen and from the Play tab: same game, the next player starts.
+    @MainActor
+    func testRematch() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.tabBars.buttons["Players"].tap()
+        for name in ["Anna", "Erik"] {
+            app.buttons["Add Player"].firstMatch.tap()
+            let field = app.textFields["Name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 3))
+            field.tap()
+            field.typeText(name)
+            app.buttons["Save"].tap()
+        }
+        app.tabBars.buttons["Play"].tap()
+        app.staticTexts["X01"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Start score'")).firstMatch.tap()
+        let score101 = app.buttons["101"].firstMatch
+        XCTAssertTrue(score101.waitForExistence(timeout: 3))
+        score101.tap()
+        for name in ["Anna", "Erik"] { tapWhenReachable(app, app.buttons["Add \(name)"]) }
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        // Anna: T20 1 D20 = 101.
+        for key in ["Triple", "Triple 20", "1", "Double", "Double 20"] { app.buttons[key].tap() }
+
+        let rematch = app.buttons["Rematch"]
+        XCTAssertTrue(rematch.waitForExistence(timeout: 3))
+        rematch.tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3), "The rematch starts at once")
+        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Erik, 101 remaining'"))
+            .firstMatch.waitForExistence(timeout: 3), "Erik starts the rematch")
+        app.buttons["Leave game"].tap()
+        app.buttons["Save & Exit"].tap()
+
+        // The Play tab offers a rematch of the last completed game.
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rematch'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        screenshot(app, "rm-1-play")
     }
 
     /// Screenshots of the main screens with sample data, for the visual and accessibility review.

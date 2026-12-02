@@ -2,6 +2,7 @@ import DartsCore
 import Foundation
 import Observation
 import SwiftData
+import SwiftUI
 
 /// A haptic or visual signal for one change in a game. `id` changes each time, so that
 /// the same kind twice in a row also triggers.
@@ -204,6 +205,23 @@ enum ActiveGame: Identifiable {
         }
     }
 
+    /// Makes, saves and loads a new game with the mode, the configuration and the players of `game`.
+    /// The throw order rotates by one, so that the next player starts.
+    static func rematch(of game: Game, context: ModelContext) throws -> ActiveGame {
+        let ids = game.playerIDs
+        let rotated = Array(ids.dropFirst()) + Array(ids.prefix(1))
+        let new = Game(modeRaw: game.modeRaw, configData: game.configData, playerIDs: rotated,
+                       statusRaw: GameStatus.inProgress.rawValue)
+        context.insert(new)
+        do {
+            try context.save()
+        } catch {
+            context.delete(new)
+            throw error
+        }
+        return try ActiveGame(game: new, context: context)
+    }
+
     /// Loads a stored game with the engine of its mode.
     init(game: Game, context: ModelContext) throws {
         switch game.mode {
@@ -214,4 +232,23 @@ enum ActiveGame: Identifiable {
         case nil: throw GameDataError.unknownMode(game.modeRaw)
         }
     }
+}
+
+/// An action in the environment, like `DismissAction`. Two actions are always equal, so that a new
+/// closure does not update the views that read it. The closures only call stable state setters.
+struct EnvironmentAction<Input>: Equatable {
+    let run: (Input) -> Void
+
+    init(_ run: @escaping (Input) -> Void) { self.run = run }
+
+    func callAsFunction(_ input: Input) { run(input) }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
+}
+
+extension EnvironmentValues {
+    /// Starts a rematch of a game. The view that presents the game sets it.
+    @Entry var startRematch: EnvironmentAction<Game>?
+    /// Starts a rematch of the game on screen. The game screen sets it for the result screen.
+    @Entry var rematchCurrentGame: EnvironmentAction<Void>?
 }

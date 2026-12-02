@@ -47,6 +47,13 @@ struct HistoryView: View {
         }
         .fullScreenCover(item: $activeGame, onDismiss: removeDeletedFromPath) { game in
             ActiveGameView(game: game) { activeGame = nil }
+                .environment(\.startRematch, EnvironmentAction { old in
+                    do {
+                        activeGame = try ActiveGame.rematch(of: old, context: context)
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                })
         }
         .onChange(of: games.map(\.id)) { removeDeletedFromPath() }
     }

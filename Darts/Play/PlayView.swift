@@ -3,6 +3,7 @@ import SwiftData
 import SwiftUI
 
 private let inProgressRaw = GameStatus.inProgress.rawValue
+private let completedRaw = GameStatus.completed.rawValue
 
 /// The Play tab: resume cards for games in progress, then the game modes.
 struct PlayView: View {
@@ -10,6 +11,15 @@ struct PlayView: View {
     @Query(filter: #Predicate<Game> { $0.statusRaw == inProgressRaw }, sort: \Game.updatedAt, order: .reverse)
     private var inProgress: [Game]
     @Query private var players: [Player]
+    /// The last completed game, for the Rematch card. Only one game is fetched.
+    @Query(PlayView.lastCompletedDescriptor) private var lastCompleted: [Game]
+
+    private static var lastCompletedDescriptor: FetchDescriptor<Game> {
+        var descriptor = FetchDescriptor<Game>(predicate: #Predicate { $0.statusRaw == completedRaw },
+                                               sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return descriptor
+    }
 
     @State private var path: [GameMode] = []
     @State private var activeGame: ActiveGame?
@@ -44,6 +54,15 @@ struct PlayView: View {
                         }
                     }
                 }
+                if let game = lastCompleted.first, let rematchPlayers = rematchPlayers(for: game) {
+                    Section("Rematch") {
+                        Button { rematch(game) } label: {
+                            RematchRow(game: game, players: rematchPlayers)
+                        }
+                        .tint(.primary)
+                        .accessibilityHint("Starts the same game again. The next player starts.")
+                    }
+                }
                 Section("New Game") {
                     ForEach(GameMode.allCases) { mode in
                         NavigationLink(value: mode) {
@@ -65,6 +84,7 @@ struct PlayView: View {
         .sheet(isPresented: $showNewPlayer) { PlayerEditorView(player: nil) }
         .fullScreenCover(item: $activeGame) { game in
             ActiveGameView(game: game) { activeGame = nil }
+                .environment(\.startRematch, EnvironmentAction(rematch))
         }
         .alert("Cannot Open Game", isPresented: Binding(presenting: $errorMessage)) {
             Button("OK") {}
@@ -84,6 +104,25 @@ struct PlayView: View {
             let session = try GameSession<G>.start(config: config, playerIDs: playerIDs, context: context)
             path = []
             activeGame = wrap(session)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// The players of a rematch in the new throw order, or `nil` if a player is archived or deleted.
+    private func rematchPlayers(for game: Game) -> [PlayerSnapshot]? {
+        let byID = Dictionary(players.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ids = game.playerIDs
+        let rotated = Array(ids.dropFirst()) + Array(ids.prefix(1))
+        let found = rotated.compactMap { byID[$0] }
+        guard found.count == rotated.count, !found.contains(where: \.isArchived) else { return nil }
+        return found.map(PlayerSnapshot.init)
+    }
+
+    private func rematch(_ game: Game) {
+        do {
+            path = []
+            activeGame = try ActiveGame.rematch(of: game, context: context)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -119,6 +158,32 @@ private struct ModeRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The Rematch card: the last completed game again, with the next player first.
+private struct RematchRow: View {
+    let game: Game
+    /// The players in the new throw order.
+    let players: [PlayerSnapshot]
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.clockwise.circle.fill").font(.title).foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(game.summaryTitle).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                Text(players.map(\.name).formatted(.list(type: .and)))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                if let first = players.first, players.count > 1 {
+                    Text("\(first.name) starts").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Rematch, \(game.summaryTitle), " + players.map(\.name).formatted(.list(type: .and)))
     }
 }
 
