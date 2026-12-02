@@ -47,6 +47,16 @@ public struct RecordEvent: Hashable, Sendable {
     public var date: Date
     /// The start score for the records per start score, else `nil`.
     public var startScore: Int?
+
+    public init(kind: RecordKind, value: Double, previous: Double? = nil, gameID: UUID, date: Date,
+                startScore: Int? = nil) {
+        self.kind = kind
+        self.value = value
+        self.previous = previous
+        self.gameID = gameID
+        self.date = date
+        self.startScore = startScore
+    }
 }
 
 /// The records of one player: all record events in date order.
@@ -68,6 +78,21 @@ public struct PersonalRecords: Hashable, Sendable {
 
     /// The records that one game set.
     public func events(in gameID: UUID) -> [RecordEvent] { events.filter { $0.gameID == gameID } }
+
+    /// The records that a game sets for each of its players (the X01 result screen). `history` holds the
+    /// completed games in date order; it can contain the game itself. The game counts after all games of
+    /// `history` with the same or an earlier date.
+    public static func newRecords(in game: GameAnalysis, history: [GameAnalysis],
+                                  calendar: Calendar = .current) -> [UUID: [RecordEvent]] {
+        guard game.modeID == X01State.modeID else { return [:] }
+        let analyses = history.filter { $0.gameID != game.gameID && $0.date <= game.date } + [game]
+        var result: [UUID: [RecordEvent]] = [:]
+        for player in game.players {
+            let events = detect(playerID: player.playerID, analyses: analyses, calendar: calendar).events(in: game.gameID)
+            if !events.isEmpty { result[player.playerID] = events }
+        }
+        return result
+    }
 
     /// Finds the records of a player. `analyses` must be in date order (as `StatsEngine.analyze` returns them).
     public static func detect(playerID: UUID, analyses: [GameAnalysis], calendar: Calendar = .current) -> PersonalRecords {

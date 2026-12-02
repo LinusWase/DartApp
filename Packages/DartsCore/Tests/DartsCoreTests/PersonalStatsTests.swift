@@ -321,6 +321,20 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         #expect(legs.last?.previous == 2 && legs.last?.gameID == games[5].gameID)
     }
 
+    @Test func newRecordsOfOneGame() {
+        let first = analysis(X01Config(startScore: 501), players: [anna, erik], date: day(0),
+                             [s(20), s(20), s(20), s(1), s(1), s(1)])
+        let second = analysis(X01Config(startScore: 501), players: [anna, erik], date: day(1),
+                              [t(20), t(20), s(20), s(1), s(1), s(1)])
+        // The history can contain the game itself (the store loaded it already) and later games are ignored.
+        let later = analysis(X01Config(startScore: 501), players: [anna], date: day(2), [t(20), t(20), t(20)])
+        let records = PersonalRecords.newRecords(in: second, history: [first, second, later], calendar: utc)
+        #expect(records[anna]?.map(\.kind) == [.highestVisit] && records[anna]?.first?.value == 140)
+        #expect(records[erik] == nil, "Erik threw 3 again: no record")
+        let shanghai = analysis(ShanghaiConfig(rounds: 1), mode: "shanghai", date: day(3), [s(1), s(1), s(1)])
+        #expect(PersonalRecords.newRecords(in: shanghai, history: [first], calendar: utc).isEmpty)
+    }
+
     @Test func otherModesAndOtherPlayersDoNotCount() {
         let games = [
             x01(Array(repeating: s(19), count: 9), date: day(0)),

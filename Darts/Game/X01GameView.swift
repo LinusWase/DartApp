@@ -14,6 +14,8 @@ struct X01GameView: View {
     @State private var planners: [CheckoutPlanner?] = []
     /// New planners that wait for the end of the visit, so that the route stays stable in a visit.
     @State private var pendingPlanners: [CheckoutPlanner?]?
+    /// The records that this game set, by player. Calculated off the main thread when the result shows.
+    @State private var newRecords: [UUID: [RecordEvent]] = [:]
 
     var body: some View {
         GameScreen(session: session, title: session.config.summary, progress: progressText,
@@ -26,8 +28,20 @@ struct X01GameView: View {
             X01ActivePanel(player: session.players[index], state: session.state,
                            planner: planners.indices.contains(index) ? planners[index] : nil)
         } result: {
-            X01ResultView(players: session.players, state: session.state, onContinue: session.continuePlaying,
-                          onUndo: session.undo, onDone: onClose)
+            X01ResultView(players: session.players, state: session.state, newRecords: newRecords,
+                          onContinue: session.continuePlaying, onUndo: session.undo, onDone: onClose)
+        }
+        // The records of this game against all earlier completed games. Undo or more darts calculate again.
+        .task(id: session.showsResult ? session.dartCount : -1) {
+            guard session.showsResult else {
+                newRecords = [:]
+                return
+            }
+            let input = session.statsInput()
+            let history = stats.analyses
+            newRecords = await Task.detached(priority: .userInitiated) {
+                GameAnalysis.analyze(input).map { PersonalRecords.newRecords(in: $0, history: history) } ?? [:]
+            }.value
         }
         // The learned profiles change when the statistics load. A planner builds its tables off the main thread.
         .task(id: stats.version) {

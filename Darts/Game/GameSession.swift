@@ -72,6 +72,14 @@ final class GameSession<State: DartGame>: Identifiable {
 
     var canUndo: Bool { !darts.isEmpty }
 
+    /// The dart log as the input of the statistics, for the new records on the result screen.
+    func statsInput() -> StatsGameInput {
+        let suggestions = darts.map { $0.suggestedTargetCode.flatMap(Segment.init(code:)) }
+        return StatsGameInput(id: game.id, modeID: State.modeID, configData: game.configData,
+                              playerIDs: game.playerIDs, date: game.completedAt ?? .now, darts: segments,
+                              suggestedTargets: suggestions.contains { $0 != nil } ? suggestions : nil)
+    }
+
     /// The number of darts in the log.
     var dartCount: Int { darts.count }
 
