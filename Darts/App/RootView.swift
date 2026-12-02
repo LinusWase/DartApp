@@ -3,16 +3,17 @@ import SwiftUI
 
 /// The tab bar of the app.
 struct RootView: View {
+    @State private var statsStore = StatsStore()
+
     var body: some View {
         TabView {
             Tab("Play", systemImage: "target") { PlayView() }
             Tab("Players", systemImage: "person.2") { PlayersView() }
-            Tab("Stats", systemImage: "chart.bar") {
-                ComingSoonView(title: "Stats", systemImage: "chart.bar", phase: "statistics")
-            }
+            Tab("Stats", systemImage: "chart.bar") { StatsView() }
             Tab("History", systemImage: "clock") { HistoryView() }
             Tab("Settings", systemImage: "gearshape") { SettingsView() }
         }
+        .environment(statsStore)
     }
 }
 

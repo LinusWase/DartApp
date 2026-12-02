@@ -178,6 +178,65 @@ final class DartsUITests: XCTestCase {
     }
 
     @MainActor
+    func testStatistics() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.tabBars.buttons["Players"].tap()
+        for name in ["Anna", "Erik"] {
+            app.buttons["Add Player"].firstMatch.tap()
+            let field = app.textFields["Name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 3))
+            field.tap()
+            field.typeText(name)
+            app.buttons["Save"].tap()
+        }
+        // Two X01 games of 101: Anna wins both.
+        app.tabBars.buttons["Play"].tap()
+        for _ in 0..<2 {
+            app.staticTexts["X01"].firstMatch.tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Start score'")).firstMatch.tap()
+            let score101 = app.buttons["101"].firstMatch
+            XCTAssertTrue(score101.waitForExistence(timeout: 3))
+            score101.tap()
+            for name in ["Anna", "Erik"] {
+                let add = app.buttons["Add \(name)"]
+                if add.waitForExistence(timeout: 2) { add.tap() }
+            }
+            app.buttons["Start"].tap()
+            XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+            // Anna: T20 1 Miss (40 left). Erik: T20 T20 (bust). Anna: D20.
+            for key in ["Triple", "Triple 20", "1", "Miss", "Triple", "Triple 20", "Triple", "Triple 20", "Double", "Double 20"] {
+                app.buttons[key].tap()
+            }
+            let done = app.buttons["Done"]
+            XCTAssertTrue(done.waitForExistence(timeout: 3))
+            done.tap()
+            XCTAssertTrue(app.staticTexts["New Game"].waitForExistence(timeout: 5))
+        }
+        app.tabBars.buttons["Stats"].tap()
+        XCTAssertTrue(app.staticTexts["Segment Distribution"].waitForExistence(timeout: 5))
+        screenshot(app, "st-1-all")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Game'")).firstMatch.tap()
+        let x01 = app.buttons["X01 (all)"].firstMatch
+        XCTAssertTrue(x01.waitForExistence(timeout: 3))
+        x01.tap()
+        XCTAssertTrue(app.staticTexts["3-Dart Average"].waitForExistence(timeout: 5))
+        screenshot(app, "st-2-x01")
+        app.swipeUp()
+        screenshot(app, "st-3-charts")
+        app.swipeUp()
+        app.buttons["Visit Combinations"].tap()
+        XCTAssertTrue(app.staticTexts["Exact order"].waitForExistence(timeout: 3))
+        screenshot(app, "st-4-combinations")
+
+        app.tabBars.buttons["Players"].tap()
+        app.staticTexts["Anna"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 3))
+        screenshot(app, "st-5-player")
+    }
+
+    @MainActor
     private func screenshot(_ app: XCUIApplication, _ name: String) {
         let shot = app.screenshot()
         let attachment = XCTAttachment(screenshot: shot)

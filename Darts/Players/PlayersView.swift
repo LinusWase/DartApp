@@ -91,18 +91,19 @@ struct PlayersView: View {
     }
 
     private func row(for player: Player, hasGames: Bool) -> some View {
-        Button {
-            editorTarget = .edit(player)
+        NavigationLink {
+            PlayerStatsView(player: player)
         } label: {
             HStack(spacing: 12) {
                 PlayerAvatarView(player: PlayerSnapshot(player))
-                Text(player.name).foregroundStyle(.primary)
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Text(player.name)
             }
         }
-        .tint(.primary)
-        .accessibilityHint("Edits the player")
+        .accessibilityHint("Shows the statistics of the player")
+        .swipeActions(edge: .leading) {
+            Button("Edit", systemImage: "pencil") { editorTarget = .edit(player) }
+                .tint(.blue)
+        }
         .swipeActions(edge: .trailing) {
             if !hasGames {
                 Button("Delete", systemImage: "trash", role: .destructive) { playerToDelete = player }
@@ -139,4 +140,5 @@ struct PlayersView: View {
 #Preview {
     PlayersView()
         .modelContainer(PreviewData.container)
+        .environment(StatsStore())
 }

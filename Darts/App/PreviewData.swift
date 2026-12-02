@@ -21,6 +21,11 @@ enum PreviewData {
         let darts: [Segment] = [.triple(20), .single(20), .single(5), .triple(19), .triple(19), .single(19),
                                 .single(20), .single(1), .double(20), .triple(20), .triple(20)]
         for dart in darts { model.throwDart(dart) }
+        // A completed game for the statistics previews.
+        let finished = try! GameSession<X01State>.start(config: X01Config(startScore: 101),
+                                                        playerIDs: players.prefix(2).map(\.id), context: context)
+        for dart: Segment in [.single(20), .triple(19), .single(1), .triple(20), .triple(20), .miss,
+                              .triple(20), .single(1), .double(10), .double(20)] { finished.throwDart(dart) }
         return container
     }()
 

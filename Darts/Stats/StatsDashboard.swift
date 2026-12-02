@@ -1,0 +1,236 @@
+import DartsCore
+import SwiftData
+import SwiftUI
+
+/// The statistics for one filter, calculated off the main thread.
+nonisolated struct StatsReport: Sendable {
+    var filter: StatsFilter
+    /// The filtered games (game type and period).
+    var games: [GameAnalysis]
+    /// The statistics of each selected player, in the order of the filter.
+    var players: [PlayerStats]
+    /// The statistics of all players with games in the filter, for the leaderboard.
+    var everyone: [PlayerStats]
+    var timeline: [StatsEngine.TimelinePoint]
+    /// The head-to-head records, only for exactly one selected player.
+    var headToHead: [HeadToHead]
+
+    nonisolated static func calculate(_ analyses: [GameAnalysis], filter: StatsFilter,
+                          granularity: StatsEngine.Granularity) -> StatsReport {
+        let games = StatsEngine.filtered(analyses, by: filter)
+        return StatsReport(
+            filter: filter, games: games,
+            players: StatsEngine.playerStats(games, filter: filter),
+            everyone: StatsEngine.allPlayerStats(games, filter: filter),
+            timeline: StatsEngine.timeline(games, filter: filter, granularity: granularity),
+            headToHead: filter.playerIDs.count == 1
+                ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [])
+    }
+}
+
+/// The player names for the statistics, also for archived players.
+struct StatsPlayers {
+    let byID: [UUID: PlayerSnapshot]
+
+    init(_ players: [Player]) {
+        byID = Dictionary(players.map { ($0.id, PlayerSnapshot($0)) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func snapshot(_ id: UUID) -> PlayerSnapshot { byID[id] ?? .unknown(id: id) }
+    func name(_ id: UUID) -> String { snapshot(id).name }
+}
+
+/// The content of a statistics screen for a filter: key numbers, charts and links to the details.
+struct StatsDashboard: View {
+    let filter: StatsFilter
+    var showsLeaderboard = true
+
+    @Environment(StatsStore.self) private var store
+    @Query private var allPlayers: [Player]
+    @State private var report: StatsReport?
+    @State private var granularity = StatsEngine.Granularity.game
+
+    private var names: StatsPlayers { StatsPlayers(allPlayers) }
+
+    private struct ReportKey: Hashable {
+        var filter: StatsFilter
+        var version: Int
+        var granularity: StatsEngine.Granularity
+    }
+
+    var body: some View {
+        Group {
+            if let report, report.filter == filter {
+                content(report)
+            } else {
+                Section { ProgressView().frame(maxWidth: .infinity) }
+            }
+        }
+        .task(id: ReportKey(filter: filter, version: store.version, granularity: granularity)) {
+            let analyses = store.analyses
+            let filter = filter
+            let granularity = granularity
+            report = await Task.detached(priority: .userInitiated) {
+                StatsReport.calculate(analyses, filter: filter, granularity: granularity)
+            }.value
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ report: StatsReport) -> some View {
+        if filter.playerIDs.isEmpty {
+            Section {
+                ContentUnavailableView("No Players Selected", systemImage: "person.2",
+                                       description: Text("Choose one or more players."))
+            }
+        } else if report.players.allSatisfy({ $0.gamesPlayed == 0 }) {
+            Section {
+                ContentUnavailableView("No Games", systemImage: "chart.bar",
+                                       description: Text("There are no completed games for this filter."))
+            }
+        } else {
+            keyNumbers(report)
+            if filter.gameType.modeID != nil, !report.timeline.isEmpty {
+                Section {
+                    Picker("Group by", selection: $granularity) {
+                        Text("Game").tag(StatsEngine.Granularity.game)
+                        Text("Week").tag(StatsEngine.Granularity.week)
+                        Text("Month").tag(StatsEngine.Granularity.month)
+                    }
+                    .pickerStyle(.segmented)
+                    TimelineChart(points: report.timeline, names: names, valueTitle: timelineTitle)
+                } header: {
+                    Text(timelineTitle + " over Time")
+                }
+            }
+            Section("Segment Distribution") {
+                SegmentDistributionChart(players: report.players, names: names)
+            }
+            Section("More") {
+                NavigationLink("All Statistics") {
+                    AllStatsView(report: report, names: names)
+                }
+                if let details = detailsTitle {
+                    NavigationLink(details) {
+                        ModeDetailsView(report: report, names: names)
+                    }
+                }
+                NavigationLink("Segments") {
+                    SegmentTableView(players: report.players, names: names)
+                }
+                NavigationLink("Visit Combinations") {
+                    CombinationsView(report: report, names: names)
+                }
+                if showsLeaderboard {
+                    NavigationLink("Leaderboard") {
+                        LeaderboardView(report: report, names: names)
+                    }
+                }
+                if !report.headToHead.isEmpty {
+                    NavigationLink("Head-to-Head") {
+                        HeadToHeadView(records: report.headToHead, names: names)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func keyNumbers(_ report: StatsReport) -> some View {
+        let items = StatsCatalog.keyItems(for: filter.gameType)
+        if report.players.count == 1, let stats = report.players.first {
+            Section {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(items) { item in
+                        StatCard(title: item.title, value: item.text(for: stats))
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                .listRowBackground(Color.clear)
+            }
+        } else {
+            Section("Key Numbers") {
+                ComparisonTable(items: items, players: report.players, names: names)
+            }
+        }
+    }
+
+    private var timelineTitle: String {
+        switch filter.gameType {
+        case .x01Combined, .x01: "3-Dart Average"
+        case .cricket: "MPR"
+        case .shanghai: "Average Score"
+        case .klockan: "Darts to Finish"
+        case .all: ""
+        }
+    }
+
+    private var detailsTitle: String? {
+        switch filter.gameType {
+        case .x01Combined, .x01: "Double Hit Rates"
+        case .cricket: "Marks per Target"
+        case .shanghai: "Hit % per Number"
+        case .klockan: "Hit % per Target"
+        case .all: nil
+        }
+    }
+}
+
+/// A card with one key number.
+struct StatCard: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(value).font(.title2.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A table with one row for each statistic and one column for each player.
+struct ComparisonTable: View {
+    let items: [StatItem]
+    let players: [PlayerStats]
+    let names: StatsPlayers
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 8) {
+                GridRow {
+                    Text("").gridColumnAlignment(.leading)
+                    ForEach(players, id: \.playerID) { player in
+                        Text(names.name(player.playerID)).font(.caption.weight(.semibold)).lineLimit(1)
+                    }
+                }
+                Divider()
+                ForEach(items) { item in
+                    let best = bestIndex(for: item)
+                    GridRow {
+                        Text(item.title).font(.subheadline).gridColumnAlignment(.leading)
+                        ForEach(players.indices, id: \.self) { index in
+                            Text(item.text(for: players[index]))
+                                .font(.subheadline.monospacedDigit().weight(index == best ? .bold : .regular))
+                                .foregroundStyle(index == best ? Color.accentColor : .primary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    /// The index of the best player for the statistic, or `nil` with fewer than 2 values.
+    private func bestIndex(for item: StatItem) -> Int? {
+        let values = players.enumerated().compactMap { index, stats in item.value(stats).map { (index, $0) } }
+        guard values.count > 1, Set(values.map(\.1)).count > 1 else { return nil }
+        return (item.higherIsBetter ? values.max { $0.1 < $1.1 } : values.min { $0.1 < $1.1 })?.0
+    }
+}

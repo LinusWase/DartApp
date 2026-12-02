@@ -1,0 +1,162 @@
+import DartsCore
+import Foundation
+
+/// The period choices of the statistics filter.
+enum StatsPeriod: String, CaseIterable, Identifiable, Hashable {
+    case today, thisWeek, thisMonth, thisYear, allTime, custom
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .thisWeek: "This Week"
+        case .thisMonth: "This Month"
+        case .thisYear: "This Year"
+        case .allTime: "All Time"
+        case .custom: "Custom Range"
+        }
+    }
+
+    /// The date range of the period, or `nil` for all time.
+    func range(custom: ClosedRange<Date>, now: Date = .now, calendar: Calendar = .current) -> ClosedRange<Date>? {
+        func interval(_ component: Calendar.Component) -> ClosedRange<Date>? {
+            calendar.dateInterval(of: component, for: now).map { $0.start...$0.end }
+        }
+        switch self {
+        case .today: return interval(.day)
+        case .thisWeek: return interval(.weekOfYear)
+        case .thisMonth: return interval(.month)
+        case .thisYear: return interval(.year)
+        case .allTime: return nil
+        case .custom:
+            let start = calendar.startOfDay(for: custom.lowerBound)
+            let end = calendar.dateInterval(of: .day, for: custom.upperBound)?.end ?? custom.upperBound
+            return start...max(start, end)
+        }
+    }
+}
+
+extension StatsGameType {
+    var title: String {
+        switch self {
+        case .all: "All Modes"
+        case .x01Combined: "X01 (all)"
+        case .x01(let score): "\(score)"
+        case .cricket: "Cricket"
+        case .shanghai: "Shanghai"
+        case .klockan: "Klockan"
+        }
+    }
+}
+
+/// One statistic: a title, a value for a player, the format and the sort direction for leaderboards.
+struct StatItem: Identifiable, Hashable {
+    enum Format { case decimal, percent, integer }
+
+    let id: String
+    let title: String
+    let format: Format
+    /// True if a higher value is better (for the leaderboard order).
+    let higherIsBetter: Bool
+    let value: @Sendable (PlayerStats) -> Double?
+
+    static func == (lhs: StatItem, rhs: StatItem) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    func text(for stats: PlayerStats) -> String {
+        guard let value = value(stats) else { return "–" }
+        return Self.format(value, format)
+    }
+
+    static func format(_ value: Double, _ format: Format) -> String {
+        switch format {
+        case .decimal: value.formatted(.number.precision(.fractionLength(2)))
+        case .percent: (value / 100).formatted(.percent.precision(.fractionLength(1)))
+        case .integer: Int(value.rounded()).formatted()
+        }
+    }
+}
+
+/// The statistics that show for each game type (SPEC §7.2).
+enum StatsCatalog {
+    nonisolated private static func int(_ value: Int) -> Double { Double(value) }
+    nonisolated private static func nonZero(_ value: Int) -> Double? { value == 0 ? nil : Double(value) }
+
+    static let gamesPlayed = StatItem(id: "games", title: "Games", format: .integer, higherIsBetter: true) { int($0.gamesPlayed) }
+    static let wins = StatItem(id: "wins", title: "Wins", format: .integer, higherIsBetter: true) { int($0.wins) }
+    static let winPercentage = StatItem(id: "winPct", title: "Win %", format: .percent, higherIsBetter: true) { $0.winPercentage }
+    static let darts = StatItem(id: "darts", title: "Darts", format: .integer, higherIsBetter: true) { int($0.darts) }
+    static let bounceOuts = StatItem(id: "bounce", title: "Bounce-outs", format: .integer, higherIsBetter: false) { int($0.count(of: .bounceOut)) }
+    static let bounceOutPercentage = StatItem(id: "bouncePct", title: "Bounce-out %", format: .percent, higherIsBetter: false) { $0.bounceOutPercentage }
+    static let misses = StatItem(id: "miss", title: "Misses", format: .integer, higherIsBetter: false) { int($0.count(of: .miss)) }
+
+    static let x01: [StatItem] = [
+        StatItem(id: "avg", title: "3-Dart Average", format: .decimal, higherIsBetter: true) { $0.threeDartAverage },
+        StatItem(id: "first9", title: "First-9 Average", format: .decimal, higherIsBetter: true) { $0.first9Average },
+        StatItem(id: "checkout", title: "Checkout %", format: .percent, higherIsBetter: true) { $0.checkoutPercentage },
+        StatItem(id: "highOut", title: "Highest Checkout", format: .integer, higherIsBetter: true) { nonZero($0.x01.highestCheckout) },
+        StatItem(id: "bestLeg", title: "Best Leg (darts)", format: .integer, higherIsBetter: false) { $0.bestLeg.map(Double.init) },
+        StatItem(id: "dartsPerLeg", title: "Darts per Leg", format: .decimal, higherIsBetter: false) { $0.averageDartsPerLeg },
+        StatItem(id: "v60", title: "60+", format: .integer, higherIsBetter: true) { int($0.x01.visits60) },
+        StatItem(id: "v100", title: "100+", format: .integer, higherIsBetter: true) { int($0.x01.visits100) },
+        StatItem(id: "v140", title: "140+", format: .integer, higherIsBetter: true) { int($0.x01.visits140) },
+        StatItem(id: "v180", title: "180s", format: .integer, higherIsBetter: true) { int($0.x01.visits180) },
+        StatItem(id: "highVisit", title: "Highest Visit", format: .integer, higherIsBetter: true) { nonZero($0.x01.highestVisit) },
+        StatItem(id: "busts", title: "Busts", format: .integer, higherIsBetter: false) { int($0.x01.busts) },
+        StatItem(id: "legsWon", title: "Legs Won", format: .integer, higherIsBetter: true) { int($0.x01.legsWon) },
+        StatItem(id: "legWinPct", title: "Leg Win %", format: .percent, higherIsBetter: true) { $0.legWinPercentage },
+        StatItem(id: "matchesWon", title: "Matches Won", format: .integer, higherIsBetter: true) { int($0.wins) },
+        StatItem(id: "matchWinPct", title: "Match Win %", format: .percent, higherIsBetter: true) { $0.winPercentage },
+    ]
+
+    static let cricket: [StatItem] = [
+        StatItem(id: "mpr", title: "MPR", format: .decimal, higherIsBetter: true) { $0.marksPerRound },
+        StatItem(id: "cricketHit", title: "Hit %", format: .percent, higherIsBetter: true) { $0.cricketHitPercentage },
+    ] + (5...9).map { marks in
+        StatItem(id: "mark\(marks)", title: "\(marks)-Mark Rounds", format: .integer, higherIsBetter: true) {
+            Double($0.cricket.markRounds[marks])
+        }
+    } + [winPercentage]
+
+    static let shanghai: [StatItem] = [
+        StatItem(id: "shAvg", title: "Average Score", format: .decimal, higherIsBetter: true) { $0.shanghaiAverageScore },
+        StatItem(id: "shBest", title: "Best Score", format: .integer, higherIsBetter: true) { nonZero($0.shanghai.bestScore) },
+        StatItem(id: "shanghais", title: "Shanghais", format: .integer, higherIsBetter: true) { int($0.shanghai.shanghais) },
+        winPercentage,
+    ]
+
+    static let klockan: [StatItem] = [
+        StatItem(id: "klAvg", title: "Average Darts", format: .decimal, higherIsBetter: false) { $0.klockanAverageDarts },
+        StatItem(id: "klBest", title: "Best (darts)", format: .integer, higherIsBetter: false) { $0.klockanBestDarts.map(Double.init) },
+        winPercentage,
+    ]
+
+    static let common: [StatItem] = [gamesPlayed, wins, winPercentage, darts, misses, bounceOuts, bounceOutPercentage]
+
+    /// The statistics for a game type: the mode statistics first, then the common ones.
+    static func items(for type: StatsGameType) -> [StatItem] {
+        let mode: [StatItem] = switch type {
+        case .all: []
+        case .x01Combined, .x01: x01
+        case .cricket: cricket
+        case .shanghai: shanghai
+        case .klockan: klockan
+        }
+        let modeIDs = Set(mode.map(\.id))
+        return mode + common.filter { !modeIDs.contains($0.id) }
+    }
+
+    /// The most important statistics for the cards at the top.
+    static func keyItems(for type: StatsGameType) -> [StatItem] {
+        let ids: [String] = switch type {
+        case .all: ["games", "wins", "winPct", "darts", "bounce", "bouncePct"]
+        case .x01Combined, .x01: ["avg", "first9", "checkout", "highOut", "bestLeg", "v180", "matchWinPct", "games"]
+        case .cricket: ["mpr", "cricketHit", "mark9", "winPct", "games"]
+        case .shanghai: ["shAvg", "shBest", "shanghais", "winPct", "games"]
+        case .klockan: ["klAvg", "klBest", "winPct", "games"]
+        }
+        let all = items(for: type)
+        return ids.compactMap { id in all.first { $0.id == id } }
+    }
+}
