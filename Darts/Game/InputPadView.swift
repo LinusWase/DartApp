@@ -10,7 +10,9 @@ import SwiftUI
 /// [ 0 ][Bounce][ DOUBLE ][ TRIPLE ][ Undo ]
 /// ```
 /// DOUBLE and TRIPLE are toggles that reset after each dart. DOUBLE + 25 = Bull. TRIPLE disables 25.
+/// The game screen owns the modifier, so that the visit strip can show it too.
 struct InputPadView: View {
+    @Binding var modifier: Modifier
     let canUndo: Bool
     var isEnabled = true
     /// The numbers (1...20, 25) that the mode highlights as targets.
@@ -18,12 +20,21 @@ struct InputPadView: View {
     let onDart: (Segment) -> Void
     let onUndo: () -> Void
 
-    @State private var modifier: Modifier = .single
+    enum Modifier {
+        case single, double, triple
 
-    enum Modifier { case single, double, triple }
+        /// "Double" or "Triple", or `nil` for single.
+        var title: String? {
+            switch self {
+            case .single: nil
+            case .double: "Double"
+            case .triple: "Triple"
+            }
+        }
+    }
 
     private let spacing: CGFloat = 6
-    private let keyHeight: CGFloat = 54
+    private let keyHeight: CGFloat = 56
 
     var body: some View {
         Grid(horizontalSpacing: spacing, verticalSpacing: spacing) {
@@ -43,11 +54,15 @@ struct InputPadView: View {
                     .gridCellColumns(2)
                 toggleKey(.triple, title: "TRIPLE", tint: .purple)
                     .gridCellColumns(2)
-                key(label: Image(systemName: "arrow.uturn.backward"), accessibility: "Undo",
-                    style: .tinted(.red), enabled: canUndo) {
+                // Undo has a label and a gap, so that a slip from TRIPLE does not hit it.
+                key(label: VStack(spacing: 1) {
+                        Image(systemName: "arrow.uturn.backward").font(.body.weight(.semibold))
+                        Text("Undo").font(.caption2.weight(.semibold))
+                    }, accessibility: "Undo", style: .tinted(.red), enabled: canUndo) {
                     modifier = .single
                     onUndo()
                 }
+                .padding(.leading, 6)
             }
         }
         .disabled(!isEnabled)
@@ -165,7 +180,13 @@ private struct KeyStyle: ButtonStyle {
     }
 }
 
+extension EnvironmentValues {
+    /// The DOUBLE or TRIPLE modifier of the input pad, for the visit display.
+    @Entry var padModifier: InputPadView.Modifier = .single
+}
+
 #Preview {
-    InputPadView(canUndo: true, highlightedNumbers: [15, 16, 17, 18, 19, 20, 25], onDart: { print($0) }, onUndo: {})
+    @Previewable @State var modifier = InputPadView.Modifier.single
+    InputPadView(modifier: $modifier, canUndo: true, highlightedNumbers: [15, 16, 17, 18, 19, 20, 25], onDart: { print($0) }, onUndo: {})
         .padding()
 }

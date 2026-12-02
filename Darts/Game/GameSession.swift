@@ -9,8 +9,10 @@ struct GameFeedback: Equatable {
     enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, matchWon, placed, undo }
     var id = 0
     var kind = Kind.dart
-    /// The player who threw the dart.
+    /// The player who threw the dart (for undo: the player of the removed dart).
     var playerIndex = 0
+    /// For undo: the removed dart.
+    var segment: Segment?
 }
 
 /// The view model of a running game of any mode.
@@ -104,7 +106,8 @@ final class GameSession<State: DartGame>: Identifiable {
     /// Deletes the last dart of the log, replays and saves. Reopens a completed game.
     func undo() {
         guard let last = darts.popLast() else { return }
-        segments.removeLast()
+        let removed = segments.removeLast()
+        let removedPlayer = players.firstIndex { $0.id == last.playerID } ?? 0
         context.delete(last)
         game.updatedAt = .now
         state = State.replay(config: config, playerCount: players.count, darts: segments)
@@ -116,7 +119,7 @@ final class GameSession<State: DartGame>: Identifiable {
             game.completedAt = nil
             game.winnerIDs = []
         }
-        feedback = GameFeedback(id: feedback.id + 1, kind: .undo)
+        feedback = GameFeedback(id: feedback.id + 1, kind: .undo, playerIndex: removedPlayer, segment: removed)
         save()
     }
 

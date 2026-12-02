@@ -46,10 +46,13 @@ struct CricketBoard: View {
     let players: [PlayerSnapshot]
     let state: CricketState
 
+    /// The width of the target column. It grows with the text size, so that "Bull" fits.
+    @ScaledMetric(relativeTo: .headline) private var targetWidth: CGFloat = 44
+
     var body: some View {
         Grid(horizontalSpacing: 4, verticalSpacing: 4) {
             GridRow {
-                Text("").frame(width: 44)
+                Text("").frame(width: targetWidth)
                 ForEach(players.indices, id: \.self) { index in
                     VStack(spacing: 2) {
                         PlayerAvatarView(player: players[index], size: 28)
@@ -76,7 +79,7 @@ struct CricketBoard: View {
                         .font(.headline.monospacedDigit())
                         .strikethrough(dead)
                         .foregroundStyle(dead ? .secondary : .primary)
-                        .frame(width: 44, height: 40)
+                        .frame(width: targetWidth, height: 40)
                         .accessibilityLabel(targetName(target) + (dead ? ", closed by all" : ""))
                     ForEach(players.indices, id: \.self) { index in
                         let marks = state.players[index].marks[target]

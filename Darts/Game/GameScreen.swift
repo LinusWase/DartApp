@@ -9,6 +9,10 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
     let title: String
     let progress: String
     var highlightedNumbers: Set<Int> = []
+    /// The bust text for a player, for example "Anna back to 101". X01 only.
+    var bustText: ((Int) -> String)?
+    /// A message that stays until the state changes, for example "Leg to Anna · 81 checkout".
+    var persistentMessage: String?
     let onClose: () -> Void
     @ViewBuilder let board: () -> Board
     /// The view above the input pad, for example the checkout banner.
@@ -19,6 +23,10 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
     @SwiftUI.State private var showExitDialog = false
     @SwiftUI.State private var showDiscardConfirmation = false
     @SwiftUI.State private var showLeavePlayOn = false
+    @SwiftUI.State private var modifier = InputPadView.Modifier.single
+    /// The short message after a bust, an undo or a turn change. It goes away after a moment.
+    @SwiftUI.State private var message: GameMessage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,18 +36,34 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             } else {
                 board()
+                    .frame(maxHeight: .infinity)
+                    // The message floats over the bottom of the board, so that nothing moves.
+                    .overlay(alignment: .bottom) {
+                        if let shown = message ?? persistentMessage.map({ GameMessage(id: -1, text: $0, style: .info) }) {
+                            GameMessageView(message: shown)
+                                .padding(.horizontal, 12)
+                                .padding(.bottom, 6)
+                                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                                .id(shown.id)
+                        }
+                    }
+                    .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.25), value: message)
+                    .animation(.easeInOut(duration: 0.2), value: persistentMessage)
                 VStack(spacing: 8) {
                     accessory()
-                    InputPadView(canUndo: session.canUndo, highlightedNumbers: highlightedNumbers,
+                        .environment(\.padModifier, modifier)
+                    InputPadView(modifier: $modifier, canUndo: session.canUndo, highlightedNumbers: highlightedNumbers,
                                  onDart: session.throwDart, onUndo: session.undo)
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
                 .padding(.bottom, 4)
                 .background(.bar)
-                .animation(.snappy(duration: 0.2), value: session.state.dartCount)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: session.state.dartCount)
             }
         }
+        // The pad has fixed key sizes. Above this size, the scoreboard would show only one player.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .animation(.snappy(duration: 0.25), value: session.showsResult)
         .keepScreenAwake()
         .sensoryFeedback(trigger: session.feedback) { _, new in
@@ -47,12 +71,18 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             return switch new.kind {
             case .dart, .undo: .impact(weight: .light)
             case .bust: .error
-            case .legWon, .setWon, .playerFinished, .placed: .success
-            case .matchWon: .impact(weight: .heavy, intensity: 1)
+            case .legWon, .setWon, .playerFinished, .placed, .matchWon: .success
             }
         }
         .onChange(of: session.feedback) { _, new in
-            announce(new.kind)
+            message = makeMessage(for: new)
+            announce(new)
+        }
+        .task(id: message) {
+            // Hide the message after a moment. A newer message cancels this task.
+            guard let current = message else { return }
+            try? await Task.sleep(for: .seconds(current.style == .info ? 1.6 : 2.5))
+            if message == current { message = nil }
         }
         .confirmationDialog("Leave the game?", isPresented: $showExitDialog, titleVisibility: .visible) {
             Button("Save & Exit") { onClose() }
@@ -82,20 +112,49 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         }
     }
 
-    /// Tells VoiceOver users about the important events.
-    private func announce(_ kind: GameFeedback.Kind) {
+    /// True if the turn moved to another player with the last dart.
+    private func turnChanged(_ feedback: GameFeedback) -> Bool {
+        !session.state.isOver && session.state.currentPlayerIndex != feedback.playerIndex
+    }
+
+    /// The short message for a change: bust, undo, or the next player.
+    private func makeMessage(for feedback: GameFeedback) -> GameMessage? {
         let next = session.players[session.state.currentPlayerIndex].name
-        let thrower = session.players[session.feedback.playerIndex].name
-        let text: String? = switch kind {
+        let thrower = session.players[feedback.playerIndex].name
+        let id = feedback.id
+        switch feedback.kind {
+        case .bust:
+            let detail = bustText?(feedback.playerIndex) ?? thrower
+            return GameMessage(id: id, text: "Bust – \(detail) · Next: \(next)", style: .bust)
+        case .undo:
+            guard let segment = feedback.segment else { return nil }
+            return GameMessage(id: id, text: "Undid \(segment.label) · \(thrower)", style: .undo)
+        case .dart:
+            return turnChanged(feedback) ? GameMessage(id: id, text: "Next: \(next)", style: .info) : nil
+        case .playerFinished:
+            return GameMessage(id: id, text: "\(thrower) finished · Next: \(next)", style: .info)
+        case .legWon, .setWon, .placed, .matchWon:
+            // The leg-won message and the result screen show these.
+            return nil
+        }
+    }
+
+    /// Tells VoiceOver users about the important events.
+    private func announce(_ feedback: GameFeedback) {
+        let next = session.players[session.state.currentPlayerIndex].name
+        let thrower = session.players[feedback.playerIndex].name
+        let bustDetail: String? = bustText?(feedback.playerIndex)
+        let text: String? = switch feedback.kind {
         case .playerFinished: "\(thrower) finished. The round continues. \(next) to throw."
-        case .bust: "Bust. \(next) to throw."
+        case .bust: "Bust. " + (bustDetail.map { "\($0). " } ?? "") + "\(next) to throw."
         case .legWon: "Leg won. \(next) starts the next leg."
         case .setWon: "Set won. \(next) starts the next set."
         case .matchWon: session.state.winnerIndices.count > 1
             ? "Draw. \(session.winnerNames) share the win."
             : "\(session.winnerNames) wins."
         case .placed: session.lastPlacementText
-        case .dart, .undo: nil
+        case .undo: feedback.segment.map { "Undid \($0.spokenName), \(thrower)." }
+        case .dart: turnChanged(feedback) ? "\(next) to throw." : nil
         }
         if let text { AccessibilityNotification.Announcement(text).post() }
     }
@@ -124,6 +183,48 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             Color.clear.frame(width: 44, height: 44)
         }
         .padding(.horizontal, 8)
+    }
+}
+
+/// A short message on the game screen.
+struct GameMessage: Equatable {
+    enum Style { case info, bust, undo }
+    var id: Int
+    var text: String
+    var style: Style
+}
+
+/// The capsule of a game message. Text, colour and icon together, never colour alone.
+struct GameMessageView: View {
+    let message: GameMessage
+
+    var body: some View {
+        Label(message.text, systemImage: icon)
+            .font(.headline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .foregroundStyle(message.style == .bust ? Color.white : Color.primary)
+            .background(background, in: Capsule())
+            .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+            .accessibilityHidden(true) // VoiceOver gets an announcement instead.
+    }
+
+    private var icon: String {
+        switch message.style {
+        case .info: message.id == -1 ? "flag.checkered" : "arrow.right.circle.fill"
+        case .bust: "xmark.octagon.fill"
+        case .undo: "arrow.uturn.backward"
+        }
+    }
+
+    private var background: AnyShapeStyle {
+        switch message.style {
+        case .info: AnyShapeStyle(.regularMaterial)
+        case .bust: AnyShapeStyle(Color.red)
+        case .undo: AnyShapeStyle(.regularMaterial)
+        }
     }
 }
 
@@ -261,7 +362,7 @@ struct PlaceBadge: View {
     }
 }
 
-/// The current visit of the active player: name, three dart slots and a result text.
+/// The current visit of the active player: name, three dart slots, the DOUBLE or TRIPLE label and a result text.
 /// The modes without a per-player visit display (Cricket, Shanghai, Klockan) show it above the pad.
 struct VisitStrip: View {
     let player: PlayerSnapshot
@@ -269,31 +370,25 @@ struct VisitStrip: View {
     /// For example "+12" or "4 marks".
     let resultText: String
 
+    @Environment(\.padModifier) private var modifier
+
     var body: some View {
-        HStack(spacing: 10) {
-            PlayerAvatarView(player: player, size: 28)
-            Text(player.name).font(.headline).lineLimit(1)
-            Spacer(minLength: 4)
-            HStack(spacing: 4) {
-                ForEach(0..<3, id: \.self) { slot in
-                    Text(visit[slot]?.label ?? "–")
-                        .font(.subheadline.weight(.semibold)).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .frame(width: 44, height: 28)
-                        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                PlayerAvatarView(player: player, size: 32)
+                Text(player.name).font(.title2.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
             }
-            Text(resultText)
-                .font(.subheadline.weight(.bold)).monospacedDigit()
-                .frame(minWidth: 56, alignment: .trailing)
+            VisitSlots(visit: visit, modifier: modifier, total: resultText)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 8)
+        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(player.name) throws. "
             + (visit.count == 0 ? "No darts yet." : visit.segments.map(\.spokenName).joined(separator: ", ")
-                + ". " + resultText))
+                + ". " + resultText)
+            + (modifier.title.map { ", \($0) on" } ?? ""))
     }
 }
 

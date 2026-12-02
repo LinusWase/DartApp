@@ -7,54 +7,53 @@ struct X01ScoreboardRow: View {
     let index: Int
     let state: X01State
 
-    @ScaledMetric(relativeTo: .largeTitle) private var activeScoreSize: CGFloat = 40
-    @ScaledMetric(relativeTo: .largeTitle) private var scoreSize: CGFloat = 30
-    @ScaledMetric(relativeTo: .caption) private var boxWidth: CGFloat = 36
-    @ScaledMetric(relativeTo: .caption) private var boxHeight: CGFloat = 22
+    @ScaledMetric(relativeTo: .title) private var scoreSize: CGFloat = 28
 
     private var playerState: X01PlayerState { state.players[index] }
     private var isActive: Bool { !state.isOver && state.currentPlayerIndex == index }
-    /// The active player shows the current visit. The other players show their last visit.
-    private var visit: Visit? { isActive ? state.currentVisit : playerState.lastVisit }
+    /// The last completed visit. The panel above the pad shows the current visit of the active player.
+    private var visit: Visit? { playerState.lastVisit }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 10) {
-                PlayerAvatarView(player: player, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        if isActive {
-                            Image(systemName: "arrowtriangle.right.fill")
-                                .font(.caption2)
-                                .foregroundStyle(Color.accentColor)
-                        }
-                        Text(player.name).font(.headline).lineLimit(1)
-                        if let place = state.place(of: index) { PlaceBadge(place: place) }
+        HStack(alignment: .center, spacing: 10) {
+            PlayerAvatarView(player: player, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    if isActive {
+                        Image(systemName: "arrowtriangle.right.fill")
+                            .font(.caption2)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
                     }
-                    Text(statsLine).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Text(player.name).font(.headline).lineLimit(1)
+                    if let place = state.place(of: index) { PlaceBadge(place: place) }
                 }
-                .layoutPriority(1)
-                Spacer(minLength: 4)
+                Text(statsLine).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 0) {
                 Text("\(playerState.remaining)")
-                    .font(.system(size: isActive ? activeScoreSize : scoreSize, weight: .bold, design: .rounded))
+                    .font(.system(size: scoreSize, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText(value: Double(playerState.remaining)))
                     .fixedSize()
-            }
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                visitBoxes
+                Text(lastVisitText)
+                    .font(.caption.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(visit?.isBust == true ? Color.red : Color.secondary)
+                    .lineLimit(1)
             }
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(isActive ? AnyShapeStyle(Color.accentColor.opacity(0.14)) : AnyShapeStyle(.background.secondary))
         }
         .overlay {
             if isActive {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
             }
         }
         .opacity(state.isPlaced(index) ? 0.6 : 1)
@@ -73,25 +72,11 @@ struct X01ScoreboardRow: View {
         return parts.joined(separator: " · ")
     }
 
-    private var visitBoxes: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<3, id: \.self) { slot in
-                Text(visit?[slot]?.label ?? "–")
-                    .font(.caption.weight(.semibold)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(width: boxWidth, height: boxHeight)
-                    .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            }
-            Text(visitTotal)
-                .font(.caption.weight(.bold)).monospacedDigit()
-                .foregroundStyle(visit?.isBust == true ? Color.red : Color.secondary)
-                .frame(minWidth: 36, alignment: .trailing)
-        }
-    }
-
-    private var visitTotal: String {
-        guard let visit, visit.count > 0 else { return "" }
-        return visit.isBust ? "BUST" : "\(visit.points)"
+    /// For example "Last 85 · T20 20 5", or "Bust · T20 T20".
+    private var lastVisitText: String {
+        guard let visit, visit.count > 0 else { return " " }
+        return (visit.isBust ? "Bust" : "Last \(visit.points)") + " · "
+            + visit.segments.map(\.label).joined(separator: " ")
     }
 
     private var accessibilityText: String {
@@ -100,7 +85,7 @@ struct X01ScoreboardRow: View {
         if isActive { text += ", throwing now" }
         text += ", " + statsLine
         if let visit, visit.count > 0 {
-            text += ", visit " + visit.segments.map(\.spokenName).joined(separator: ", ")
+            text += ", last visit " + visit.segments.map(\.spokenName).joined(separator: ", ")
             text += visit.isBust ? ", bust" : ", \(visit.points) points"
         }
         return text
