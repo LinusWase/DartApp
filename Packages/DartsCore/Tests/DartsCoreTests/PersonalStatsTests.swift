@@ -317,3 +317,38 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         #expect(PersonalRecords.detect(playerID: anna, analyses: games, calendar: utc).events.isEmpty)
     }
 }
+
+@Suite struct PlayerProfileReportTests {
+    @Test func periodLegacyAndAssumedTarget() throws {
+        let games = [
+            analysis(X01Config(startScore: 501), date: day(0), Array(repeating: s(20), count: 9)),
+            analysis(X01Config(startScore: 501), date: day(5), [t(20), s(20), s(1), t(20), t(5), miss]),
+            analysis(ShanghaiConfig(rounds: 1), mode: "shanghai", date: day(5, hour: 13), [s(1), t(1), miss]),
+        ]
+        let today = PlayerProfileReport.calculate(analyses: games, playerID: anna, period: .today, now: day(5, hour: 18),
+                                                  calendar: utc, legacy: LegacyStatsTests.sample,
+                                                  usualTarget: .triple(20))
+        #expect(today.games == 2)
+        #expect(today.x01.darts == 6 && !today.x01.includesLegacy, "Legacy only for all time")
+        #expect(today.previousX01?.darts == 9)
+        #expect(today.averageTrend == nil, "Below the trend gate")
+        #expect(today.board.count(.triple(1)) == 1, "The board has all modes")
+        #expect(today.board.numberAccuracy[1] == Proportion(successes: 2, attempts: 3))
+        #expect(today.assumed?.segment == Proportion(successes: 2, attempts: 6))
+        // The first game sets the values. The second has a visit of 81 (T20 20 1), more than 60: a record.
+        // Its average does not count (fewer than 9 darts).
+        #expect(today.records.map(\.kind) == [.highestVisit] && today.records.first?.value == 81)
+
+        let all = PlayerProfileReport.calculate(analyses: games, playerID: anna, period: .allTime, now: day(5),
+                                                calendar: utc, legacy: LegacyStatsTests.sample)
+        #expect(all.x01.includesLegacy && all.x01.darts == 915)
+        #expect(all.previousX01 == nil && all.averageTrend == nil)
+        #expect(all.board.count(.triple(20)) == 72 + 2, "Legacy segment counts are part of all time")
+        #expect(all.assumed == nil)
+
+        let empty = PlayerProfileReport.calculate(analyses: [], playerID: anna, period: .last30Days, now: day(5),
+                                                  calendar: utc)
+        #expect(empty.games == 0 && empty.x01.darts == 0 && empty.x01.threeDartAverage == nil)
+        #expect(empty.consistency.visits == 0 && empty.board.boardHits == 0 && empty.records.isEmpty)
+    }
+}
