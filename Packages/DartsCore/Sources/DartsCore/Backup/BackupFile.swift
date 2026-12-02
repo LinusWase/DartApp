@@ -79,12 +79,15 @@ public struct BackupPlayer: Hashable, Sendable, Codable {
     public var scoringNumber: Int?
     /// The favourite double for the style `chosen`: 1...20, or 25 for the bull. Absent means none.
     public var favouriteDouble: Int?
+    /// The usual X01 scoring target: a segment code that scores (for example `T20`). Absent means not set.
+    public var usualScoringTarget: String?
 
     /// The permitted values of `checkoutStyle`.
     public static let checkoutStyles: Set = ["standard", "learned", "chosen"]
 
     public init(id: UUID, name: String, colorName: String, emoji: String?, createdAt: Date, isArchived: Bool,
-                checkoutStyle: String? = nil, scoringNumber: Int? = nil, favouriteDouble: Int? = nil) {
+                checkoutStyle: String? = nil, scoringNumber: Int? = nil, favouriteDouble: Int? = nil,
+                usualScoringTarget: String? = nil) {
         self.id = id
         self.name = name
         self.colorName = colorName
@@ -94,6 +97,7 @@ public struct BackupPlayer: Hashable, Sendable, Codable {
         self.checkoutStyle = checkoutStyle
         self.scoringNumber = scoringNumber
         self.favouriteDouble = favouriteDouble
+        self.usualScoringTarget = usualScoringTarget
     }
 }
 
@@ -142,9 +146,12 @@ public struct BackupDart: Hashable, Sendable, Codable {
     /// A `Segment.code`.
     public var segment: String
     public var timestamp: Date
+    /// The next dart of the X01 checkout route that the game screen showed before this dart (a segment code
+    /// that scores). Absent when no route showed, and in files from before the feature.
+    public var suggestedTarget: String?
 
     public init(id: UUID, playerID: UUID, sequence: Int, setIndex: Int, legIndex: Int, visitIndex: Int,
-                dartInVisit: Int, segment: String, timestamp: Date) {
+                dartInVisit: Int, segment: String, timestamp: Date, suggestedTarget: String? = nil) {
         self.id = id
         self.playerID = playerID
         self.sequence = sequence
@@ -154,5 +161,6 @@ public struct BackupDart: Hashable, Sendable, Codable {
         self.dartInVisit = dartInVisit
         self.segment = segment
         self.timestamp = timestamp
+        self.suggestedTarget = suggestedTarget
     }
 }

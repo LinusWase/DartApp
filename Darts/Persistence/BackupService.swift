@@ -51,7 +51,8 @@ nonisolated enum BackupService {
             players: players.map {
                 BackupPlayer(id: $0.id, name: $0.name, colorName: $0.colorName, emoji: $0.emoji,
                              createdAt: $0.createdAt, isArchived: $0.isArchived, checkoutStyle: $0.checkoutStyleRaw,
-                             scoringNumber: $0.scoringNumber, favouriteDouble: $0.favouriteDouble)
+                             scoringNumber: $0.scoringNumber, favouriteDouble: $0.favouriteDouble,
+                             usualScoringTarget: $0.usualScoringTargetCode)
             },
             games: try games.map { game in
                 BackupGame(
@@ -63,7 +64,8 @@ nonisolated enum BackupService {
                     darts: game.sortedDarts.map {
                         BackupDart(id: $0.id, playerID: $0.playerID, sequence: $0.sequence, setIndex: $0.setIndex,
                                    legIndex: $0.legIndex, visitIndex: $0.visitIndex, dartInVisit: $0.dartInVisit,
-                                   segment: $0.segmentCode, timestamp: $0.timestamp)
+                                   segment: $0.segmentCode, timestamp: $0.timestamp,
+                                   suggestedTarget: $0.suggestedTargetCode)
                     })
             },
             // Always written (an empty list means: no old-app stats). A file without the key is from before the feature.
@@ -170,7 +172,8 @@ nonisolated enum BackupService {
             context.insert(Player(id: player.id, name: player.name, colorName: player.colorName, emoji: player.emoji,
                                   createdAt: player.createdAt, isArchived: player.isArchived,
                                   checkoutStyleRaw: player.checkoutStyle ?? CheckoutStyle.learned.rawValue,
-                                  scoringNumber: player.scoringNumber ?? 20, favouriteDouble: player.favouriteDouble))
+                                  scoringNumber: player.scoringNumber ?? 20, favouriteDouble: player.favouriteDouble,
+                                  usualScoringTargetCode: player.usualScoringTarget))
             result.playersAdded += 1
         }
         for backupGame in file.games {
@@ -190,7 +193,7 @@ nonisolated enum BackupService {
                 let stored = DartThrow(id: dart.id, playerID: dart.playerID, sequence: dart.sequence,
                                        setIndex: dart.setIndex, legIndex: dart.legIndex, visitIndex: dart.visitIndex,
                                        dartInVisit: dart.dartInVisit, segmentCode: dart.segment,
-                                       timestamp: dart.timestamp)
+                                       timestamp: dart.timestamp, suggestedTargetCode: dart.suggestedTarget)
                 context.insert(stored)
                 stored.game = game
             }

@@ -30,6 +30,12 @@ public enum BackupValidator {
     /// The status values that the app stores.
     public static let statuses: Set = ["inProgress", "completed"]
 
+    /// True for the code of a segment that scores (not miss, not bounce-out).
+    static func isScoringCode(_ code: String) -> Bool {
+        guard let segment = Segment(code: code) else { return false }
+        return segment.code == code && segment.isHit
+    }
+
     public static func validate(_ file: BackupFile) throws(BackupError) {
         guard (1...BackupFile.currentFormatVersion).contains(file.formatVersion) else {
             throw .unsupportedVersion(file.formatVersion)
@@ -48,6 +54,9 @@ public enum BackupValidator {
             }
             if let double = player.favouriteDouble, !((1...20).contains(double) || double == 25) {
                 throw .badPlayer(player.id, "The favourite double must be 1 to 20, or 25 for the bull.")
+            }
+            if let code = player.usualScoringTarget, !isScoringCode(code) {
+                throw .badPlayer(player.id, "The usual scoring target '\(code)' is not a segment that scores.")
             }
         }
         var legacyPlayers = Set<UUID>()
@@ -101,6 +110,9 @@ public enum BackupValidator {
         for dart in game.darts {
             guard let segment = Segment(code: dart.segment), segment.code == dart.segment else {
                 throw fail("Dart \(dart.sequence) has the unknown segment '\(dart.segment)'.")
+            }
+            if let code = dart.suggestedTarget, !isScoringCode(code) {
+                throw fail("Dart \(dart.sequence) has the unknown suggested target '\(code)'.")
             }
             segments.append(segment)
         }

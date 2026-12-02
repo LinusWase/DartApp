@@ -10,7 +10,7 @@ import Testing
     static func makeStore() throws -> ModelContainer {
         let container = try ModelContainer.makeDarts(inMemory: true)
         let context = container.mainContext
-        let players = [Player(name: "Anna", colorName: "green"), Player(name: "Erik", colorName: "orange", emoji: "🦊", checkoutStyleRaw: "chosen",
+        let players = [Player(name: "Anna", colorName: "green", usualScoringTargetCode: "T20"), Player(name: "Erik", colorName: "orange", emoji: "🦊", checkoutStyleRaw: "chosen",
                               scoringNumber: 19, favouriteDouble: 25),
                        Player(name: "Old", colorName: "brown", isArchived: true)]
         players.forEach(context.insert)
@@ -85,6 +85,27 @@ import Testing
         _ = try BackupService.importBackup(try BackupService.read(try old.encoded()), mode: .merge, context: target.mainContext)
         let players = try ModelContext(target).fetch(FetchDescriptor<Player>())
         #expect(players.allSatisfy { $0.checkoutStyle == .learned && $0.scoringNumber == 20 && $0.favouriteDouble == nil })
+    }
+
+    @Test func scoringTargetAndSuggestionsRoundTrip() throws {
+        let source = try Self.makeStore()
+        let context = source.mainContext
+        let game = try #require(try context.fetch(FetchDescriptor<Game>()).first { $0.sortedDarts.count == 7 })
+        game.sortedDarts[0].suggestedTargetCode = "T20"
+        try context.save()
+        let original = try BackupService.makeBackup(context: context)
+        #expect(original.players.first { $0.name == "Anna" }?.usualScoringTarget == "T20")
+        #expect(original.players.first { $0.name == "Erik" }?.usualScoringTarget == nil)
+
+        let target = try ModelContainer.makeDarts(inMemory: true)
+        _ = try BackupService.importBackup(try BackupService.read(try original.encoded()), mode: .merge,
+                                           context: target.mainContext)
+        let fresh = ModelContext(target)
+        let anna = try #require(try fresh.fetch(FetchDescriptor<Player>()).first { $0.name == "Anna" })
+        #expect(anna.usualScoringTargetCode == "T20")
+        let imported = try #require(try fresh.fetch(FetchDescriptor<Game>()).first { $0.id == game.id })
+        #expect(imported.sortedDarts[0].suggestedTargetCode == "T20")
+        #expect(imported.sortedDarts.dropFirst().allSatisfy { $0.suggestedTargetCode == nil })
     }
 
     @Test func mergeSkipsExistingAndAddsNew() throws {

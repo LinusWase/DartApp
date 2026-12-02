@@ -149,6 +149,32 @@ func makeBackupGame(config: X01Config, playerIDs: [UUID], darts segments: [Segme
         bad.players[0].favouriteDouble = 24
         #expect(throws: BackupError.self) { try BackupValidator.validate(bad) }
     }
+
+    @Test func usualScoringTargetAndSuggestedTargets() throws {
+        var game = try validGame()
+        game.darts[0].suggestedTarget = "T20"
+        game.darts[1].suggestedTarget = "D25"
+        var backup = file([game])
+        backup.players[0].usualScoringTarget = "T19"
+        try BackupValidator.validate(backup)
+        let decoded = try BackupFile.decode(try backup.encoded())
+        #expect(decoded == backup)
+        #expect(decoded.players[0].usualScoringTarget == "T19" && decoded.games[0].darts[1].suggestedTarget == "D25")
+
+        for code in ["M", "BO", "T21", "X", "t20"] {
+            var bad = backup
+            bad.players[0].usualScoringTarget = code
+            #expect(throws: BackupError.self) { try BackupValidator.validate(bad) }
+            bad = backup
+            bad.games[0].darts[0].suggestedTarget = code
+            #expect(throws: BackupError.self) { try BackupValidator.validate(bad) }
+        }
+    }
+
+    @Test func filesWithoutTheNewKeysDecode() throws {
+        let json = try String(decoding: file([try validGame()]).encoded(), as: UTF8.self)
+        #expect(!json.contains("usualScoringTarget") && !json.contains("suggestedTarget"), "Absent keys are not written")
+    }
 }
 
 @Suite struct X01VisitLogTests {

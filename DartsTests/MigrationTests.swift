@@ -102,6 +102,60 @@ private enum Version1Plan: SchemaMigrationPlan {
     }
 }
 
+extension MigrationTests {
+    @Test func version3StoreMigratesToVersion4() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("migration-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("store.sqlite")
+
+        // Write data with the frozen version 3 schema, as the app of version 3 did.
+        let playerID = UUID()
+        let gameID = UUID()
+        do {
+            let schema = Schema(versionedSchema: SchemaV3.self)
+            let configuration = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
+            let container = try ModelContainer(for: schema, migrationPlan: Version3Plan.self, configurations: [configuration])
+            let context = container.mainContext
+            context.insert(SchemaV3.Player(id: playerID, name: "Erik", colorName: "orange", checkoutStyleRaw: "chosen",
+                                           scoringNumber: 19, favouriteDouble: 16))
+            let game = SchemaV3.Game(id: gameID, modeRaw: "x01", configData: Data("{}".utf8), playerIDs: [playerID],
+                                     statusRaw: "completed")
+            context.insert(game)
+            for (index, code) in ["T20", "S1", "D20"].enumerated() {
+                let dart = SchemaV3.DartThrow(playerID: playerID, sequence: index, setIndex: 0, legIndex: 0, visitIndex: 0,
+                                              dartInVisit: index, segmentCode: code)
+                context.insert(dart)
+                dart.game = game
+            }
+            try context.save()
+        }
+
+        let container = try ModelContainer.makeDarts(url: url)
+        let context = ModelContext(container)
+        let player = try #require(try context.fetch(FetchDescriptor<Player>()).first)
+        #expect(player.id == playerID && player.checkoutStyle == .chosen && player.scoringNumber == 19)
+        #expect(player.favouriteDouble == 16 && player.usualScoringTargetCode == nil)
+        let game = try #require(try context.fetch(FetchDescriptor<Game>()).first)
+        #expect(game.id == gameID && game.sortedDarts.map(\.segmentCode) == ["T20", "S1", "D20"])
+        #expect(game.darts.allSatisfy { $0.suggestedTargetCode == nil })
+
+        // The new fields save in the migrated store.
+        player.usualScoringTargetCode = "T19"
+        game.sortedDarts[0].suggestedTargetCode = "T20"
+        try context.save()
+        let again = ModelContext(container)
+        #expect(try again.fetch(FetchDescriptor<Player>()).first?.usualScoringTargetCode == "T19")
+        #expect(try again.fetch(FetchDescriptor<Game>()).first?.sortedDarts.first?.suggestedTargetCode == "T20")
+    }
+}
+
+/// The migration plan of the app of version 3.
+private enum Version3Plan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self, SchemaV3.self] }
+    static var stages: [MigrationStage] { [DartsMigrationPlan.v1ToV2, DartsMigrationPlan.v2ToV3] }
+}
+
 /// The migration plan of the app of version 2.
 private enum Version2Plan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }

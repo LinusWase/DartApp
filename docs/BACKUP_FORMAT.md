@@ -50,6 +50,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `checkoutStyle` | string or absent | The X01 checkout style: `standard`, `learned` or `chosen`. Absent (files from before the feature) means `learned`. |
 | `scoringNumber` | integer or absent | The scoring number for the style `chosen`, 1 to 20. Absent means 20. |
 | `favouriteDouble` | integer or absent | The favourite double for the style `chosen`: 1 to 20, or 25 for the bull. Absent means none. |
+| `usualScoringTarget` | string or absent | The segment that the player usually aims at to score in X01: a segment code that scores (for example `T20`). Absent means not set. |
 
 ## Game
 
@@ -80,6 +81,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `dartInVisit` | integer | The dart in the visit: 0, 1 or 2. |
 | `segment` | string | The segment code. See "Segment codes". |
 | `timestamp` | date | The time when the dart was entered. |
+| `suggestedTarget` | string or absent | X01 only: the next dart of the checkout route that the game screen showed before this dart, as a segment code that scores. Absent when no route showed, and for darts from before the feature. |
 
 ## Segment codes
 

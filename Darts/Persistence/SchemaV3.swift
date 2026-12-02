@@ -4,8 +4,7 @@ import SwiftData
 /// Version 3 of the persistent data model: version 2 plus the checkout settings of `Player`
 /// (`checkoutStyleRaw`, `scoringNumber`, `favouriteDouble`).
 ///
-/// Do not change these models. For a model change, add `SchemaV4` with a migration stage in
-/// `DartsMigrationPlan`, and move the type aliases at the end of this file to the new version.
+/// Frozen: do not change these models. The current version is `SchemaV4`.
 enum SchemaV3: VersionedSchema {
     static let versionIdentifier = Schema.Version(3, 0, 0)
 
@@ -186,8 +185,3 @@ enum SchemaV3: VersionedSchema {
         }
     }
 }
-
-typealias Player = SchemaV3.Player
-typealias Game = SchemaV3.Game
-typealias DartThrow = SchemaV3.DartThrow
-typealias LegacyPlayerStats = SchemaV3.LegacyPlayerStats
