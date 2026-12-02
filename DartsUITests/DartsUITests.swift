@@ -275,6 +275,59 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "rm-1-play")
     }
 
+    /// The core flow (UX §11): start, darts with doubles and triples, undo, save and exit, resume, finish.
+    @MainActor
+    func testCoreFlow() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.tabBars.buttons["Players"].tap()
+        for name in ["Anna", "Erik"] {
+            app.buttons["Add Player"].firstMatch.tap()
+            let field = app.textFields["Name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 3))
+            field.tap()
+            field.typeText(name)
+            app.buttons["Save"].tap()
+        }
+        app.tabBars.buttons["Play"].tap()
+        app.staticTexts["X01"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Start score'")).firstMatch.tap()
+        let score101 = app.buttons["101"].firstMatch
+        XCTAssertTrue(score101.waitForExistence(timeout: 3))
+        score101.tap()
+        for name in ["Anna", "Erik"] { tapWhenReachable(app, app.buttons["Add \(name)"]) }
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+
+        func panel(_ prefix: String) -> XCUIElement {
+            app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        }
+        // Anna: T20 D10 1 = 81, 20 left.
+        for key in ["Triple", "Triple 20", "Double", "Double 10", "1"] { app.buttons[key].tap() }
+        XCTAssertTrue(panel("Erik, 101 remaining").waitForExistence(timeout: 3), "Erik throws next")
+        // Erik: 5, then undo it.
+        app.buttons["5"].tap()
+        XCTAssertTrue(panel("Erik, 96 remaining").waitForExistence(timeout: 3))
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(panel("Erik, 101 remaining").waitForExistence(timeout: 3))
+        XCTAssertFalse(panel("Erik, 101 remaining, this visit").exists, "The undo removed the dart")
+
+        // Save and exit, then resume from the Play tab.
+        app.buttons["Leave game"].tap()
+        app.buttons["Save & Exit"].tap()
+        let resume = app.buttons.matching(NSPredicate(format: "label CONTAINS '101'")).firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        XCTAssertTrue(panel("Erik, 101 remaining").waitForExistence(timeout: 5), "The resumed game has the same state")
+
+        // Erik: three misses. Anna: D10 finishes.
+        for key in ["Miss", "Miss", "Miss", "Double", "Double 10"] { app.buttons[key].tap() }
+        XCTAssertTrue(app.staticTexts["Anna wins"].waitForExistence(timeout: 3))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["New Game"].waitForExistence(timeout: 5))
+    }
+
     /// A second player with the same name (other case, extra spaces) cannot be saved.
     @MainActor
     func testDuplicatePlayerName() throws {
