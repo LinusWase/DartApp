@@ -1,0 +1,186 @@
+/// What a player likes to throw, for personal checkout routes (X01).
+///
+/// - `scoringNumber`: the number that the player aims at to score and to set up a finish (20 for most players).
+/// - `doubleRates`: the estimated hit rate (0...1) of each finishing double. Index 1...20 for D1...D20, 25 for the bull.
+/// - `averageRate`: the average hit rate of all doubles of the player. A double at the average has no effect.
+public struct CheckoutProfile: Hashable, Sendable {
+    public var scoringNumber: Int
+    public var doubleRates: [Double]
+    public var averageRate: Double
+
+    /// The hit rate that the app uses for a double without data.
+    public static let defaultDoubleRate = 0.25
+
+    public init(scoringNumber: Int = 20, doubleRates: [Double]? = nil, averageRate: Double = defaultDoubleRate) {
+        precondition((1...20).contains(scoringNumber), "The scoring number is 1...20")
+        self.scoringNumber = scoringNumber
+        self.doubleRates = doubleRates ?? Array(repeating: averageRate, count: 26)
+        self.averageRate = averageRate
+        precondition(self.doubleRates.count == 26, "The double rates have 26 entries")
+    }
+
+    /// The minimum number of triples in the scoring phase before the app uses the learned scoring number.
+    public static let minimumScoringTriples = 30
+    /// The minimum number of darts at a finish before the app uses the learned double rates.
+    public static let minimumDoubleAttempts = 20
+    /// The weight of the average hit rate in the estimate of one double (in darts).
+    /// A double with few darts stays near the average of all doubles of the player.
+    public static let doubleRatePriorWeight = 15.0
+
+    /// A profile from the X01 counters of a player, or `nil` when the counters have too little data.
+    ///
+    /// - Scoring number: the number with the most triples in the scoring phase (`X01Counters.scoringTriples`).
+    ///   On equal counts, 20 wins, then the higher number.
+    /// - Double rates: (hits + w × average) ÷ (darts + w) for each double, with `w = doubleRatePriorWeight`
+    ///   and the average hit rate of all doubles of the player.
+    public static func learned(from counters: X01Counters) -> CheckoutProfile? {
+        var profile = CheckoutProfile()
+        var learnedSomething = false
+
+        let triples = counters.scoringTriples
+        if triples.reduce(0, +) >= minimumScoringTriples {
+            let best = (1...20).max { a, b in
+                (triples[a], a == 20 ? 1 : 0, a) < (triples[b], b == 20 ? 1 : 0, b)
+            } ?? 20
+            profile.scoringNumber = best
+            learnedSomething = true
+        }
+
+        let attempts = counters.doubleAttempts.reduce(0, +)
+        if attempts >= minimumDoubleAttempts {
+            let average = Double(counters.doubleHits.reduce(0, +)) / Double(attempts)
+            profile.averageRate = average
+            let w = doubleRatePriorWeight
+            for n in Array(1...20) + [25] {
+                profile.doubleRates[n] = (Double(counters.doubleHits[n]) + w * average)
+                    / (Double(counters.doubleAttempts[n]) + w)
+            }
+            learnedSomething = true
+        }
+        return learnedSomething ? profile : nil
+    }
+
+    /// A profile that the player chose: a scoring number and optionally a favourite double (1...20, or 25 for the bull).
+    public static func chosen(scoringNumber: Int, favouriteDouble: Int?) -> CheckoutProfile {
+        var profile = CheckoutProfile(scoringNumber: scoringNumber)
+        if let favourite = favouriteDouble, (1...20).contains(favourite) || favourite == 25 {
+            profile.doubleRates[favourite] = profile.averageRate + favouriteDoubleBonus
+        }
+        return profile
+    }
+
+    /// How much better than the average a chosen favourite double counts. It is enough that a route
+    /// takes one more setup dart to finish on the favourite double.
+    static let favouriteDoubleBonus = 0.4
+}
+
+/// Checkout routes for one player and one out rule.
+///
+/// Without a profile, the planner gives the standard routes of `CheckoutCalculator`.
+/// With a profile, a cost search finds the route that suits the player. The search uses the standard
+/// route unless the personal route is clearly better (`margin`). So a profile without strong preferences
+/// gives the standard routes.
+///
+/// Costs (lower is better). The base is the cost of the standard search (`CheckoutCalculator`), plus
+/// the personal parts:
+/// - Each dart costs `dartCost`. With the standard costs only, fewer darts always win.
+/// - A finishing double adds (average rate − its rate) × 100: a double that the player hits better
+///   than the average costs less. With the standard D-order and a dart of 20, a double must be about
+///   26 points better before a route takes one more setup dart for it.
+/// - A setup single or triple on the scoring number costs `scoringBonus` less (only when it is not 20).
+/// - Double Out with exactly 3 darts left: 50 and 101 keep their standard setups (`DoubleOutChart.threeDartSetups`).
+public struct CheckoutPlanner: Hashable, Sendable {
+    public let outRule: OutRule
+    public let profile: CheckoutProfile?
+    /// `[dartsLeft - 1][remaining]`, only with a profile.
+    private let tables: [[[Segment]?]]
+
+    static let dartCost = 20
+    static let margin = 10
+    static let scoringBonus = 5
+
+    public init(outRule: OutRule, profile: CheckoutProfile?) {
+        self.outRule = outRule
+        self.profile = profile
+        tables = profile.map { Self.makeTables(outRule: outRule, profile: $0) } ?? []
+    }
+
+    /// The route to finish `remaining` with at most `dartsLeft` darts, or `nil` if no route exists.
+    public func route(remaining: Int, dartsLeft: Int) -> [Segment]? {
+        let standard = CheckoutCalculator.route(remaining: remaining, dartsLeft: dartsLeft, outRule: outRule)
+        guard let profile, (1...3).contains(dartsLeft), (1...CheckoutCalculator.maximumScore).contains(remaining),
+              !(outRule == .double && dartsLeft == 3 && DoubleOutChart.threeDartSetups[remaining] != nil),
+              let personal = tables[dartsLeft - 1][remaining] else { return standard }
+        guard let standard else { return personal }
+        let personalCost = Self.cost(of: personal, outRule: outRule, profile: profile)
+        let standardCost = Self.cost(of: standard, outRule: outRule, profile: profile)
+        return personalCost + Self.margin < standardCost ? personal : standard
+    }
+
+    // MARK: - Costs
+
+    static func setupCost(_ segment: Segment, profile: CheckoutProfile) -> Int {
+        let base = CheckoutCalculator.setupCost(segment)
+        guard base != Int.max else { return 1_000 }
+        switch segment {
+        case .single(let n), .triple(let n):
+            return profile.scoringNumber != 20 && n == profile.scoringNumber ? base - scoringBonus : base
+        default:
+            return base
+        }
+    }
+
+    static func finishCost(_ segment: Segment, outRule: OutRule, profile: CheckoutProfile) -> Int {
+        if outRule == .straight { return setupCost(segment, profile: profile) }
+        let base = CheckoutCalculator.finishCost(segment, outRule: outRule)
+        guard segment.isDouble else { return base }
+        let index = segment == .bull ? 25 : segment.number ?? 0
+        return base + Int(((profile.averageRate - profile.doubleRates[index]) * 100).rounded())
+    }
+
+    /// The cost of a whole route: the darts, the setup darts and the last dart.
+    static func cost(of route: [Segment], outRule: OutRule, profile: CheckoutProfile) -> Int {
+        guard let last = route.last else { return Int.max }
+        return route.count * dartCost + route.dropLast().reduce(0) { $0 + setupCost($1, profile: profile) }
+            + finishCost(last, outRule: outRule, profile: profile)
+    }
+
+    // MARK: - Search
+
+    private static let setupSegments: [Segment] =
+        (1...20).reversed().map { .triple($0) } + (1...20).reversed().map { .single($0) }
+        + [.outerBull, .bull] + (1...20).reversed().map { .double($0) }
+
+    /// Table `[dartsLeft - 1][remaining]`: the cheapest route with at most `dartsLeft` darts.
+    private static func makeTables(outRule: OutRule, profile: CheckoutProfile) -> [[[Segment]?]] {
+        let maximum = CheckoutCalculator.maximumScore
+        let finishers = setupSegments.filter { outRule.finishes(with: $0) }
+        var best = [[Segment]?](repeating: nil, count: maximum + 1)
+        var bestCost = [Int](repeating: Int.max, count: maximum + 1)
+
+        func consider(_ route: [Segment]) {
+            let total = route.reduce(0) { $0 + $1.score }
+            guard total <= maximum else { return }
+            let cost = cost(of: route, outRule: outRule, profile: profile)
+            if cost < bestCost[total] {
+                best[total] = route
+                bestCost[total] = cost
+            }
+        }
+
+        var tables: [[[Segment]?]] = []
+        for f in finishers { consider([f]) }
+        tables.append(best)
+        for a in setupSegments { for f in finishers { consider([a, f]) } }
+        tables.append(best)
+        for (i, a) in setupSegments.enumerated() {
+            for b in setupSegments[i...] {
+                // The higher setup dart comes first.
+                let setup = a.score >= b.score ? [a, b] : [b, a]
+                for f in finishers { consider(setup + [f]) }
+            }
+        }
+        tables.append(best)
+        return tables
+    }
+}

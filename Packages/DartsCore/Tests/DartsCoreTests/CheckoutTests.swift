@@ -2,7 +2,7 @@ import Testing
 @testable import DartsCore
 
 @Suite struct CheckoutTests {
-    static let bogeys: Set = [159, 162, 163, 165, 166, 168, 169]
+    static let bogeys: Set<Int> = [159, 162, 163, 165, 166, 168, 169]
 
     /// The fewest darts that can finish `score` under `outRule`, from a brute-force search.
     static func minimumDarts(_ score: Int, outRule: OutRule) -> Int? {

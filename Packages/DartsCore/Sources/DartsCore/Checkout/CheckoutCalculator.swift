@@ -11,6 +11,8 @@
 public enum CheckoutCalculator {
     /// The highest score that the calculator can finish (T20 T20 T20 with Straight Out or Master Out).
     public static let maximumScore = 180
+    /// The highest score that 3 darts can finish with Double Out (T20 T20 Bull).
+    public static let maximumFinish = 170
 
     /// The suggested route to finish `remaining` with at most `dartsLeft` darts, or `nil` if no route exists.
     public static func route(remaining: Int, dartsLeft: Int, outRule: OutRule) -> [Segment]? {

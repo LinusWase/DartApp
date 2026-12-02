@@ -36,6 +36,9 @@ public struct X01Counters: Hashable, Sendable {
     public var doubleAttempts = [Int](repeating: 0, count: 26)
     /// Hits of the double that the dart aimed at.
     public var doubleHits = [Int](repeating: 0, count: 26)
+    /// Triples in the scoring phase (more than 170 left, after the opening), index 1...20.
+    /// The number with the most triples is the number that the player aims at to score.
+    public var scoringTriples = [Int](repeating: 0, count: 21)
 
     public init() {}
 
@@ -61,6 +64,7 @@ public struct X01Counters: Hashable, Sendable {
             doubleAttempts[i] += other.doubleAttempts[i]
             doubleHits[i] += other.doubleHits[i]
         }
+        for i in scoringTriples.indices { scoringTriples[i] += other.scoringTriples[i] }
     }
 }
 
@@ -312,6 +316,10 @@ extension GameAnalysis {
                 legDarts[p] = counted + 1
                 counters.first9Darts += 1
                 first9Pending.append((p, outcome.points))
+            }
+
+            if opened, remaining > CheckoutCalculator.maximumFinish, case .triple(let n) = segment {
+                counters.scoringTriples[n] += 1
             }
 
             visitDarts.append(VisitDart(points: outcome.points))

@@ -201,24 +201,35 @@ public struct X01State: Hashable, Sendable {
     /// The route stays stable in a visit: while the darts of the current visit follow the route
     /// suggested at the start of the visit, the rest of that route is returned (101: `T20 1 D20`,
     /// after T20 still `1 D20`). After another dart, a new route is calculated.
-    public func checkoutRoute(forPlayer index: Int) -> [Segment]? {
+    ///
+    /// `planner` gives personal routes for the player (`CheckoutPlanner`). `nil` gives the standard routes.
+    /// The planner must have the out rule of the game.
+    public func checkoutRoute(forPlayer index: Int, planner: CheckoutPlanner? = nil) -> [Segment]? {
         guard !isOver, !isPlaced(index) else { return nil }
+        let planner = planner.flatMap { $0.outRule == config.outRule ? $0 : nil }
         guard index == currentPlayerIndex else {
-            return route(remaining: players[index].remaining, dartsLeft: 3, opened: players[index].hasOpened)
+            return route(remaining: players[index].remaining, dartsLeft: 3, opened: players[index].hasOpened,
+                         planner: planner)
         }
         let thrown = currentVisit.count
-        if thrown > 0, let plan = route(remaining: visitStartRemaining, dartsLeft: 3, opened: visitStartOpened),
+        if thrown > 0,
+           let plan = route(remaining: visitStartRemaining, dartsLeft: 3, opened: visitStartOpened, planner: planner),
            plan.count > thrown, Array(plan.prefix(thrown)) == currentVisit.segments {
             return Array(plan.dropFirst(thrown))
         }
-        return route(remaining: players[index].remaining, dartsLeft: 3 - thrown, opened: players[index].hasOpened)
+        return route(remaining: players[index].remaining, dartsLeft: 3 - thrown, opened: players[index].hasOpened,
+                     planner: planner)
     }
 
-    private func route(remaining: Int, dartsLeft: Int, opened: Bool) -> [Segment]? {
-        guard let route = CheckoutCalculator.route(remaining: remaining, dartsLeft: dartsLeft,
-                                                   outRule: config.outRule) else { return nil }
-        if !opened, let first = route.first, !config.inRule.opens(with: first) { return nil }
-        return route
+    /// The personal route if it opens (when the player did not open yet), else the standard route if it opens.
+    private func route(remaining: Int, dartsLeft: Int, opened: Bool, planner: CheckoutPlanner?) -> [Segment]? {
+        let candidates = [
+            planner?.route(remaining: remaining, dartsLeft: dartsLeft),
+            CheckoutCalculator.route(remaining: remaining, dartsLeft: dartsLeft, outRule: config.outRule),
+        ]
+        return candidates.lazy.compactMap { $0 }.first { route in
+            opened || route.first.map(config.inRule.opens(with:)) ?? false
+        }
     }
 
     // MARK: - Transitions
