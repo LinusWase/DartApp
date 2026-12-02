@@ -13,14 +13,21 @@ public struct StatsGameInput: Sendable, Hashable {
     public var date: Date
     /// The dart log in throw order.
     public var darts: [Segment]
+    /// For each dart: the next dart of the checkout route that the game screen showed before the dart,
+    /// or `nil` when no route showed or the app did not store it (games before schema version 4).
+    /// `nil` for the whole list when the game has no stored suggestions. Same count as `darts`.
+    public var suggestedTargets: [Segment?]?
 
-    public init(id: UUID, modeID: String, configData: Data, playerIDs: [UUID], date: Date, darts: [Segment]) {
+    public init(id: UUID, modeID: String, configData: Data, playerIDs: [UUID], date: Date, darts: [Segment],
+                suggestedTargets: [Segment?]? = nil) {
+        precondition(suggestedTargets.map { $0.count == darts.count } ?? true, "One suggestion for each dart")
         self.id = id
         self.modeID = modeID
         self.configData = configData
         self.playerIDs = playerIDs
         self.date = date
         self.darts = darts
+        self.suggestedTargets = suggestedTargets
     }
 }
 

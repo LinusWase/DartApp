@@ -181,8 +181,54 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var shanghai: ShanghaiCounters?
     public var klockan: KlockanCounters?
     public var treben: TrebenCounters?
+    /// The darts with a known or suggested target, in throw order (`TargetLevel`).
+    public var targetedDarts: [TargetedDart] = []
+    /// The X01 visits of the player in throw order. Empty for other modes.
+    public var x01Visits: [X01VisitSummary] = []
+    /// The X01 legs that the player played, in leg order: true for a won leg.
+    public var x01LegOutcomes: [Bool] = []
 
     public var isWinner: Bool { place == 1 }
+}
+
+/// The phase of an X01 visit at its start (`docs/STATS_DEFINITIONS.md` §1.5).
+public enum X01Phase: String, Hashable, Sendable {
+    /// The player did not open yet (Double In, Master In).
+    case notOpened
+    /// More than 170 left.
+    case scoring
+    /// 170 or less left, but no route with 3 darts (for example 169 with Double Out).
+    case setup
+    /// A route with 3 darts exists under the out rule.
+    case finish
+
+    /// The phase of a visit that starts with `remaining`.
+    public static func of(remaining: Int, opened: Bool, outRule: OutRule) -> X01Phase {
+        guard opened else { return .notOpened }
+        if remaining > CheckoutCalculator.maximumFinish { return .scoring }
+        return CheckoutCalculator.route(remaining: remaining, dartsLeft: 3, outRule: outRule) != nil ? .finish : .setup
+    }
+}
+
+/// One X01 visit of a player, for the statistics that need visits (consistency, records, checkout ranges).
+public struct X01VisitSummary: Hashable, Sendable {
+    public var setIndex: Int
+    public var legIndex: Int
+    /// The remaining score at the start of the visit.
+    public var startRemaining: Int
+    public var phase: X01Phase
+    /// The darts of the visit (1 to 3).
+    public var darts: Visit
+    /// The points of the visit under the X01 rules: 0 for a bust and for darts before the opening.
+    public var points: Int
+    public var isBust: Bool
+    /// True if the visit finished the leg.
+    public var isCheckout: Bool
+    /// True if, at the start of the visit, another player without a place was in the finish phase.
+    public var opponentOnFinish: Bool
+
+    /// True for a visit with 3 darts.
+    public var isComplete: Bool { darts.count == 3 }
 }
 
 /// The analysis of one completed game. The statistics add the analyses of the filtered games.
@@ -192,6 +238,8 @@ public struct GameAnalysis: Hashable, Sendable {
     public var date: Date
     /// The start score of an X01 game, else `nil`.
     public var x01StartScore: Int?
+    /// The out rule of an X01 game, else `nil`.
+    public var x01OutRule: OutRule? = nil
     /// The players in throw order.
     public var players: [PlayerGameAnalysis]
 
@@ -228,6 +276,7 @@ extension GameAnalysis {
     /// The common part: places, darts, segment counts and visits. `perDart` adds the mode counters.
     private static func analyzeCommon<G: DartGame>(_ input: StatsGameInput, config: G.Config, as _: G.Type,
                                                    x01StartScore: Int? = nil,
+                                                   x01OutRule: OutRule? = nil,
                                                    perDart: (inout [PlayerGameAnalysis], G, Segment, GameDartOutcome) -> Void,
                                                    finish: (inout [PlayerGameAnalysis], G) -> Void) -> GameAnalysis? {
         guard config.isValid, G.playerCountRange.contains(input.playerIDs.count) else { return nil }
@@ -253,7 +302,7 @@ extension GameAnalysis {
         for i in players.indices { players[i].place = state.place(of: i) }
         finish(&players, state)
         return GameAnalysis(gameID: input.id, modeID: input.modeID, date: input.date,
-                            x01StartScore: x01StartScore, players: players)
+                            x01StartScore: x01StartScore, x01OutRule: x01OutRule, players: players)
     }
 
     // MARK: - X01
@@ -265,12 +314,14 @@ extension GameAnalysis {
         var visitDarts: [VisitDart] = []
         var legDarts: [Int: Int] = [:] // player index -> darts counted for first 9 in this leg
         var legKey: (set: Int, leg: Int)?
-        var playedLegs = Set<String>()
+        struct PlayedLeg: Hashable { var player: Int, set: Int, leg: Int }
+        var playedLegs = Set<PlayedLeg>()
+        var openVisit: X01VisitSummary? // the summary of the visit in progress
         var first9Pending: [(player: Int, points: Int)] = [] // darts of the current visit within the first 9
         var openVisitPlayer: Int? // the player of a visit that did not end yet
 
         return analyzeCommon(input, config: config, as: X01State.self, x01StartScore: config.startScore,
-                             perDart: { players, before, segment, outcome in
+                             x01OutRule: config.outRule, perDart: { players, before, segment, outcome in
             let p = outcome.position.playerIndex
             if players[p].x01 == nil { players[p].x01 = X01Counters() }
             let position = outcome.position
@@ -280,20 +331,31 @@ extension GameAnalysis {
                 // All players without a place at the start of the leg play the leg, also if the leg
                 // ends before their first dart.
                 for i in players.indices where !before.isPlaced(i) {
-                    playedLegs.insert("\(i)-\(position.setIndex)-\(position.legIndex)")
+                    playedLegs.insert(PlayedLeg(player: i, set: position.setIndex, leg: position.legIndex))
                 }
             }
+            let remaining = before.players[p].remaining
+            let opened = before.players[p].hasOpened
             if position.dartInVisit == 0 {
                 visitDarts = []
                 first9Pending = []
+                let opponentOnFinish = players.indices.contains { i in
+                    i != p && !before.isPlaced(i)
+                        && X01Phase.of(remaining: before.players[i].remaining, opened: before.players[i].hasOpened,
+                                       outRule: config.outRule) == .finish
+                }
+                openVisit = X01VisitSummary(setIndex: position.setIndex, legIndex: position.legIndex,
+                                            startRemaining: remaining,
+                                            phase: X01Phase.of(remaining: remaining, opened: opened, outRule: config.outRule),
+                                            darts: Visit(), points: 0, isBust: false, isCheckout: false,
+                                            opponentOnFinish: opponentOnFinish)
             }
-
-            let remaining = before.players[p].remaining
-            let opened = before.players[p].hasOpened
+            openVisit?.darts.append(segment)
             var counters = players[p].x01!
             counters.darts += 1
 
             // A dart at a finish: one dart could finish under the out rule (and open, if needed).
+            var atOneDartFinish = false
             if checkoutGame {
                 let canFinish = Segment.allScoring.contains {
                     $0.score == remaining && config.outRule.finishes(with: $0) && (opened || config.inRule.opens(with: $0))
@@ -303,11 +365,21 @@ extension GameAnalysis {
                     let target: Segment? = remaining == 50 ? .bull
                         : (remaining <= 40 && remaining % 2 == 0 ? .double(remaining / 2) : nil)
                     if let target {
+                        atOneDartFinish = true
                         let index = target == .bull ? 25 : remaining / 2
                         counters.doubleAttempts[index] += 1
                         if segment == target { counters.doubleHits[index] += 1 }
+                        players[p].targetedDarts.append(TargetedDart(segment: segment, target: Target(segment: target)!,
+                                                                     source: .oneDartFinish,
+                                                                     dartInVisit: position.dartInVisit))
                     }
                 }
+            }
+            // A stored suggestion (the route that the game screen showed), unless the dart is at a one-dart
+            // finish: there the only finishing double is the target.
+            if !atOneDartFinish, let stored = input.suggestedTargets?[before.dartCount], let target = Target(segment: stored) {
+                players[p].targetedDarts.append(TargetedDart(segment: segment, target: target, source: .shownRoute,
+                                                             dartInVisit: position.dartInVisit))
             }
 
             // The first 9 darts of the leg.
@@ -335,6 +407,13 @@ extension GameAnalysis {
             case .scored, .playerFinished, .lifeLost, .knockedOut:
                 visitEnded = position.dartInVisit == 2
             }
+            if visitEnded, var visit = openVisit {
+                visit.isBust = outcome.event == .bust
+                visit.points = visit.isBust ? 0 : visitDarts.reduce(0) { $0 + $1.points }
+                visit.isCheckout = [.legWon, .setWon, .gameWon, .placed].contains(outcome.event)
+                players[p].x01Visits.append(visit)
+                openVisit = nil
+            }
             if visitEnded {
                 if outcome.event != .bust {
                     let visitPoints = visitDarts.reduce(0) { $0 + $1.points }
@@ -360,6 +439,10 @@ extension GameAnalysis {
             if let p = openVisitPlayer {
                 players[p].x01?.points += visitDarts.reduce(0) { $0 + $1.points }
                 players[p].x01?.first9Points += first9Pending.reduce(0) { $0 + $1.points }
+                if var visit = openVisit {
+                    visit.points = visitDarts.reduce(0) { $0 + $1.points }
+                    players[p].x01Visits.append(visit)
+                }
             }
             for result in state.legResults {
                 var counters = players[result.winnerIndex].x01 ?? X01Counters()
@@ -369,10 +452,13 @@ extension GameAnalysis {
                 if checkoutGame { counters.checkoutLegs += 1 }
                 players[result.winnerIndex].x01 = counters
             }
-            for key in playedLegs {
-                let p = Int(key.split(separator: "-")[0])!
+            let winners = Dictionary(state.legResults.map { (PlayedLeg(player: $0.winnerIndex, set: $0.setIndex, leg: $0.legIndex), true) },
+                                     uniquingKeysWith: { a, _ in a })
+            for leg in playedLegs.sorted(by: { ($0.set, $0.leg) < ($1.set, $1.leg) }) {
+                let p = leg.player
                 if players[p].x01 == nil { players[p].x01 = X01Counters() }
                 players[p].x01?.legsPlayed += 1
+                players[p].x01LegOutcomes.append(winners[leg] != nil)
             }
         })
     }
@@ -412,6 +498,8 @@ extension GameAnalysis {
             counters.attempts[number] += 1
             if segment.number == number { counters.hits[number] += 1 }
             players[p].shanghai = counters
+            players[p].targetedDarts.append(TargetedDart(segment: segment, target: Target(number: number), source: .mode,
+                                                         dartInVisit: outcome.position.dartInVisit))
         }, finish: { players, state in
             for i in players.indices {
                 var counters = players[i].shanghai ?? ShanghaiCounters()
@@ -427,13 +515,15 @@ extension GameAnalysis {
     // MARK: - Klockan
 
     private static func analyzeKlockan(_ input: StatsGameInput, config: KlockanConfig) -> GameAnalysis? {
-        analyzeCommon(input, config: config, as: KlockanState.self, perDart: { players, before, _, outcome in
+        analyzeCommon(input, config: config, as: KlockanState.self, perDart: { players, before, segment, outcome in
             let p = outcome.position.playerIndex
             var counters = players[p].klockan ?? KlockanCounters()
             let target = before.players[p].target
             if target <= KlockanState.bullTarget {
                 counters.attempts[target] += 1
                 if outcome.points > 0 { counters.hits[target] += 1 }
+                players[p].targetedDarts.append(TargetedDart(segment: segment, target: config.dartTarget(for: target),
+                                                             source: .mode, dartInVisit: outcome.position.dartInVisit))
             }
             players[p].klockan = counters
         }, finish: { players, state in
