@@ -118,12 +118,18 @@ final class StatsStore {
             for game in try context.fetch(descriptor) {
                 delta.versions[game.id] = game.updatedAt
                 // Read each dart's values one time, then sort plain values (property reads are slow).
-                let darts = game.darts.map { ($0.sequence, $0.segmentCode) }.sorted { $0.0 < $1.0 }
+                // Only X01 darts have stored suggestions, so other modes do not read that property.
+                let modeID = game.modeRaw
+                let isX01 = modeID == X01State.modeID
+                let darts = game.darts.map { ($0.sequence, $0.segmentCode, isX01 ? $0.suggestedTargetCode : nil) }
+                    .sorted { $0.0 < $1.0 }
                 let segments = darts.compactMap { Segment(code: $0.1) }
                 guard segments.count == darts.count else { continue }
-                let input = StatsGameInput(id: game.id, modeID: game.modeRaw, configData: game.configData,
+                let suggestions = darts.map { $0.2.flatMap(Segment.init(code:)) }
+                let input = StatsGameInput(id: game.id, modeID: modeID, configData: game.configData,
                                            playerIDs: game.playerIDs, date: game.completedAt ?? game.updatedAt,
-                                           darts: segments)
+                                           darts: segments,
+                                           suggestedTargets: suggestions.contains { $0 != nil } ? suggestions : nil)
                 if let analysis = GameAnalysis.analyze(input) { delta.analyses.append(analysis) }
             }
         }

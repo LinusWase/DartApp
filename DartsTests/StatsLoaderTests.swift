@@ -164,6 +164,22 @@ import Testing
         #expect(store.analyses.map(\.gameID) == [first.game.id])
     }
 
+    @Test func storedSuggestionsReachTheAnalysis() async throws {
+        // 41 alone: the screen showed 1 (route 1 D20), the player hit 5. At 36 the screen showed D18 (a one-dart finish).
+        let session = try GameSession<X01State>.start(config: X01Config(startScore: 41), playerIDs: [ids[0]],
+                                                      context: context)
+        session.suggestedNextTarget = .single(1)
+        session.throwDart(.single(5))
+        session.suggestedNextTarget = .double(18)
+        session.throwDart(.double(18))
+        let store = StatsStore()
+        await store.refreshIfNeeded(container: container)
+        let player = try #require(store.analyses.first?.players.first)
+        #expect(player.targetedDarts.map(\.source) == [.shownRoute, .oneDartFinish])
+        #expect(player.targetedDarts.first?.target == Target(number: 1, ring: .single))
+        #expect(player.targetedDarts.first?.isHit == false)
+    }
+
     @Test func replaceAllWithFewerGamesRemovesTheOldOnes() async throws {
         let backup = try BackupService.makeBackup(context: context) // no games yet
         _ = try win()
