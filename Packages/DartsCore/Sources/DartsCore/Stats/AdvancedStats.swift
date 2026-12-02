@@ -42,6 +42,9 @@ public struct AdvancedStats: Hashable, Sendable {
         return Difference(underPressure, withoutPressure)
     }
 
+    /// `self`, or `nil` without X01 visits and without darts at a known target.
+    public var nonEmpty: AdvancedStats? { completeVisits == 0 && firstDartAccuracy.attempts == 0 ? nil : self }
+
     /// The 100+, 140+ and 180 rates in percent, or `nil` without complete visits.
     public var rate100: Double? { rate(visits100) }
     public var rate140: Double? { rate(visits140) }

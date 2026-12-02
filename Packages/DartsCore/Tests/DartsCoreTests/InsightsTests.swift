@@ -213,3 +213,31 @@ private let eighty = [t(20), s(10), s(10)], hundred = [t(20), s(20), s(20)]
         #expect(AimingAdvice.neighbours(of: 3) == (17, 19))
     }
 }
+
+@Suite struct SessionSummaryTests {
+    @Test func summaryOfOneDay() throws {
+        let erik = UUID()
+        let both = GameAnalysis.analyze(StatsGameInput(
+            id: UUID(), modeID: "x01", configData: try JSONEncoder().encode(X01Config(startScore: 101)),
+            playerIDs: [erik, anna], date: date(day: 1), darts: [.triple(20), .single(1), .double(20)]))!
+        let games = [session(day: 0, sixty), both, session(day: 1, ninety), session(day: 2, fifty)]
+        let summaries = SessionSummary.calculate(day: date(day: 1), analyses: games, calendar: utc)
+        #expect(summaries.map(\.playerID) == [erik, anna], "Order of the first game")
+        let annas = try #require(summaries.last)
+        #expect(annas.games == 2 && annas.x01.darts == 30 && annas.x01.threeDartAverage == 90)
+        #expect(annas.insights.contains { $0.kind == .bestAverage })
+        #expect(annas.records.allSatisfy { utc.isDate($0.date, inSameDayAs: date(day: 1)) })
+        #expect(annas.records.contains { $0.kind == .sessionAverage })
+        #expect(summaries[0].x01.x01.legsWon == 1 && summaries[0].insights.isEmpty)
+        #expect(SessionSummary.calculate(day: date(day: 9), analyses: games, calendar: utc).isEmpty)
+    }
+
+    @Test func resultScreenInsightsIncludeTheNewGame() {
+        let history = [session(day: 0, sixty)]
+        let game = session(day: 1, ninety)
+        let result = Insights.session(after: game, history: history, calendar: utc)
+        #expect(result[anna]?.first?.kind == .bestAverage)
+        #expect(Insights.session(after: game, history: history + [game], calendar: utc) == result,
+                "The same result when the history already has the game")
+    }
+}

@@ -26,6 +26,10 @@ public struct PlayerProfileReport: Sendable {
     public var assumed: AssumedAccuracy?
     /// The current records of the player (all time, never legacy).
     public var records: [RecordEvent]
+    /// At most 3 weaknesses of the period (A3, `Insights.profile`).
+    public var insights: [Insight]
+    /// The aiming recommendations of the period (A2).
+    public var aiming: AimingAdvice
 
     /// Calculates the report.
     /// - Parameters:
@@ -67,6 +71,8 @@ public struct PlayerProfileReport: Sendable {
         let periodGames = games(ranges.current)
         let x01Games = periodGames.filter { $0.modeID == X01State.modeID }
         let all = stats(.all, ranges.current)
+        // All modes: the known doubles come from Klockan. Only X01 games have X01 visits.
+        let zones = HotColdZones(playerID: playerID, analyses: periodGames)
 
         return PlayerProfileReport(
             playerID: playerID, period: period, range: ranges.current, previousRange: ranges.previous,
@@ -75,9 +81,10 @@ public struct PlayerProfileReport: Sendable {
             doubleTrend: trend(\.doublePercentage),
             consistency: Consistency(visits: x01Games.compactMap { $0.player(playerID) }.flatMap(\.x01Visits)),
             board: BoardData(stats: all, analyses: periodGames),
-            // All modes: the known doubles come from Klockan. Only X01 games have X01 visits.
-            zones: HotColdZones(playerID: playerID, analyses: periodGames),
+            zones: zones,
             assumed: usualTarget.flatMap { AssumedAccuracy(target: $0, playerID: playerID, analyses: x01Games) },
-            records: PersonalRecords.detect(playerID: playerID, analyses: analyses, calendar: calendar).current)
+            records: PersonalRecords.detect(playerID: playerID, analyses: analyses, calendar: calendar).current,
+            insights: Insights.profile(playerID: playerID, analyses: analyses, range: ranges.current, calendar: calendar),
+            aiming: AimingAdvice(playerID: playerID, zones: zones, analyses: periodGames, usualTarget: usualTarget))
     }
 }

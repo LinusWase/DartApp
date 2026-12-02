@@ -49,6 +49,19 @@ public struct Insight: Hashable, Sendable, Identifiable {
     /// `WK-*`: darts lost per 10 legs. Else 0.
     public var impact: Double
 
+    public init(kind: Kind, subject: String? = nil, value: Double, reference: Double, sample: Int,
+                referenceSample: Int, gate: Gate, confidence: Confidence?, impact: Double) {
+        self.kind = kind
+        self.subject = subject
+        self.value = value
+        self.reference = reference
+        self.sample = sample
+        self.referenceSample = referenceSample
+        self.gate = gate
+        self.confidence = confidence
+        self.impact = impact
+    }
+
     /// The identity of the insight type: the kind and the subject (rotation, lists).
     public var id: String { subject.map { "\(kind.rawValue).\($0)" } ?? kind.rawValue }
 
