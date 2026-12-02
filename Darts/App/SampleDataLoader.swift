@@ -14,6 +14,18 @@ enum SampleDataLoader {
         players.forEach(context.insert)
         let start = Calendar.current.date(byAdding: .day, value: -days - days / 2, to: .now) ?? .now
         let games = SampleGames.generate(days: days, gamesPerDay: gamesPerDay, playerCount: players.count, start: start)
+        // Made-up old-app stats for two players, so that the legacy parts of the screens show.
+        let counts: [String: Int] = ["miss": 120, "S20": 420, "S1": 150, "S5": 140, "T20": 60, "D20": 12, "D16": 8, "S25": 30, "D25": 5]
+        for (index, average) in [(0, 38.5), (1, 34.2)] {
+            context.insert(LegacyPlayerStats(
+                playerID: players[index].id, legacyName: players[index].name, source: "Sample", capturedAt: "2026-11-01",
+                stats: LegacyStats(matches: .init(played: 40, won: 18 - index * 6), legs: .init(played: 120, won: 55 - index * 15),
+                                   darts: .init(total: 945, averagePerMatch: 23.6, doublePercent: 2.6, triplePercent: 6.3),
+                                   averages: .init(threeDart: average, first9: average + 3),
+                                   visits: .init(highest: 140, range60to99: 80, range100to139: 9, range140to179: 1, count180: 0),
+                                   checkout: .init(highest: 100, bestLegDarts: 15, percent: 12.5),
+                                   segments: .init(isEstimated: true, counts: counts))))
+        }
         for sample in games {
             let ids = sample.playerIndices.map { players[$0].id }
             let game = Game(modeRaw: sample.modeID, configData: sample.configData, playerIDs: ids,

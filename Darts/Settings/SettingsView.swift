@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.hapticsEnabled) private var hapticsEnabled = true
 
     @State private var backup = BackupController()
+    @State private var legacyImport = LegacyImportController()
 
     var body: some View {
         NavigationStack {
@@ -22,6 +23,7 @@ struct SettingsView: View {
                     Toggle("Haptics", isOn: $hapticsEnabled)
                 }
                 BackupSection(controller: backup)
+                LegacyStatsSection(controller: legacyImport)
                 Section("About") {
                     LabeledContent("Version", value: BackupService.appVersion)
                     Text("All data stays on this iPhone. Reinstall the app from Xcode at least every 7 days.")
@@ -30,6 +32,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .backupPresenters(backup)
+            .legacyImportPresenters(legacyImport)
         }
     }
 }

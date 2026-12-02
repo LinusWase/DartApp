@@ -14,17 +14,24 @@ nonisolated struct StatsReport: Sendable {
     var timeline: [StatsEngine.TimelinePoint]
     /// The head-to-head records, only for exactly one selected player.
     var headToHead: [HeadToHead]
+    /// True if a selected player has old-app stats (also when the filter does not include them).
+    var selectedHaveLegacy = false
+
+    /// True if the numbers include old-app stats.
+    var includesLegacy: Bool { players.contains(where: \.includesLegacy) || everyone.contains(where: \.includesLegacy) }
 
     nonisolated static func calculate(_ analyses: [GameAnalysis], filter: StatsFilter,
-                          granularity: StatsEngine.Granularity) -> StatsReport {
+                                      granularity: StatsEngine.Granularity,
+                                      legacy: [UUID: LegacyStats] = [:]) -> StatsReport {
         let games = StatsEngine.filtered(analyses, by: filter)
         return StatsReport(
             filter: filter, games: games,
-            players: StatsEngine.playerStats(games, filter: filter),
-            everyone: StatsEngine.allPlayerStats(games, filter: filter),
+            players: StatsEngine.playerStats(games, filter: filter, legacy: legacy),
+            everyone: StatsEngine.allPlayerStats(games, filter: filter, legacy: legacy),
             timeline: StatsEngine.timeline(games, filter: filter, granularity: granularity),
             headToHead: filter.playerIDs.count == 1
-                ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [])
+                ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [],
+            selectedHaveLegacy: filter.playerIDs.contains { legacy[$0] != nil })
     }
 }
 
@@ -85,6 +92,13 @@ struct StatsDashboard: View {
             }
         } else {
             keyNumbers(report)
+            if report.includesLegacy {
+                Section {
+                    Label("Includes stats imported from the old app (segment counts estimated).",
+                          systemImage: "clock.arrow.circlepath")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
             if filter.gameType.modeID != nil, !report.timeline.isEmpty {
                 Section {
                     Picker("Group by", selection: $granularity) {
@@ -96,10 +110,20 @@ struct StatsDashboard: View {
                     TimelineChart(points: report.timeline, names: names, valueTitle: timelineTitle)
                 } header: {
                     Text(timelineTitle + " over Time")
+                } footer: {
+                    if report.selectedHaveLegacy {
+                        Text("Old app stats are not in this chart: the old app has no dates.")
+                    }
                 }
             }
-            Section("Segment Distribution") {
+            Section {
                 SegmentDistributionChart(players: report.players, names: names)
+            } header: {
+                Text("Segment Distribution")
+            } footer: {
+                if report.players.contains(where: \.includesLegacy) {
+                    Text("The lighter part of each bar comes from the old app (estimated). The old app counted bounce-outs as misses.")
+                }
             }
             Section("More") {
                 NavigationLink("All Statistics") {
@@ -118,12 +142,15 @@ struct StatsDashboard: View {
                 }
                 if showsLeaderboard {
                     NavigationLink("Leaderboard") {
-                        LeaderboardView(report: report, names: names)
+                        switch filter.gameType {
+                        case .x01Combined, .x01: LeaderboardTablesView(report: report, names: names)
+                        default: LeaderboardView(report: report, names: names)
+                        }
                     }
                 }
                 if !report.headToHead.isEmpty {
                     NavigationLink("Head-to-Head") {
-                        HeadToHeadView(records: report.headToHead, names: names)
+                        HeadToHeadView(records: report.headToHead, names: names, hasLegacy: report.selectedHaveLegacy)
                     }
                 }
             }

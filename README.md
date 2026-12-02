@@ -20,6 +20,7 @@ All data stays on the phone. The app has no accounts, no network code, no analyt
 - **History**: all games by day, with every leg and every visit. Resume a game in progress, or delete a game.
 - **Players**: names, colours and emoji avatars. Archive a player to keep the statistics.
 - **Backup**: export all data to one JSON file, and import it again (Merge or Replace all).
+- **Old app stats**: import the X01 statistics of the previous app from a JSON file (`docs/LEGACY_STATS_FORMAT.md`). They combine with the new statistics as a baseline for each player.
 - **Rules**: a "?" button on each setup screen explains the mode.
 - **Statistics**: key numbers, comparison of players, average over time, segment distribution, visit combinations, leaderboards and head-to-head, with filters for game type, period and players.
 
@@ -41,6 +42,7 @@ All data stays on the phone. The app has no accounts, no network code, no analyt
 | `DartsUITests/` | UI smoke tests of the main flows. |
 | `docs/SPEC.md` | The full specification. |
 | `docs/BACKUP_FORMAT.md` | The backup file format. |
+| `docs/LEGACY_STATS_FORMAT.md` | The file format for the statistics of the old app. |
 | `CLAUDE.md` | Working rules and decisions for the AI coding assistant. |
 
 ## Requirements

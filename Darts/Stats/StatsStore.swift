@@ -10,6 +10,8 @@ import SwiftData
 @Observable
 final class StatsStore {
     private(set) var analyses: [GameAnalysis] = []
+    /// The imported old-app stats by player (SPEC §7.4).
+    private(set) var legacy: [UUID: LegacyStats] = [:]
     private(set) var isLoading = false
     /// Increases after each load that changed the analyses, so that views recompute their reports.
     private(set) var version = 0
@@ -58,7 +60,9 @@ final class StatsStore {
                 refreshAgain = true // invalidated during the load: load again
                 return
             }
-            guard !delta.isEmpty else { return }
+            let legacyChanged = delta.legacy != legacy
+            legacy = delta.legacy
+            guard !delta.isEmpty || legacyChanged else { return }
             for id in delta.removed {
                 loaded[id] = nil
                 byID[id] = nil
@@ -81,6 +85,8 @@ final class StatsStore {
         var versions: [UUID: Date] = [:]
         var analyses: [GameAnalysis] = []
         var removed: [UUID] = []
+        var legacy: [UUID: LegacyStats] = [:]
+        /// True if no game changed (the legacy stats are compared on their own).
         var isEmpty: Bool { versions.isEmpty && removed.isEmpty }
     }
 
@@ -94,6 +100,7 @@ final class StatsStore {
         versionsDescriptor.propertiesToFetch = [\.id, \.updatedAt]
         let current = try context.fetch(versionsDescriptor)
         var delta = Delta()
+        delta.legacy = try LegacyStatsService.statsByPlayer(context: context)
         let currentIDs = Set(current.map(\.id))
         delta.removed = Set(known.keys).union(shown).filter { !currentIDs.contains($0) }
         let changed = current.filter { known[$0.id] != $0.updatedAt }.map(\.id)
@@ -139,15 +146,18 @@ final class StatsReportModel {
         var filter: StatsFilter
         var version: Int
         var granularity: StatsEngine.Granularity
+        /// The toggle "Include old app stats".
+        var includeLegacy = true
     }
 
-    func update(analyses: [GameAnalysis], key: Key) {
+    func update(analyses: [GameAnalysis], legacy: [UUID: LegacyStats] = [:], key: Key) {
         guard key != self.key else { return }
         self.key = key
         task?.cancel()
         task = Task {
             let result = await Task.detached(priority: .userInitiated) {
-                StatsReport.calculate(analyses, filter: key.filter, granularity: key.granularity)
+                StatsReport.calculate(analyses, filter: key.filter, granularity: key.granularity,
+                                      legacy: key.includeLegacy ? legacy : [:])
             }.value
             guard !Task.isCancelled, self.key == key else { return }
             report = result

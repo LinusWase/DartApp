@@ -18,6 +18,8 @@ nonisolated enum BackupService {
         var gamesAdded = 0
         var playersSkipped = 0
         var gamesSkipped = 0
+        /// Players who got old-app stats from the file.
+        var legacyAdded = 0
     }
 
     enum ImportError: LocalizedError {
@@ -42,6 +44,7 @@ nonisolated enum BackupService {
         var gamesDescriptor = FetchDescriptor<Game>(sortBy: [SortDescriptor(\.createdAt)])
         gamesDescriptor.relationshipKeyPathsForPrefetching = [\Game.darts]
         let games = try context.fetch(gamesDescriptor)
+        let legacy = try context.fetch(FetchDescriptor<LegacyPlayerStats>(sortBy: [SortDescriptor(\.importedAt)]))
         return BackupFile(
             exportedAt: now,
             appVersion: appVersion,
@@ -61,6 +64,11 @@ nonisolated enum BackupService {
                                    legIndex: $0.legIndex, visitIndex: $0.visitIndex, dartInVisit: $0.dartInVisit,
                                    segment: $0.segmentCode, timestamp: $0.timestamp)
                     })
+            },
+            // Without old-app stats, the file stays the same as before this feature.
+            legacyStats: legacy.isEmpty ? nil : legacy.map {
+                BackupLegacyStats(id: $0.id, playerID: $0.playerID, legacyName: $0.legacyName, source: $0.source,
+                                  capturedAt: $0.capturedAt, importedAt: $0.importedAt, stats: $0.stats)
             })
     }
 
@@ -131,6 +139,7 @@ nonisolated enum BackupService {
         case .replaceAll:
             for game in try context.fetch(FetchDescriptor<Game>()) { context.delete(game) }
             for player in try context.fetch(FetchDescriptor<Player>()) { context.delete(player) }
+            for record in try context.fetch(FetchDescriptor<LegacyPlayerStats>()) { context.delete(record) }
         case .merge:
             existingPlayers = Set(try context.fetch(FetchDescriptor<Player>()).map(\.id))
             existingGames = Set(try context.fetch(FetchDescriptor<Game>()).map(\.id))
@@ -174,6 +183,21 @@ nonisolated enum BackupService {
                 stored.game = game
             }
             result.gamesAdded += 1
+        }
+        // Old-app stats: Replace All takes all records of the file. Merge adds a record only for a player
+        // without old-app stats on this iPhone (a unique ID upserts, so a known record ID is skipped too).
+        var legacyPlayers = Set<UUID>()
+        var legacyIDs = Set<UUID>()
+        if mode == .merge {
+            let local = try context.fetch(FetchDescriptor<LegacyPlayerStats>())
+            legacyPlayers = Set(local.map(\.playerID))
+            legacyIDs = Set(local.map(\.id))
+        }
+        for record in file.legacyStats ?? [] where !legacyPlayers.contains(record.playerID) && !legacyIDs.contains(record.id) {
+            context.insert(LegacyPlayerStats(id: record.id, playerID: record.playerID, legacyName: record.legacyName,
+                                             source: record.source, capturedAt: record.capturedAt,
+                                             importedAt: record.importedAt, stats: record.stats))
+            result.legacyAdded += 1
         }
         return result
     }

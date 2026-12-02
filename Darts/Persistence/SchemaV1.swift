@@ -1,10 +1,9 @@
 import Foundation
 import SwiftData
 
-/// Version 1 of the persistent data model.
+/// Version 1 of the persistent data model. Frozen: never change it.
 ///
-/// Do not change these models. For a model change, add `SchemaV2` with a migration stage
-/// in `DartsMigrationPlan`, and move the type aliases at the end of this file to the new version.
+/// Stores of version 1 migrate to `SchemaV2` (see `DartsMigrationPlan`).
 enum SchemaV1: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
 
@@ -104,7 +103,3 @@ enum SchemaV1: VersionedSchema {
         }
     }
 }
-
-typealias Player = SchemaV1.Player
-typealias Game = SchemaV1.Game
-typealias DartThrow = SchemaV1.DartThrow

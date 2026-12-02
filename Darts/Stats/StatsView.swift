@@ -5,6 +5,8 @@ import SwiftUI
 /// The filter values that the Stats tab and the player statistics share.
 struct StatsFilterValues: Equatable {
     var gameType = StatsGameType.all
+    /// The toggle "Include old app stats" (SPEC §7.4).
+    var includeLegacy = true
     var period = StatsPeriod.allTime
     var customStart = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now
     var customEnd = Date.now
@@ -19,6 +21,8 @@ struct StatsFilterValues: Equatable {
 struct StatsFilterSection<Extra: View>: View {
     @Binding var values: StatsFilterValues
     let x01StartScores: [Int]
+    /// True if any player (StatsView) or this player (PlayerStatsView) has old-app stats.
+    var hasLegacy = false
     @ViewBuilder var extra: () -> Extra
 
     var body: some View {
@@ -40,7 +44,15 @@ struct StatsFilterSection<Extra: View>: View {
                 DatePicker("From", selection: $values.customStart, displayedComponents: .date)
                 DatePicker("To", selection: $values.customEnd, in: values.customStart..., displayedComponents: .date)
             }
+            if hasLegacy {
+                Toggle("Include old app stats", isOn: $values.includeLegacy)
+            }
             extra()
+        } footer: {
+            if hasLegacy, values.includeLegacy,
+               !(values.period == .allTime && (values.gameType == .all || values.gameType == .x01Combined)) {
+                Text("Old app stats apply only to \"All Modes\" or \"X01 (all)\" with \"All Time\".")
+            }
         }
     }
 }
@@ -63,7 +75,7 @@ struct StatsView: View {
     var body: some View {
         NavigationStack {
             List {
-                StatsFilterSection(values: $values, x01StartScores: store.x01StartScores) {
+                StatsFilterSection(values: $values, x01StartScores: store.x01StartScores, hasLegacy: !store.legacy.isEmpty) {
                     NavigationLink {
                         PlayerSelectionView(players: players, selectedIDs: $selectedIDs)
                     } label: {
@@ -82,7 +94,7 @@ struct StatsView: View {
         .task { await store.refreshIfNeeded(container: context.container) }
         .onAppear(perform: selectDefaultPlayers)
         .onChange(of: reportKey, initial: true) { _, key in
-            model.update(analyses: store.analyses, key: key)
+            model.update(analyses: store.analyses, legacy: store.legacy, key: key)
         }
         .onChange(of: store.version, initial: true) {
             if !granularityChosen { granularity = defaultGranularity(gameCount: store.analyses.count) }
@@ -90,7 +102,8 @@ struct StatsView: View {
     }
 
     private var reportKey: StatsReportModel.Key {
-        StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity)
+        StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity,
+                             includeLegacy: values.includeLegacy)
     }
 
     private var playersSummary: String {
@@ -182,7 +195,8 @@ struct PlayerStatsView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-            StatsFilterSection(values: $values, x01StartScores: store.x01StartScores) { EmptyView() }
+            StatsFilterSection(values: $values, x01StartScores: store.x01StartScores,
+                               hasLegacy: store.legacy[player.id] != nil) { EmptyView() }
             StatsDashboard(filter: filter, report: model.currentReport,
                            granularity: chosenGranularity($granularity, chosen: $granularityChosen),
                            showsLeaderboard: false)
@@ -196,9 +210,10 @@ struct PlayerStatsView: View {
         }
         .sheet(isPresented: $showEditor) { PlayerEditorView(player: player) }
         .task { await store.refreshIfNeeded(container: context.container) }
-        .onChange(of: StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity),
+        .onChange(of: StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity,
+                                           includeLegacy: values.includeLegacy),
                   initial: true) { _, key in
-            model.update(analyses: store.analyses, key: key)
+            model.update(analyses: store.analyses, legacy: store.legacy, key: key)
         }
         .onChange(of: store.version, initial: true) {
             if !granularityChosen {

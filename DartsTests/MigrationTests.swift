@@ -1,0 +1,53 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Darts
+
+/// A store of schema version 1 opens with version 2 and keeps all data.
+@MainActor
+@Suite struct MigrationTests {
+    @Test func version1StoreMigratesToVersion2() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("migration-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("store.sqlite")
+
+        // Write data with the frozen version 1 schema.
+        let playerID = UUID()
+        let gameID = UUID()
+        do {
+            let schema = Schema(versionedSchema: SchemaV1.self)
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+            let context = container.mainContext
+            context.insert(SchemaV1.Player(id: playerID, name: "Anna", colorName: "green"))
+            let game = SchemaV1.Game(id: gameID, modeRaw: "x01", configData: Data("{}".utf8), playerIDs: [playerID],
+                                     statusRaw: "inProgress")
+            context.insert(game)
+            let dart = SchemaV1.DartThrow(playerID: playerID, sequence: 0, setIndex: 0, legIndex: 0, visitIndex: 0,
+                                          dartInVisit: 0, segmentCode: "T20")
+            context.insert(dart)
+            dart.game = game
+            try context.save()
+        }
+
+        // Open with the app container (version 2 and the migration plan).
+        let container = try ModelContainer.makeDarts(url: url)
+        let context = ModelContext(container)
+        let players = try context.fetch(FetchDescriptor<Player>())
+        #expect(players.map(\.id) == [playerID])
+        let game = try #require(try context.fetch(FetchDescriptor<Game>()).first)
+        #expect(game.id == gameID && game.darts.map(\.segmentCode) == ["T20"])
+        #expect(try context.fetchCount(FetchDescriptor<LegacyPlayerStats>()) == 0)
+
+        // The new model works in the migrated store.
+        context.insert(LegacyPlayerStats(playerID: playerID, legacyName: "Anna", source: "Test", capturedAt: "2026-12-02",
+                                         matchesPlayed: 1, matchesWon: 1, legsPlayed: 1, legsWon: 1, dartsTotal: 3,
+                                         dartsAveragePerMatch: 3, doublePercent: 0, triplePercent: 0,
+                                         threeDartAverage: 60, first9Average: 60, highestVisit: 60, visits60to99: 1,
+                                         visits100to139: 0, visits140to179: 0, visits180: 0, highestCheckout: 0,
+                                         bestLegDarts: nil, checkoutPercent: 0, segmentsEstimated: false,
+                                         segmentCounts: ["S20": 3]))
+        try context.save()
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<LegacyPlayerStats>()) == 1)
+    }
+}

@@ -282,6 +282,45 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "\(prefix)-7-players")
     }
 
+    /// The legacy parts of the Stats tab and Settings, with sample data.
+    @MainActor
+    func testLegacyStatsScreens() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData"]
+        app.launch()
+        app.tabBars.buttons["Stats"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Game'")).firstMatch.tap()
+        let x01 = app.buttons["X01 (all)"].firstMatch
+        XCTAssertTrue(x01.waitForExistence(timeout: 3))
+        x01.tap()
+        XCTAssertTrue(app.switches["Include old app stats"].waitForExistence(timeout: 5))
+        sleep(2)
+        screenshot(app, "lg-1-stats")
+        app.swipeUp()
+        screenshot(app, "lg-2-stats-more")
+        app.swipeUp()
+        app.swipeUp()
+        let leaderboard = app.buttons["Leaderboard"]
+        XCTAssertTrue(leaderboard.waitForExistence(timeout: 3))
+        leaderboard.tap()
+        XCTAssertTrue(app.staticTexts["Matches"].waitForExistence(timeout: 3))
+        screenshot(app, "lg-3-leaderboard")
+        let sort = app.buttons["Sort Averages by First-9 Average"]
+        var tries = 0
+        while !(sort.exists && sort.isHittable), tries < 5 { app.swipeUp(); tries += 1 }
+        sort.tap()
+        screenshot(app, "lg-3b-sorted")
+
+        app.tabBars.buttons["Settings"].tap()
+        app.swipeUp()
+        let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove Old App Stats'")).firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 3))
+        screenshot(app, "lg-4-settings")
+        remove.tap()
+        XCTAssertTrue(app.buttons["Remove All Old App Stats"].waitForExistence(timeout: 3))
+        screenshot(app, "lg-5-list")
+    }
+
     @MainActor
     private func screenshot(_ app: XCUIApplication, _ name: String) {
         let shot = app.screenshot()

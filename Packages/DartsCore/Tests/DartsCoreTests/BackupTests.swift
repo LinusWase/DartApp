@@ -98,6 +98,34 @@ func makeBackupGame(config: X01Config, playerIDs: [UUID], darts segments: [Segme
         #expect(throws: BackupError.self) { try BackupValidator.validate(file([game])) }
     }
 
+    @Test func legacyStatsInTheBackup() throws {
+        let record = BackupLegacyStats(id: UUID(), playerID: players[0].id, legacyName: "Anna", source: "Old app",
+                                       capturedAt: "2026-12-02", importedAt: Date(timeIntervalSinceReferenceDate: 1),
+                                       stats: LegacyStatsTests.sample)
+        var backup = file([])
+        backup.legacyStats = [record]
+        try BackupValidator.validate(backup)
+        #expect(try BackupFile.decode(backup.encoded()) == backup)
+
+        var unknownPlayer = backup
+        unknownPlayer.legacyStats![0].playerID = UUID()
+        #expect(throws: BackupError.self) { try BackupValidator.validate(unknownPlayer) }
+        var twice = backup
+        var second = record
+        second.id = UUID()
+        twice.legacyStats!.append(second)
+        #expect(throws: BackupError.self) { try BackupValidator.validate(twice) }
+        var bad = backup
+        bad.legacyStats![0].stats.matches.won = 99
+        #expect(throws: BackupError.self) { try BackupValidator.validate(bad) }
+
+        // A file from before the feature has no legacyStats key.
+        let old = file([])
+        let json = String(decoding: try old.encoded(), as: UTF8.self)
+        #expect(!json.contains("legacyStats"))
+        #expect(try BackupFile.decode(Data(json.utf8)).legacyStats == nil)
+    }
+
     @Test func rejectsEmptyName() {
         var backup = file([])
         backup.players[0].name = "  "

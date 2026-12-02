@@ -14,14 +14,17 @@ public struct BackupFile: Hashable, Sendable, Codable {
     public var appVersion: String
     public var players: [BackupPlayer]
     public var games: [BackupGame]
+    /// The imported old-app stats (SPEC §7.4), or `nil` in files from before this feature.
+    public var legacyStats: [BackupLegacyStats]?
 
     public init(formatVersion: Int = BackupFile.currentFormatVersion, exportedAt: Date, appVersion: String,
-                players: [BackupPlayer], games: [BackupGame]) {
+                players: [BackupPlayer], games: [BackupGame], legacyStats: [BackupLegacyStats]? = nil) {
         self.formatVersion = formatVersion
         self.exportedAt = exportedAt
         self.appVersion = appVersion
         self.players = players
         self.games = games
+        self.legacyStats = legacyStats
     }
 
     /// Encodes the file as compact JSON with sorted keys.
@@ -37,6 +40,29 @@ public struct BackupFile: Hashable, Sendable, Codable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .deferredToDate
         return try decoder.decode(BackupFile.self, from: data)
+    }
+}
+
+/// The imported old-app stats of one player.
+public struct BackupLegacyStats: Hashable, Sendable, Codable {
+    public var id: UUID
+    public var playerID: UUID
+    /// The name in the old app.
+    public var legacyName: String
+    public var source: String
+    public var capturedAt: String
+    public var importedAt: Date
+    public var stats: LegacyStats
+
+    public init(id: UUID, playerID: UUID, legacyName: String, source: String, capturedAt: String, importedAt: Date,
+                stats: LegacyStats) {
+        self.id = id
+        self.playerID = playerID
+        self.legacyName = legacyName
+        self.source = source
+        self.capturedAt = capturedAt
+        self.importedAt = importedAt
+        self.stats = stats
     }
 }
 

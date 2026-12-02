@@ -6,6 +6,7 @@ public enum BackupError: Error, Hashable, Sendable, CustomStringConvertible {
     case duplicateID(String)
     case emptyPlayerName(UUID)
     case badGame(UUID, String)
+    case badLegacyStats(String, String)
 
     public var description: String {
         switch self {
@@ -14,6 +15,7 @@ public enum BackupError: Error, Hashable, Sendable, CustomStringConvertible {
         case .duplicateID(let id): "The file contains the ID \(id) more than one time."
         case .emptyPlayerName(let id): "Player \(id) has no name."
         case .badGame(let id, let reason): "Game \(id): \(reason)"
+        case .badLegacyStats(let name, let reason): "Old-app stats of \(name): \(reason)"
         }
     }
 }
@@ -35,6 +37,25 @@ public enum BackupValidator {
             guard playerIDs.insert(player.id).inserted else { throw .duplicateID(player.id.uuidString) }
             guard !player.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw .emptyPlayerName(player.id)
+            }
+        }
+        var legacyPlayers = Set<UUID>()
+        var legacyIDs = Set<UUID>()
+        for record in file.legacyStats ?? [] {
+            guard legacyIDs.insert(record.id).inserted else { throw .duplicateID(record.id.uuidString) }
+            guard playerIDs.contains(record.playerID) else {
+                throw .badLegacyStats(record.legacyName, "The player is not in the file.")
+            }
+            guard legacyPlayers.insert(record.playerID).inserted else {
+                throw .badLegacyStats(record.legacyName, "The player has more than one record.")
+            }
+            let single = LegacyStatsFile(source: record.source, capturedAt: record.capturedAt,
+                                         players: [LegacyStatsPlayer(name: record.legacyName.isEmpty ? "?" : record.legacyName,
+                                                                     stats: record.stats)])
+            do {
+                try single.validate()
+            } catch {
+                throw .badLegacyStats(record.legacyName, error.description)
             }
         }
         var gameIDs = Set<UUID>()

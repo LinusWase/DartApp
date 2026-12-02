@@ -29,7 +29,9 @@ struct PlayersView: View {
         var descriptor = FetchDescriptor<Game>()
         descriptor.propertiesToFetch = [\Game.playerIDs]
         let games = (try? context.fetch(descriptor)) ?? []
-        return Set(games.flatMap { $0.playerIDs })
+        // Old-app stats count like games: such a player can only be archived.
+        let legacy = (try? context.fetch(FetchDescriptor<LegacyPlayerStats>())) ?? []
+        return Set(games.flatMap { $0.playerIDs }).union(legacy.map(\.playerID))
     }
 
     var body: some View {
@@ -121,7 +123,7 @@ struct PlayersView: View {
         playerToDelete = nil
         playerIDsWithGames = loadPlayerIDsWithGames()
         guard !playerIDsWithGames.contains(player.id) else {
-            errorMessage = "\(player.name) has games. Archive the player instead."
+            errorMessage = "\(player.name) has games or old-app stats. Archive the player instead."
             return
         }
         context.delete(player)
