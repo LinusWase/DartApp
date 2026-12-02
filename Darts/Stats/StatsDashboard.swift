@@ -18,6 +18,8 @@ nonisolated struct StatsReport: Sendable {
     var previousPlayers: [PlayerStats] = []
     /// The heatmap data, only for exactly one selected player.
     var board: BoardData?
+    /// The advanced statistics (A8), only for exactly one selected player with X01 visits or known targets.
+    var advanced: AdvancedStats?
 
     /// True if the numbers of the selected players include old-app stats.
     var includesLegacy: Bool { players.contains(where: \.includesLegacy) }
@@ -39,7 +41,9 @@ nonisolated struct StatsReport: Sendable {
             headToHead: filter.playerIDs.count == 1
                 ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [],
             previousPlayers: previousPlayers,
-            board: players.count == 1 ? BoardData(stats: players[0], analyses: games) : nil)
+            board: players.count == 1 ? BoardData(stats: players[0], analyses: games) : nil,
+            advanced: filter.playerIDs.count == 1
+                ? AdvancedStats(playerID: filter.playerIDs[0], analyses: games).nonEmpty : nil)
     }
 }
 
@@ -163,6 +167,12 @@ struct StatsDashboard: View {
                         HeatmapView(board: board, subtitle: filterSummary)
                     }
                     .accessibilityIdentifier("statsBoard")
+                }
+                if let advanced = report.advanced {
+                    NavigationLink("Advanced") {
+                        AdvancedStatsView(stats: advanced, subtitle: filterSummary)
+                    }
+                    .accessibilityIdentifier("statsAdvanced")
                 }
                 NavigationLink("Segments") {
                     SegmentTableView(players: report.players, names: names)

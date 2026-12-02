@@ -7,6 +7,8 @@ struct X01ResultView: View {
     let state: X01State
     /// The records that this game set, by player ID.
     var newRecords: [UUID: [RecordEvent]] = [:]
+    /// The session insights after this game, by player ID (at most 3 for each player).
+    var insights: [UUID: [Insight]] = [:]
     var onContinue: () -> Void = {}
     let onUndo: () -> Void
     let onDone: () -> Void
@@ -17,6 +19,7 @@ struct X01ResultView: View {
             VStack(alignment: .leading, spacing: 16) {
                 table
                 if !recordRows.isEmpty { records }
+                if !insightRows.isEmpty { insightsCard }
             }
         }
     }
@@ -44,6 +47,30 @@ struct X01ResultView: View {
             }
         }
         .accessibilityIdentifier("newRecords")
+    }
+
+    /// The session insights of the players, in throw order.
+    private var insightRows: [(player: PlayerSnapshot, item: AdviceItem)] {
+        players.flatMap { player in
+            (insights[player.id] ?? []).map { (player, AdviceText.item($0, before: "the 30 days before")) }
+        }
+    }
+
+    private var insightsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Label("Today's Session", systemImage: "lightbulb").font(.headline).foregroundStyle(.tint)
+            ForEach(insightRows.indices, id: \.self) { index in
+                let row = insightRows[index]
+                VStack(alignment: .leading, spacing: 2) {
+                    if players.count > 1 {
+                        Text(row.player.name).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    AdviceRow(item: row.item)
+                }
+            }
+        }
+        .accessibilityIdentifier("sessionInsights")
     }
 
     private var table: some View {
@@ -87,5 +114,6 @@ struct X01ResultView: View {
     let state = X01Engine.replay(config: X01Config(startScore: 101, format: MatchFormat(legs: .firstTo(1))),
                                  playerCount: 2, darts: [.triple(20), .single(1), .double(20)])
     let record = RecordEvent(kind: .highestCheckout, value: 101, previous: 84, gameID: UUID(), date: .now)
-    X01ResultView(players: players, state: state, newRecords: [players[0].id: [record]], onUndo: {}, onDone: {})
+    X01ResultView(players: players, state: state, newRecords: [players[0].id: [record]],
+                  insights: [players[0].id: [PreviewData.insight]], onUndo: {}, onDone: {})
 }

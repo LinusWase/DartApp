@@ -74,8 +74,8 @@ final class PersonalStatsModel {
     }
 }
 
-/// The personal sections at the top of the player statistics (A1, A4–A7): the period, key numbers with
-/// the change, consistency, the board, records, and strengths and weaknesses.
+/// The personal sections at the top of the player statistics (A1–A7): the period, key numbers with
+/// the change, insights, aiming advice, consistency, the board, records, and strengths and weaknesses.
 struct PlayerProfileSections: View {
     let playerName: String
     let report: PlayerProfileReport?
@@ -108,6 +108,8 @@ struct PlayerProfileSections: View {
                 }
             } else {
                 keyNumbers(report)
+                insights(report)
+                advice(report)
                 yourGame(report)
                 strengths(report)
             }
@@ -184,6 +186,47 @@ struct PlayerProfileSections: View {
                 + " (now \(gate.progress(report.x01.x01.finishDarts)) and \(gate.progress(previous.x01.finishDarts)))."
         }
         return text
+    }
+
+    // MARK: - Insights and advice
+
+    /// At most 3 weaknesses of the period (A3).
+    private func insights(_ report: PlayerProfileReport) -> some View {
+        let before = "the \(Insights.profileBeforeDays) days before"
+        return Section {
+            ForEach(report.insights) { insight in
+                AdviceRow(item: AdviceText.item(insight, before: before))
+            }
+            if report.insights.isEmpty {
+                Text("No clear weaknesses in this period.").foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Insights")
+        } footer: {
+            Text(report.insights.isEmpty
+                 ? "An insight needs enough X01 darts and a clear difference. Play more X01 games."
+                 : "The most costly first. Tap an insight for the numbers.")
+        }
+        .accessibilityIdentifier("profileInsights")
+    }
+
+    /// The aiming recommendations of the period (A2).
+    private func advice(_ report: PlayerProfileReport) -> some View {
+        let items = AdviceText.items(report.aiming)
+        return Section {
+            ForEach(items) { AdviceRow(item: $0) }
+            if items.isEmpty {
+                Text("No aiming advice yet.").foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Aiming Advice")
+        } footer: {
+            if items.isEmpty {
+                Text("Advice needs \(Gate.strengthWeakness.minimum) darts at one double at a finish (now "
+                     + "\(report.zones.largestDoubleSample)), or \(AimingAdvice.driftGate.minimum) misses next to a "
+                     + "known target in Shanghai or Klockan.")
+            }
+        }
     }
 
     // MARK: - Your game

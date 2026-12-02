@@ -55,6 +55,10 @@ enum PreviewData {
 
     static var board: BoardData { profile.board }
 
+    /// A weak double, for the previews of the advice.
+    static let insight = Insight(kind: .weakDouble, subject: "D20", value: 0.18, reference: 0.34, sample: 62,
+                                 referenceSample: 240, gate: .strengthWeakness, confidence: .medium, impact: 4.2)
+
     /// The view model of the sample game.
     @MainActor static func x01Game() -> GameSession<X01State> {
         let context = container.mainContext

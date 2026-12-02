@@ -19,6 +19,18 @@ struct HistoryView: View {
                 let byID = Dictionary(players.map { ($0.id, PlayerSnapshot($0)) }, uniquingKeysWith: { first, _ in first })
                 ForEach(groupedByDay, id: \.day) { group in
                     Section {
+                        if group.games.contains(where: { $0.status == .completed }) {
+                            NavigationLink {
+                                SessionSummaryView(day: group.day)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "lightbulb").foregroundStyle(.tint).frame(width: 28)
+                                        .accessibilityHidden(true)
+                                    Text("Session Summary")
+                                }
+                            }
+                            .accessibilityIdentifier("sessionSummary")
+                        }
                         ForEach(group.games) { game in
                             let snapshots = game.playerIDs.map { byID[$0] ?? .unknown(id: $0) }
                             HistoryListRow(game: game, players: snapshots) { delete(game) }

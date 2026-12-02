@@ -16,6 +16,8 @@ struct X01GameView: View {
     @State private var pendingPlanners: [CheckoutPlanner?]?
     /// The records that this game set, by player. Calculated off the main thread when the result shows.
     @State private var newRecords: [UUID: [RecordEvent]] = [:]
+    /// The session insights of the players after this game (A9). Only on the result screen, never during play.
+    @State private var insights: [UUID: [Insight]] = [:]
 
     var body: some View {
         GameScreen(session: session, title: session.config.summary, progress: progressText,
@@ -28,23 +30,27 @@ struct X01GameView: View {
             X01ActivePanel(player: session.players[index], state: session.state,
                            planner: planners.indices.contains(index) ? planners[index] : nil)
         } result: {
-            X01ResultView(players: session.players, state: session.state, newRecords: newRecords,
+            X01ResultView(players: session.players, state: session.state, newRecords: newRecords, insights: insights,
                           onContinue: session.continuePlaying, onUndo: session.undo, onDone: onClose)
         }
-        // The records of this game against all earlier completed games. Undo or more darts calculate again.
+        // The records and the session insights of this game against all earlier completed games. Undo or more darts calculate again.
         // Without the loaded history every value looks new: wait for the first load.
         .task(id: [session.showsResult ? session.dartCount : -1, stats.hasLoaded ? stats.version : -1]) {
             guard session.showsResult, stats.hasLoaded else {
                 newRecords = [:]
+                insights = [:]
                 return
             }
             let input = session.statsInput()
             let history = stats.analyses
             let result = await Task.detached(priority: .userInitiated) {
-                GameAnalysis.analyze(input).map { PersonalRecords.newRecords(in: $0, history: history) } ?? [:]
+                GameAnalysis.analyze(input).map {
+                    (PersonalRecords.newRecords(in: $0, history: history), Insights.session(after: $0, history: history))
+                }
             }.value
             guard !Task.isCancelled else { return }
-            newRecords = result
+            newRecords = result?.0 ?? [:]
+            insights = result?.1 ?? [:]
         }
         // The learned profiles change when the statistics load. A planner builds its tables off the main thread.
         .task(id: stats.version) {

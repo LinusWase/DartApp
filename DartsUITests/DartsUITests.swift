@@ -496,6 +496,52 @@ final class DartsUITests: XCTestCase {
     }
 
     /// The legacy parts of the Stats tab and Settings, with sample data.
+    /// Phase 2: the insights and the aiming advice on the player profile, a detail sheet, the advanced statistics
+    /// and the session summary in History.
+    @MainActor
+    func testInsightsAndSessionSummary() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData"]
+        if ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        app.launch()
+        let prefix = ProcessInfo.processInfo.environment["SCREENSHOT_PREFIX"] ?? "in"
+
+        app.tabBars.buttons["Players"].tap()
+        app.staticTexts["Anna"].firstMatch.tap()
+        let games = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'X01 Darts, ' AND NOT label CONTAINS '000'")).firstMatch
+        XCTAssertTrue(games.waitForExistence(timeout: 20), "The profile loads")
+        // The insights follow the key numbers: a slow drag moves them to the middle of the screen.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+        sleep(1)
+        screenshot(app, "\(prefix)-1-profile-insights")
+        let advice = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'advice.'")).firstMatch
+        tapWhenReachable(app, advice)
+        if app.navigationBars["Details"].waitForExistence(timeout: 3) {
+            XCTAssertTrue(app.staticTexts["Confidence"].exists || app.descendants(matching: .any)["Confidence"].exists)
+            screenshot(app, "\(prefix)-2-advice-detail")
+            app.buttons["Done"].tap()
+        } else {
+            XCTFail("The sample data gives no insight and no advice for Anna")
+        }
+
+        tapWhenReachable(app, app.buttons["statsAdvanced"])
+        XCTAssertTrue(app.navigationBars["Advanced"].waitForExistence(timeout: 5), "The advanced statistics open")
+        screenshot(app, "\(prefix)-3-advanced")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.tabBars.buttons["History"].tap()
+        let summary = app.buttons["sessionSummary"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        summary.tap()
+        XCTAssertTrue(app.staticTexts["Games"].firstMatch.waitForExistence(timeout: 20), "The session summary loads")
+        screenshot(app, "\(prefix)-4-session-summary")
+        app.swipeUp()
+        screenshot(app, "\(prefix)-5-session-summary-more")
+    }
+
     @MainActor
     func testLegacyStatsScreens() throws {
         let app = XCUIApplication()
