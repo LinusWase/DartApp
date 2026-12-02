@@ -1,4 +1,5 @@
 import DartsCore
+import SwiftData
 import SwiftUI
 
 /// The X01 game: scoreboard rows, the panel of the active player and the result screen in the shared game shell.
@@ -7,6 +8,12 @@ struct X01GameView: View {
     let onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(StatsStore.self) private var stats
+    @Environment(\.modelContext) private var context
+    /// The checkout planner of each player in throw order. Empty until the task made them: standard routes.
+    @State private var planners: [CheckoutPlanner?] = []
+    /// New planners that wait for the end of the visit, so that the route stays stable in a visit.
+    @State private var pendingPlanners: [CheckoutPlanner?]?
 
     var body: some View {
         GameScreen(session: session, title: session.config.summary, progress: progressText,
@@ -15,10 +22,33 @@ struct X01GameView: View {
                    onClose: onClose) {
             scoreboard
         } accessory: {
-            X01ActivePanel(player: session.players[session.state.currentPlayerIndex], state: session.state)
+            let index = session.state.currentPlayerIndex
+            X01ActivePanel(player: session.players[index], state: session.state,
+                           planner: planners.indices.contains(index) ? planners[index] : nil)
         } result: {
             X01ResultView(players: session.players, state: session.state, onContinue: session.continuePlaying,
                           onUndo: session.undo, onDone: onClose)
+        }
+        // The learned profiles change when the statistics load. A planner builds its tables off the main thread.
+        .task(id: stats.version) {
+            let outRule = session.config.outRule
+            let profiles = session.players.map { stats.checkoutProfile(for: $0) }
+            let made = await Task.detached(priority: .userInitiated) {
+                profiles.map { profile in profile.map { CheckoutPlanner(outRule: outRule, profile: $0) } }
+            }.value
+            if session.state.currentVisit.count == 0 {
+                planners = made
+            } else {
+                pendingPlanners = made
+            }
+        }
+        // Games that ended since the last load count for "Learned". A changed load starts the task above again.
+        .task { await stats.refreshIfNeeded(container: context.container) }
+        .onChange(of: session.state.currentVisit.count) { _, count in
+            if count == 0, let pending = pendingPlanners {
+                planners = pending
+                pendingPlanners = nil
+            }
         }
     }
 
@@ -53,4 +83,5 @@ struct X01GameView: View {
 
 #Preview {
     X01GameView(session: PreviewData.x01Game(), onClose: {})
+        .environment(StatsStore())
 }

@@ -73,14 +73,27 @@ public struct BackupPlayer: Hashable, Sendable, Codable {
     public var emoji: String?
     public var createdAt: Date
     public var isArchived: Bool
+    /// The X01 checkout style: `standard`, `learned` or `chosen`. Absent in files from before the feature (= `learned`).
+    public var checkoutStyle: String?
+    /// The scoring number for the style `chosen` (1...20). Absent means 20.
+    public var scoringNumber: Int?
+    /// The favourite double for the style `chosen`: 1...20, or 25 for the bull. Absent means none.
+    public var favouriteDouble: Int?
 
-    public init(id: UUID, name: String, colorName: String, emoji: String?, createdAt: Date, isArchived: Bool) {
+    /// The permitted values of `checkoutStyle`.
+    public static let checkoutStyles: Set = ["standard", "learned", "chosen"]
+
+    public init(id: UUID, name: String, colorName: String, emoji: String?, createdAt: Date, isArchived: Bool,
+                checkoutStyle: String? = nil, scoringNumber: Int? = nil, favouriteDouble: Int? = nil) {
         self.id = id
         self.name = name
         self.colorName = colorName
         self.emoji = emoji
         self.createdAt = createdAt
         self.isArchived = isArchived
+        self.checkoutStyle = checkoutStyle
+        self.scoringNumber = scoringNumber
+        self.favouriteDouble = favouriteDouble
     }
 }
 

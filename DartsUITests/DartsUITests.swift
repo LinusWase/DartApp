@@ -354,6 +354,34 @@ final class DartsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Save"].isEnabled)
     }
 
+    /// The checkout style in the player editor: "My Choice" shows the number and the double.
+    @MainActor
+    func testCheckoutStyleSetting() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.tabBars.buttons["Players"].tap()
+        app.buttons["Add Player"].firstMatch.tap()
+        let field = app.textFields["Name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("Sara\n") // Return closes the keyboard, so that the picker is reachable.
+        // A picker button has the value in its label, for example "Checkout Routes, Learned".
+        tapWhenReachable(app, app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Checkout Routes'")).firstMatch)
+        // A swipe closes an open menu, so the menu items get a plain tap.
+        XCTAssertTrue(app.buttons["My Choice"].waitForExistence(timeout: 3))
+        app.buttons["My Choice"].tap()
+        let favourite = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Favourite Double'")).firstMatch
+        tapWhenReachable(app, favourite)
+        XCTAssertTrue(app.buttons["D9"].waitForExistence(timeout: 3))
+        app.buttons["D9"].tap()
+        screenshot(app, "checkout-style")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'D9'")).firstMatch.waitForExistence(timeout: 3),
+                      "The favourite double shows D9")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Sara"].waitForExistence(timeout: 3))
+    }
+
     /// Screenshots of the main screens with sample data, for the visual and accessibility review.
     /// Set `TEST_RUNNER_SCREENSHOT_PREFIX` and the simulator appearance before the run.
     @MainActor

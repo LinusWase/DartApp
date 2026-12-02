@@ -121,6 +121,16 @@ import Testing
         #expect(profile.doubleRates[9] > profile.doubleRates[20])
     }
 
+    @Test func minimumsUseTheSampleWithoutWeights() {
+        var real = X01Counters()
+        real.scoringTriples[19] = 15
+        real.doubleAttempts[20] = 10
+        var weighted = real
+        weighted.add(real)
+        #expect(CheckoutProfile.learned(from: weighted) != nil)
+        #expect(CheckoutProfile.learned(from: weighted, sample: real) == nil, "15 triples and 10 darts are too few")
+    }
+
     @Test func equalTriplesPrefer20() throws {
         var counters = X01Counters()
         counters.scoringTriples[20] = 15

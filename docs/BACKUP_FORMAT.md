@@ -47,6 +47,9 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `emoji` | string or absent | An optional emoji for the avatar. |
 | `createdAt` | date | The time when the player was added. |
 | `isArchived` | boolean | True if the player is archived. |
+| `checkoutStyle` | string or absent | The X01 checkout style: `standard`, `learned` or `chosen`. Absent (files from before the feature) means `learned`. |
+| `scoringNumber` | integer or absent | The scoring number for the style `chosen`, 1 to 20. Absent means 20. |
+| `favouriteDouble` | integer or absent | The favourite double for the style `chosen`: 1 to 20, or 25 for the bull. Absent means none. |
 
 ## Game
 
@@ -133,7 +136,7 @@ The app examines the complete file before it changes data. If one check fails, t
 
 1. `formatVersion` is 1. (Version 1 files from before Cricket, Shanghai and Klockan contain only `x01` games. The format did not change.)
 2. All player IDs, game IDs and dart IDs are unique in the file.
-3. Each player has a name.
+3. Each player has a name. The checkout keys, if present, have permitted values.
 4. Each game has a known mode, a valid configuration, a known status and 1 to 8 different players from the file.
 5. The darts of each game have the sequence 0, 1, 2, … and known segment codes. Each code must have the exact form in the table (for example `S5`, not `S05`).
 6. The app replays each game with the rules engine. The player and the position of each dart must agree with the engine. No dart can come after the end of the match.

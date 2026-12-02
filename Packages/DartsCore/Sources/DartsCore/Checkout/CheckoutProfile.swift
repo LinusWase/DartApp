@@ -28,17 +28,20 @@ public struct CheckoutProfile: Hashable, Sendable {
     public static let doubleRatePriorWeight = 15.0
 
     /// A profile from the X01 counters of a player, or `nil` when the counters have too little data.
+    /// `sample` gives the counts for the minimums when `counters` are weighted (for example recent games
+    /// two times). Without it, the minimums use `counters`.
     ///
     /// - Scoring number: the number with the most triples in the scoring phase (`X01Counters.scoringTriples`).
     ///   On equal counts, 20 wins, then the higher number.
     /// - Double rates: (hits + w × average) ÷ (darts + w) for each double, with `w = doubleRatePriorWeight`
     ///   and the average hit rate of all doubles of the player.
-    public static func learned(from counters: X01Counters) -> CheckoutProfile? {
+    public static func learned(from counters: X01Counters, sample: X01Counters? = nil) -> CheckoutProfile? {
         var profile = CheckoutProfile()
         var learnedSomething = false
+        let sample = sample ?? counters
 
         let triples = counters.scoringTriples
-        if triples.reduce(0, +) >= minimumScoringTriples {
+        if sample.scoringTriples.reduce(0, +) >= minimumScoringTriples {
             let best = (1...20).max { a, b in
                 (triples[a], a == 20 ? 1 : 0, a) < (triples[b], b == 20 ? 1 : 0, b)
             } ?? 20
@@ -47,7 +50,7 @@ public struct CheckoutProfile: Hashable, Sendable {
         }
 
         let attempts = counters.doubleAttempts.reduce(0, +)
-        if attempts >= minimumDoubleAttempts {
+        if sample.doubleAttempts.reduce(0, +) >= minimumDoubleAttempts {
             let average = Double(counters.doubleHits.reduce(0, +)) / Double(attempts)
             profile.averageRate = average
             let w = doubleRatePriorWeight

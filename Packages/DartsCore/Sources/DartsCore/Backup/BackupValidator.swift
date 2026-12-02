@@ -5,6 +5,7 @@ public enum BackupError: Error, Hashable, Sendable, CustomStringConvertible {
     case unsupportedVersion(Int)
     case duplicateID(String)
     case emptyPlayerName(UUID)
+    case badPlayer(UUID, String)
     case badGame(UUID, String)
     case badLegacyStats(String, String)
 
@@ -14,6 +15,7 @@ public enum BackupError: Error, Hashable, Sendable, CustomStringConvertible {
             "The file has format version \(version). This app reads version \(BackupFile.currentFormatVersion) or lower."
         case .duplicateID(let id): "The file contains the ID \(id) more than one time."
         case .emptyPlayerName(let id): "Player \(id) has no name."
+        case .badPlayer(let id, let reason): "Player \(id): \(reason)"
         case .badGame(let id, let reason): "Game \(id): \(reason)"
         case .badLegacyStats(let name, let reason): "Old-app stats of \(name): \(reason)"
         }
@@ -37,6 +39,15 @@ public enum BackupValidator {
             guard playerIDs.insert(player.id).inserted else { throw .duplicateID(player.id.uuidString) }
             guard !player.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw .emptyPlayerName(player.id)
+            }
+            if let style = player.checkoutStyle, !BackupPlayer.checkoutStyles.contains(style) {
+                throw .badPlayer(player.id, "The checkout style \(style) is unknown.")
+            }
+            if let number = player.scoringNumber, !(1...20).contains(number) {
+                throw .badPlayer(player.id, "The scoring number must be 1 to 20.")
+            }
+            if let double = player.favouriteDouble, !((1...20).contains(double) || double == 25) {
+                throw .badPlayer(player.id, "The favourite double must be 1 to 20, or 25 for the bull.")
             }
         }
         var legacyPlayers = Set<UUID>()

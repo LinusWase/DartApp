@@ -5,7 +5,7 @@ Personal iOS darts scoring app for one iPhone. The full specification is in `doc
 ## Non-negotiables
 
 1. Never change the bundle identifier (`com.linuswase.Darts`). Data survives a reinstall only with the same bundle identifier.
-2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`. The current version is `SchemaV2`; `SchemaV1` stays frozen.
+2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`. The current version is `SchemaV3`; `SchemaV1` and `SchemaV2` stay frozen.
 3. Game rules and statistics live in `DartsCore` and have tests. `swift test` must pass before each commit and each phase handover.
 4. The app must build without warnings for the iOS Simulator.
 5. No third-party dependencies. No network code.
@@ -38,6 +38,7 @@ The repository has the remote `origin` on the owner's public GitHub. These rules
 - `DartPosition.legIndex` counts inside the set. `visitIndex` is the round inside the leg.
 - Double Out with exactly 3 darts left: 50 = `10 D20` and 101 = `T20 1 D20` (`DoubleOutChart.threeDartSetups`). With 2 darts left: Bull and `T17 Bull`.
 - A new leg clears the dart boxes of all players (`lastVisit = nil`).
+- Personal checkout (SPEC §6.1): each player has a checkout style (`Player.checkoutStyleRaw`, SchemaV3): `standard`, `learned` (default, also for migrated players) or `chosen` ("My Choice": scoring number and favourite double). `CheckoutProfile` and `CheckoutPlanner` (DartsCore) find the route; a profile without clear preferences gives the standard routes (tested for all scores). "Learned" uses all completed X01 games, the last 90 days count two times, and needs 30 scoring-phase triples or 20 darts at a finish (each dart counts one time for these minimums). The 3-dart setups for 50 and 101 stay. X01 only; the other modes have no checkout. `X01GameView` makes the planners off the main thread when the stats load, and uses new planners only at the start of a visit.
 - The checkout route stays stable in a visit: while the darts follow the route from the start of the visit, the app shows the rest of that route (`X01State.checkoutRoute`).
 - The game screen shows the checkout only for the current player, in `CheckoutBanner` above the input pad. The scoreboard rows show no checkout.
 - X01 setup has a "Random order" toggle (remembered). It shuffles the players when the game starts.
@@ -61,7 +62,7 @@ The repository has the remote `origin` on the owner's public GitHub. These rules
 - App icon: `Darts/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (1024 px, no alpha), made from the owner's "Elegant dartboard with red bullseye.png". The same file is used for light and dark. The tinted slot is empty (iOS derives it).
 - `@Attribute(.unique)` upserts silently. Code that inserts with a known ID must check for existing IDs first (see `BackupService` merge).
 - `DartThrow` stores `playerID` (UUID), not a relationship to `Player`. `Game.playerIDs` keeps the throw order.
-- Raw values that are stored and must never change: `GameMode`, `GameStatus`, `PlayerColor`, `SettingsKeys`.
+- Raw values that are stored and must never change: `GameMode`, `GameStatus`, `PlayerColor`, `SettingsKeys`, `CheckoutStyle`.
 - If the store cannot open, the app shows `StoreErrorView`. It never deletes or recreates the store.
 
 ## Glossary

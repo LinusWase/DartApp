@@ -50,7 +50,8 @@ nonisolated enum BackupService {
             appVersion: appVersion,
             players: players.map {
                 BackupPlayer(id: $0.id, name: $0.name, colorName: $0.colorName, emoji: $0.emoji,
-                             createdAt: $0.createdAt, isArchived: $0.isArchived)
+                             createdAt: $0.createdAt, isArchived: $0.isArchived, checkoutStyle: $0.checkoutStyleRaw,
+                             scoringNumber: $0.scoringNumber, favouriteDouble: $0.favouriteDouble)
             },
             games: try games.map { game in
                 BackupGame(
@@ -167,7 +168,9 @@ nonisolated enum BackupService {
                 continue
             }
             context.insert(Player(id: player.id, name: player.name, colorName: player.colorName, emoji: player.emoji,
-                                  createdAt: player.createdAt, isArchived: player.isArchived))
+                                  createdAt: player.createdAt, isArchived: player.isArchived,
+                                  checkoutStyleRaw: player.checkoutStyle ?? CheckoutStyle.learned.rawValue,
+                                  scoringNumber: player.scoringNumber ?? 20, favouriteDouble: player.favouriteDouble))
             result.playersAdded += 1
         }
         for backupGame in file.games {

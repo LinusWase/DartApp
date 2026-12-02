@@ -9,7 +9,7 @@ private enum Version1Plan: SchemaMigrationPlan {
     static var stages: [MigrationStage] { [] }
 }
 
-/// A store of schema version 1 opens with version 2 and keeps all data.
+/// Stores of older schema versions open with the current version and keep all data.
 @MainActor
 @Suite struct MigrationTests {
     @Test func version1StoreMigratesToVersion2() throws {
@@ -63,5 +63,47 @@ private enum Version1Plan: SchemaMigrationPlan {
                                          segmentCounts: ["S20": 3]))
         try context.save()
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<LegacyPlayerStats>()) == 1)
+        // Version 3: the checkout settings have their defaults.
+        #expect(players.first?.checkoutStyle == .learned && players.first?.scoringNumber == 20)
+        #expect(players.first?.favouriteDouble == nil)
     }
+
+    @Test func version2StoreMigratesToVersion3() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("migration-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("store.sqlite")
+
+        // Write data with the frozen version 2 schema, as the app of version 2 did.
+        let playerID = UUID()
+        do {
+            let schema = Schema(versionedSchema: SchemaV2.self)
+            let configuration = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
+            let container = try ModelContainer(for: schema, migrationPlan: Version2Plan.self, configurations: [configuration])
+            let context = container.mainContext
+            context.insert(SchemaV2.Player(id: playerID, name: "Sara", colorName: "teal"))
+            context.insert(SchemaV2.Game(modeRaw: "x01", configData: Data("{}".utf8), playerIDs: [playerID],
+                                         statusRaw: "inProgress"))
+            try context.save()
+        }
+
+        let container = try ModelContainer.makeDarts(url: url)
+        let context = ModelContext(container)
+        let player = try #require(try context.fetch(FetchDescriptor<Player>()).first)
+        #expect(player.id == playerID && player.name == "Sara")
+        #expect(player.checkoutStyle == .learned && player.scoringNumber == 20 && player.favouriteDouble == nil)
+        #expect(try context.fetchCount(FetchDescriptor<Game>()) == 1)
+        // The new settings save in the migrated store.
+        player.checkoutStyle = .chosen
+        player.favouriteDouble = 16
+        try context.save()
+        let again = try #require(try ModelContext(container).fetch(FetchDescriptor<Player>()).first)
+        #expect(again.checkoutStyle == .chosen && again.favouriteDouble == 16)
+    }
+}
+
+/// The migration plan of the app of version 2.
+private enum Version2Plan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
+    static var stages: [MigrationStage] { [DartsMigrationPlan.v1ToV2] }
 }

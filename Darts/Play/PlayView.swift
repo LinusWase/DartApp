@@ -221,4 +221,5 @@ struct ResumeGameRow: View {
 #Preview {
     PlayView()
         .modelContainer(PreviewData.container)
+        .environment(StatsStore())
 }

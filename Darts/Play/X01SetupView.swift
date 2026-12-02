@@ -135,4 +135,5 @@ private struct MatchTargetEditor: View {
         X01SetupView { _, _ in }
     }
     .modelContainer(PreviewData.container)
+    .environment(StatsStore())
 }

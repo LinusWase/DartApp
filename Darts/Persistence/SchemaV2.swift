@@ -4,8 +4,7 @@ import SwiftData
 /// Version 2 of the persistent data model: version 1 plus `LegacyPlayerStats` (old-app stats, SPEC §7.4).
 ///
 /// `Player`, `Game` and `DartThrow` are the same as in version 1. Do not change these models.
-/// For a model change, add `SchemaV3` with a migration stage in `DartsMigrationPlan`,
-/// and move the type aliases at the end of this file to the new version.
+/// Stores of version 2 migrate to `SchemaV3` (see `DartsMigrationPlan`).
 enum SchemaV2: VersionedSchema {
     static let versionIdentifier = Schema.Version(2, 0, 0)
 
@@ -176,8 +175,3 @@ enum SchemaV2: VersionedSchema {
         }
     }
 }
-
-typealias Player = SchemaV2.Player
-typealias Game = SchemaV2.Game
-typealias DartThrow = SchemaV2.DartThrow
-typealias LegacyPlayerStats = SchemaV2.LegacyPlayerStats

@@ -185,4 +185,5 @@ struct HistoryRow: View {
 #Preview {
     HistoryView()
         .modelContainer(PreviewData.container)
+        .environment(StatsStore())
 }

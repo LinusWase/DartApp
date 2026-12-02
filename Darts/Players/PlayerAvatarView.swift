@@ -43,6 +43,9 @@ struct PlayerSnapshot: Identifiable, Hashable {
     var name: String
     var colorName: String
     var emoji: String?
+    var checkoutStyle = CheckoutStyle.learned
+    var scoringNumber = 20
+    var favouriteDouble: Int?
 
     init(id: UUID, name: String, colorName: String, emoji: String?) {
         self.id = id
@@ -53,6 +56,9 @@ struct PlayerSnapshot: Identifiable, Hashable {
 
     init(_ player: Player) {
         self.init(id: player.id, name: player.name, colorName: player.colorName, emoji: player.emoji)
+        checkoutStyle = player.checkoutStyle
+        scoringNumber = player.scoringNumber
+        favouriteDouble = player.favouriteDouble
     }
 
     /// A placeholder for a player that is not in the store.

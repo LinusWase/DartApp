@@ -104,4 +104,5 @@ struct TrebenSetupView: View {
         CricketSetupView { _, _ in }
     }
     .modelContainer(PreviewData.container)
+    .environment(StatsStore())
 }

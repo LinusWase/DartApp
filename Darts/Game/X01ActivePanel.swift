@@ -8,10 +8,10 @@ enum CheckoutHint: Equatable {
 
     /// The hint for the current player, or `nil` when there is nothing to show.
     /// "No checkout" shows only at the start of a visit, for a bogey number in the checkout range.
-    init?(state: X01State) {
+    init?(state: X01State, planner: CheckoutPlanner? = nil) {
         guard !state.isOver else { return nil }
         let index = state.currentPlayerIndex
-        if let route = state.checkoutRoute(forPlayer: index) {
+        if let route = state.checkoutRoute(forPlayer: index, planner: planner) {
             self = .route(route)
             return
         }
@@ -30,11 +30,13 @@ enum CheckoutHint: Equatable {
 struct X01ActivePanel: View {
     let player: PlayerSnapshot
     let state: X01State
+    /// The personal checkout routes of the player, or `nil` for the standard routes.
+    var planner: CheckoutPlanner?
 
     @Environment(\.padModifier) private var modifier
 
     private var playerState: X01PlayerState { state.players[state.currentPlayerIndex] }
-    private var hint: CheckoutHint? { CheckoutHint(state: state) }
+    private var hint: CheckoutHint? { CheckoutHint(state: state, planner: planner) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

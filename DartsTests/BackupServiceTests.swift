@@ -10,7 +10,8 @@ import Testing
     static func makeStore() throws -> ModelContainer {
         let container = try ModelContainer.makeDarts(inMemory: true)
         let context = container.mainContext
-        let players = [Player(name: "Anna", colorName: "green"), Player(name: "Erik", colorName: "orange", emoji: "🦊"),
+        let players = [Player(name: "Anna", colorName: "green"), Player(name: "Erik", colorName: "orange", emoji: "🦊", checkoutStyleRaw: "chosen",
+                              scoringNumber: 19, favouriteDouble: 25),
                        Player(name: "Old", colorName: "brown", isArchived: true)]
         players.forEach(context.insert)
         try context.save()
@@ -62,6 +63,28 @@ import Testing
             _ = try ActiveGame(game: game, context: fresh)
         }
         #expect(original.games.filter { $0.status == "completed" }.count == 2, "Cricket at the round limit and Shanghai")
+    }
+
+    @Test func checkoutSettingsRoundTripAndOldFilesGiveLearned() throws {
+        // Keep the container: a context of a released container traps in SwiftData.
+        let source = try Self.makeStore()
+        let original = try BackupService.makeBackup(context: source.mainContext)
+        let erik = try #require(original.players.first { $0.name == "Erik" })
+        #expect(erik.checkoutStyle == "chosen" && erik.scoringNumber == 19 && erik.favouriteDouble == 25)
+
+        // A file from before the feature has no checkout keys.
+        var old = original
+        old.players = old.players.map { player in
+            var copy = player
+            copy.checkoutStyle = nil
+            copy.scoringNumber = nil
+            copy.favouriteDouble = nil
+            return copy
+        }
+        let target = try ModelContainer.makeDarts(inMemory: true)
+        _ = try BackupService.importBackup(try BackupService.read(try old.encoded()), mode: .merge, context: target.mainContext)
+        let players = try ModelContext(target).fetch(FetchDescriptor<Player>())
+        #expect(players.allSatisfy { $0.checkoutStyle == .learned && $0.scoringNumber == 20 && $0.favouriteDouble == nil })
     }
 
     @Test func mergeSkipsExistingAndAddsNew() throws {

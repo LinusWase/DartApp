@@ -131,6 +131,24 @@ func makeBackupGame(config: X01Config, playerIDs: [UUID], darts segments: [Segme
         backup.players[0].name = "  "
         #expect(throws: BackupError.emptyPlayerName(players[0].id)) { try BackupValidator.validate(backup) }
     }
+
+    @Test func checkoutSettingsOfAPlayer() throws {
+        var backup = file([])
+        backup.players[0].checkoutStyle = "chosen"
+        backup.players[0].scoringNumber = 19
+        backup.players[0].favouriteDouble = 25
+        try BackupValidator.validate(backup)
+        #expect(try BackupFile.decode(try backup.encoded()) == backup)
+        var bad = backup
+        bad.players[0].checkoutStyle = "magic"
+        #expect(throws: BackupError.self) { try BackupValidator.validate(bad) }
+        bad = backup
+        bad.players[0].scoringNumber = 21
+        #expect(throws: BackupError.self) { try BackupValidator.validate(bad) }
+        bad = backup
+        bad.players[0].favouriteDouble = 24
+        #expect(throws: BackupError.self) { try BackupValidator.validate(bad) }
+    }
 }
 
 @Suite struct X01VisitLogTests {
