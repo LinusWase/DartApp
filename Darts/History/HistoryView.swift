@@ -114,14 +114,15 @@ private struct HistoryListRow: View {
             Button("Delete", systemImage: "trash") { confirmDelete = true }
                 .tint(.red)
         }
-        .deleteGameConfirmation(isPresented: $confirmDelete, onDelete: onDelete)
+        .deleteGameConfirmation(game.deleteTitle(playerNames: players.map(\.name)), isPresented: $confirmDelete,
+                                onDelete: onDelete)
     }
 }
 
 extension View {
     /// The confirmation before a game is deleted. It shows at the view that it is attached to.
-    func deleteGameConfirmation(isPresented: Binding<Bool>, onDelete: @escaping () -> Void) -> some View {
-        confirmationDialog("Delete this game?", isPresented: isPresented, titleVisibility: .visible) {
+    func deleteGameConfirmation(_ title: String, isPresented: Binding<Bool>, onDelete: @escaping () -> Void) -> some View {
+        confirmationDialog(title, isPresented: isPresented, titleVisibility: .visible) {
             Button("Delete Game", role: .destructive, action: onDelete)
             Button("Cancel", role: .cancel) {}
         } message: {

@@ -135,10 +135,10 @@ enum StatsCatalog {
         StatItem(id: "legsPlayed", title: "Legs Played", format: .integer, higherIsBetter: true) { int($0.x01.legsPlayed) },
         StatItem(id: "legsWon", title: "Legs Won", format: .integer, higherIsBetter: true) { int($0.x01.legsWon) },
         StatItem(id: "legWinPct", title: "Leg Win %", format: .percent, higherIsBetter: true) { $0.legWinPercentage },
-        StatItem(id: "matchesPlayed", title: "Matches Played", format: .integer, higherIsBetter: true) { int($0.gamesPlayed) },
-        StatItem(id: "matchesWon", title: "Matches Won", format: .integer, higherIsBetter: true) { int($0.wins) },
-        StatItem(id: "matchWinPct", title: "Match Win %", format: .percent, higherIsBetter: true) { $0.winPercentage },
-        StatItem(id: "dartsPerMatch", title: "Darts per Match", format: .decimal, higherIsBetter: false) { $0.dartsPerMatch },
+        StatItem(id: "matchesPlayed", title: "Games Played", format: .integer, higherIsBetter: true) { int($0.gamesPlayed) },
+        StatItem(id: "matchesWon", title: "Games Won", format: .integer, higherIsBetter: true) { int($0.wins) },
+        StatItem(id: "matchWinPct", title: "Game Win %", format: .percent, higherIsBetter: true) { $0.winPercentage },
+        StatItem(id: "dartsPerMatch", title: "Darts per Game", format: .decimal, higherIsBetter: false) { $0.dartsPerMatch },
     ]
 
     static let cricket: [StatItem] = [
@@ -179,8 +179,13 @@ enum StatsCatalog {
         case .shanghai: shanghai
         case .klockan: klockan
         }
-        let modeIDs = Set(mode.map(\.id))
-        return mode + common.filter { !modeIDs.contains($0.id) }
+        var hidden = Set(mode.map(\.id))
+        // X01 has its own "Games Played", "Games Won" and "Game Win %" (the leaderboard needs them).
+        switch type {
+        case .x01Combined, .x01: hidden.formUnion(["games", "wins", "winPct"])
+        case .all, .cricket, .shanghai, .klockan: break
+        }
+        return mode + common.filter { !hidden.contains($0.id) }
     }
 
     /// The 4 most important statistics for the cards at the top.

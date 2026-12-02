@@ -63,6 +63,29 @@ The repository has the remote `origin` on the owner's public GitHub. These rules
 - Raw values that are stored and must never change: `GameMode`, `GameStatus`, `PlayerColor`, `SettingsKeys`.
 - If the store cannot open, the app shows `StoreErrorView`. It never deletes or recreates the store.
 
+## Glossary
+
+Use these words in the same way on all screens, in messages and in documentation. Buttons and titles use Title Case. Footers and messages use sentence case.
+
+- **Game**: one game of any mode, from Start to the result. The app does not use "match".
+- **Set**, **Leg**: the parts of an X01 game. A game has legs, and optionally sets of legs.
+- **Round**: each player throws one visit. The header shows "Round 3". Cricket, Shanghai and Klockan count rounds.
+- **Visit**: the darts of one player in one turn, at most 3.
+- **Dart**: one thrown dart. A miss and a bounce-out are darts.
+- **Checkout**: the darts that finish a leg, and the suggested route ("Checkout T20 D20").
+- **Bust**: a visit that goes below 0 or breaks the out rule. The score goes back to the start of the visit.
+- **Rematch**: the same game again with the same players. The next player in the throw order starts.
+
+## UX rules
+
+From the UX pass (`docs/UX_AUDIT.md`):
+
+- The game screen: the active player panel and the pad stay at the bottom. The pad never moves and its keys stay 56 pt. Messages (bust, undo, next player, leg won) float over the board and never move the layout.
+- No confirmation during play. Undo instead. Confirm only rare actions that you cannot undo, with a specific text and a button named for the action.
+- Every state change has text, colour and a haptic together. Respect Reduce Motion (fades instead of movement).
+- The game screen caps Dynamic Type at `.accessibility2`. All other screens scale fully.
+- Stats: one filter summary row that opens a sheet, 4 key numbers with the change against the previous period.
+
 ## Build and test
 
 `xcode-select` points to the Command Line Tools on this Mac. Set `DEVELOPER_DIR` for each command:

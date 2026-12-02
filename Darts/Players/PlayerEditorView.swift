@@ -10,12 +10,25 @@ struct PlayerEditorView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Query private var allPlayers: [Player]
     @State private var name = ""
     @State private var emoji = ""
     @State private var colorName = PlayerColor.allCases.randomElement()!.rawValue
     @State private var errorMessage: String?
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The problem with the name, or `nil` if the name can be saved. Names are unique, case does not matter.
+    private var nameProblem: String? {
+        guard !trimmedName.isEmpty else { return nil }
+        let taken = allPlayers.contains {
+            $0.id != player?.id && $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .caseInsensitiveCompare(trimmedName) == .orderedSame
+        }
+        return taken ? "A player with the name \(trimmedName) already exists." : nil
+    }
+
+    private var canSave: Bool { !trimmedName.isEmpty && nameProblem == nil }
 
     var body: some View {
         NavigationStack {
@@ -29,10 +42,17 @@ struct PlayerEditorView: View {
                     }
                     .listRowBackground(Color.clear)
                 }
-                Section("Name") {
+                Section {
                     TextField("Name", text: $name)
                         .textInputAutocapitalization(.words)
                         .submitLabel(.done)
+                } header: {
+                    Text("Name")
+                } footer: {
+                    if let nameProblem {
+                        Label(nameProblem, systemImage: "exclamationmark.circle.fill")
+                            .foregroundStyle(.red)
+                    }
                 }
                 Section {
                     TextField("Emoji (optional)", text: $emoji)
@@ -55,7 +75,8 @@ struct PlayerEditorView: View {
                                     .frame(width: 36, height: 36)
                                     .overlay {
                                         if option.rawValue == colorName {
-                                            Image(systemName: "checkmark").font(.headline).foregroundStyle(.white)
+                                            Image(systemName: "checkmark").font(.headline)
+                                                .foregroundStyle(option.needsDarkText ? Color.black.opacity(0.8) : Color.white)
                                         }
                                     }
                             }
@@ -74,7 +95,7 @@ struct PlayerEditorView: View {
                     Button("Cancel", role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).disabled(trimmedName.isEmpty)
+                    Button("Save", action: save).disabled(!canSave)
                 }
             }
             .alert("Cannot Save", isPresented: Binding(presenting: $errorMessage)) {

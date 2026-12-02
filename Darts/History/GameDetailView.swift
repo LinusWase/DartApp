@@ -36,7 +36,8 @@ struct GameDetailView: View {
         .toolbar {
             ToolbarItem(placement: .destructiveAction) {
                 Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                    .deleteGameConfirmation(isPresented: $confirmDelete, onDelete: onDelete)
+                    .deleteGameConfirmation(game.deleteTitle(playerNames: snapshots.map(\.name)),
+                                            isPresented: $confirmDelete, onDelete: onDelete)
             }
         }
     }

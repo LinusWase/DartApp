@@ -224,7 +224,7 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "st-3-charts")
         app.swipeUp()
         app.buttons["Visit Combinations"].tap()
-        XCTAssertTrue(app.staticTexts["Exact order"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Exact Order"].waitForExistence(timeout: 3))
         screenshot(app, "st-4-combinations")
 
         app.tabBars.buttons["Players"].tap()
@@ -275,6 +275,25 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "rm-1-play")
     }
 
+    /// A second player with the same name (other case, extra spaces) cannot be saved.
+    @MainActor
+    func testDuplicatePlayerName() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.tabBars.buttons["Players"].tap()
+        for name in ["Anna", " anna "] {
+            app.buttons["Add Player"].firstMatch.tap()
+            let field = app.textFields["Name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 3))
+            field.tap()
+            field.typeText(name)
+            if name == "Anna" { app.buttons["Save"].tap() }
+        }
+        XCTAssertTrue(app.staticTexts["A player with the name anna already exists."].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+    }
+
     /// Screenshots of the main screens with sample data, for the visual and accessibility review.
     /// Set `TEST_RUNNER_SCREENSHOT_PREFIX` and the simulator appearance before the run.
     @MainActor
@@ -305,7 +324,7 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "\(prefix)-3-game")
         app.buttons["Leave game"].tap()
         app.buttons["Discard Game"].tap()
-        let discard = app.buttons["Discard"]
+        let discard = app.alerts.buttons["Discard Game"]
         XCTAssertTrue(discard.waitForExistence(timeout: 3))
         discard.tap()
         XCTAssertTrue(app.staticTexts["New Game"].waitForExistence(timeout: 5), "Back on the Play tab")
@@ -339,7 +358,7 @@ final class DartsUITests: XCTestCase {
         let leaderboard = app.buttons["Leaderboard"]
         XCTAssertTrue(leaderboard.waitForExistence(timeout: 3))
         leaderboard.tap()
-        XCTAssertTrue(app.staticTexts["Matches"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Games"].firstMatch.waitForExistence(timeout: 3))
         screenshot(app, "lg-3-leaderboard")
         let sort = app.buttons["Sort Averages by First-9 Average"]
         var tries = 0
@@ -438,7 +457,7 @@ final class DartsUITests: XCTestCase {
             app.buttons["Leave game"].tap()
             tapWhenReachable(app, app.buttons["Discard Game"])
             if index == 0 { shot("18-discard-alert") }
-            tapWhenReachable(app, app.buttons["Discard"])
+            tapWhenReachable(app, app.alerts.buttons["Discard Game"])
         }
 
         // History.

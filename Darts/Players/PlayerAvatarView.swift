@@ -25,6 +25,15 @@ enum PlayerColor: String, CaseIterable, Identifiable {
 
     var title: String { rawValue.capitalized }
 
+    /// True for the light colours, which need dark initials for enough contrast.
+    /// White text reaches 4.5:1 only on the dark colours.
+    var needsDarkText: Bool {
+        switch self {
+        case .orange, .yellow, .green, .mint, .teal, .cyan, .pink: true
+        case .red, .blue, .indigo, .purple, .brown: false
+        }
+    }
+
     static func named(_ name: String) -> PlayerColor { PlayerColor(rawValue: name) ?? .blue }
 }
 
@@ -64,7 +73,8 @@ struct PlayerAvatarView: View {
     var size: CGFloat = 36
 
     var body: some View {
-        let tint = PlayerColor.named(player.colorName).color
+        let color = PlayerColor.named(player.colorName)
+        let tint = color.color
         ZStack {
             Circle().fill(tint.gradient)
             if let emoji = player.emoji, !emoji.isEmpty {
@@ -72,7 +82,7 @@ struct PlayerAvatarView: View {
             } else {
                 Text(player.initials)
                     .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(color.needsDarkText ? Color.black.opacity(0.8) : Color.white)
             }
         }
         .frame(width: size, height: size)

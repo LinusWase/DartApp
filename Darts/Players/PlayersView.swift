@@ -83,6 +83,8 @@ struct PlayersView: View {
                                 titleVisibility: .visible, presenting: playerToDelete) { player in
                 Button("Delete Player", role: .destructive) { delete(player) }
                 Button("Cancel", role: .cancel) { playerToDelete = nil }
+            } message: { player in
+                Text("\(player.name) has no games. You cannot undo this.")
             }
             .alert("Error", isPresented: Binding(presenting: $errorMessage)) {
                 Button("OK") {}

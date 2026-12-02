@@ -139,7 +139,7 @@ private struct LegacyImportPreview: View {
                             }
                         }
                         let s = entry.stats
-                        LabeledContent("Matches", value: "\(s.matches.won) won of \(s.matches.played)")
+                        LabeledContent("Games", value: "\(s.matches.won) won of \(s.matches.played)")
                         LabeledContent("Legs", value: "\(s.legs.won) won of \(s.legs.played)")
                         LabeledContent("3-dart average", value: s.averages.threeDart.formatted(.number.precision(.fractionLength(2))))
                         LabeledContent("Darts", value: s.darts.total.formatted())
@@ -202,7 +202,7 @@ struct LegacyStatsListView: View {
                         if let player { PlayerAvatarView(player: PlayerSnapshot(player), size: 30) }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(player?.name ?? record.legacyName).font(.headline)
-                            Text("\(record.matchesPlayed) matches · avg "
+                            Text("\(record.matchesPlayed) games · avg "
                                  + record.threeDartAverage.formatted(.number.precision(.fractionLength(2)))
                                  + " · captured \(record.capturedAt)")
                                 .font(.caption).foregroundStyle(.secondary)

@@ -99,13 +99,14 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         } message: {
             Text("The game is completed. The places so far are saved, but you cannot continue the play on later.")
         }
-        .alert("Discard this game?", isPresented: $showDiscardConfirmation) {
-            Button("Discard", role: .destructive) {
+        .alert("Discard this \(session.game.shortTitle) game?", isPresented: $showDiscardConfirmation) {
+            Button("Discard Game", role: .destructive) {
                 if session.discard() { onClose() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The game and all its darts will be deleted. You cannot undo this.")
+            Text(session.dartCount == 1 ? "1 dart will be lost. You cannot undo this."
+                 : "\(session.dartCount) darts will be lost. You cannot undo this.")
         }
         .alert("Save Error", isPresented: Binding(presenting: $session.errorMessage)) {
             Button("OK") {}

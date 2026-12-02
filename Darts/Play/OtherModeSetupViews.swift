@@ -17,7 +17,7 @@ struct CricketSetupView: View {
                      : "Extra marks on a closed number score while an opponent has it open. Close all and lead to win.")
             }
             Section {
-                Toggle("Round limit", isOn: Binding {
+                Toggle("Round Limit", isOn: Binding {
                     config.roundLimit != nil
                 } set: {
                     config.roundLimit = $0 ? 20 : nil
@@ -63,7 +63,7 @@ struct KlockanSetupView: View {
                 Picker("Variant", selection: $config.variant) {
                     ForEach(KlockanConfig.Variant.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Toggle("Finish on inner bull only", isOn: $config.innerBullOnly)
+                Toggle("Finish on Inner Bull Only", isOn: $config.innerBullOnly)
             } header: {
                 Text("Variant")
             } footer: {

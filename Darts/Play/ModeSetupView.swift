@@ -86,7 +86,7 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
                 if selectedPlayers.isEmpty {
                     Text("Tap players below to add them.").foregroundStyle(.secondary)
                 }
-                Toggle("Random order", isOn: $randomOrder)
+                Toggle("Random Order", isOn: $randomOrder)
             } header: {
                 Text("Players in Throw Order")
             } footer: {

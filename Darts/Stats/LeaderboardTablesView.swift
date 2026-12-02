@@ -20,7 +20,7 @@ struct LeaderboardTablesView: View {
     }
 
     static let categories: [Category] = [
-        Category(id: "matches", title: "Matches",
+        Category(id: "matches", title: "Games",
                  columns: ["matchesPlayed", "matchesWon", "matchWinPct"].map { item($0) }, main: 2),
         Category(id: "legs", title: "Legs", columns: ["legsPlayed", "legsWon", "legWinPct"].map { item($0) }, main: 2),
         Category(id: "darts", title: "Darts",
@@ -36,7 +36,7 @@ struct LeaderboardTablesView: View {
     private static let shortTitles: [String: String] = [
         "matchesPlayed": "Played", "matchesWon": "Won", "matchWinPct": "Win %",
         "legsPlayed": "Played", "legsWon": "Won", "legWinPct": "Win %",
-        "darts": "Total", "dartsPerMatch": "Per Match", "doublePct": "Double %", "triplePct": "Triple %",
+        "darts": "Total", "dartsPerMatch": "Per Game", "doublePct": "Double %", "triplePct": "Triple %",
         "avg": "3-Dart", "first9": "First 9", "highVisit": "Max", "highOut": "Max", "bestLeg": "Min Darts",
         "checkout": "Checkout %",
     ]

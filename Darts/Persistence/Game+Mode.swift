@@ -91,6 +91,21 @@ extension Game {
         return try decodedConfig()
     }
 
+    /// The shortest name of the game, for example "501" or "Cricket", for confirmations.
+    @MainActor var shortTitle: String {
+        switch mode {
+        case .x01: (try? decodedConfig() as X01Config).map { "\($0.startScore)" } ?? "X01"
+        case .some(let mode): mode.title
+        case nil: "unknown"
+        }
+    }
+
+    /// The title of the delete confirmation, for example "Delete the 501 game from 2 Dec (Anna and Erik)?".
+    @MainActor func deleteTitle(playerNames: [String]) -> String {
+        let date = createdAt.formatted(.dateTime.day().month(.abbreviated))
+        return "Delete the \(shortTitle) game from \(date) (\(playerNames.formatted(.list(type: .and))))?"
+    }
+
     /// A short title, for example "501 · Double Out · First to 3 legs" or "Cricket · 20 rounds".
     @MainActor var summaryTitle: String {
         switch mode {

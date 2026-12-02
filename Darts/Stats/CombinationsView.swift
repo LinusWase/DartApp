@@ -25,7 +25,7 @@ struct CombinationsView: View {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Toggle("Exact order", isOn: $exactOrder)
+                Toggle("Exact Order", isOn: $exactOrder)
             } footer: {
                 Text((exactOrder ? "Different orders are different combinations."
                       : "The order does not matter: 1 · 20 · 5 is the same as 20 · 5 · 1. Miss is 0, bounce-out is B.")
