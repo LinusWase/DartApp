@@ -246,7 +246,20 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         ]
         let records = PersonalRecords.detect(playerID: anna, analyses: games, calendar: utc)
         #expect(records.events.filter { $0.kind == .bestLeg }.isEmpty)
-        #expect(!records.current.contains { $0.kind == .bestLeg })
+        // The current bests keep the first values; the tie does not replace the earlier game.
+        let best = records.current.filter { $0.kind == .bestLeg }
+        #expect(best.map(\.startScore) == [41, 101] && best.map(\.value) == [2, 3])
+        #expect(best.allSatisfy { $0.previous == nil } && best[0].gameID == games[1].gameID)
+    }
+
+    @Test func currentHasFirstValuesAndTheLastSession() {
+        let first = x01(Array(repeating: s(1), count: 30), start: 901, date: day(0))
+        let records = PersonalRecords.detect(playerID: anna, analyses: [first], calendar: utc)
+        #expect(records.events.isEmpty, "First values are no events")
+        let session = records.current.first { $0.kind == .sessionAverage }
+        #expect(session?.value == 3 && session?.previous == nil && session?.gameID == first.gameID)
+        #expect(records.current.first { $0.kind == .highestVisit }?.value == 3)
+        #expect(!records.current.contains { $0.kind == .session180s }, "A count of 0 is no value")
     }
 
     @Test func firstTimeAchievements() throws {
@@ -335,9 +348,10 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         #expect(today.board.count(.triple(1)) == 1, "The board has all modes")
         #expect(today.board.numberAccuracy[1] == Proportion(successes: 2, attempts: 3))
         #expect(today.assumed?.segment == Proportion(successes: 2, attempts: 6))
-        // The first game sets the values. The second has a visit of 81 (T20 20 1), more than 60: a record.
-        // Its average does not count (fewer than 9 darts).
-        #expect(today.records.map(\.kind) == [.highestVisit] && today.records.first?.value == 81)
+        // The first game sets the values (game average 60, highest visit 60). The second has a visit of 81
+        // (T20 20 1): a record. Its average does not count (fewer than 9 darts).
+        #expect(today.records.map(\.kind) == [.gameAverage, .highestVisit])
+        #expect(today.records.last?.value == 81 && today.records.last?.previous == 60)
 
         let all = PlayerProfileReport.calculate(analyses: games, playerID: anna, period: .allTime, now: day(5),
                                                 calendar: utc, legacy: LegacyStatsTests.sample)

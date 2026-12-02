@@ -35,7 +35,8 @@ public enum RecordKind: String, Hashable, Sendable, CaseIterable {
     public var isPerStartScore: Bool { self == .gameAverage || self == .bestLeg }
 }
 
-/// The moment when a player set a record: the game, and the new value.
+/// The moment when a player set a record: the game, and the new value. In `PersonalRecords.best` it can also be
+/// the first value of a record (`previous` is `nil`).
 public struct RecordEvent: Hashable, Sendable {
     public var kind: RecordKind
     /// The value: an average, points, darts or a count. For a first-time achievement: the points (180, the checkout).
@@ -58,22 +59,12 @@ public struct RecordEvent: Hashable, Sendable {
 ///   sessions. A session can set a record more than one time, when its value gets better again.
 /// - Legacy data never counts.
 public struct PersonalRecords: Hashable, Sendable {
+    /// The new records and the achievements, in date order.
     public var events: [RecordEvent]
-
-    /// The current best of each record (and each start score), in `RecordKind` order.
-    public var current: [RecordEvent] {
-        var best: [String: RecordEvent] = [:]
-        var order: [String] = []
-        for event in events {
-            let key = "\(event.kind.rawValue)-\(event.startScore ?? 0)"
-            if best[key] == nil { order.append(key) }
-            best[key] = event
-        }
-        return order.compactMap { best[$0] }.sorted {
-            let a = RecordKind.allCases.firstIndex(of: $0.kind)!, b = RecordKind.allCases.firstIndex(of: $1.kind)!
-            return a != b ? a < b : ($0.startScore ?? 0) < ($1.startScore ?? 0)
-        }
-    }
+    /// The current best of each record (and each start score), in `RecordKind` order. Unlike `events`, this
+    /// includes a first value that no later game beat (then `previous` is `nil`). Session records include the
+    /// running session.
+    public var current: [RecordEvent]
 
     /// The records that one game set.
     public func events(in gameID: UUID) -> [RecordEvent] { events.filter { $0.gameID == gameID } }
@@ -91,13 +82,23 @@ public struct PersonalRecords: Hashable, Sendable {
             }
             detector.add(game: game, player: player, x01: x01)
         }
-        return PersonalRecords(events: detector.events)
+        detector.endSession()
+        let order = RecordKind.allCases
+        let current = detector.bestEvents.values.sorted {
+            let a = order.firstIndex(of: $0.kind)!, b = order.firstIndex(of: $1.kind)!
+            return a != b ? a < b : ($0.startScore ?? 0) < ($1.startScore ?? 0)
+        }
+        return PersonalRecords(events: detector.events, current: current)
     }
 
     /// The running state of the detection.
     private struct Detector {
         var events: [RecordEvent] = []
         var best: [String: Double] = [:]
+        /// The event of the current best value of each record, also of a first value.
+        var bestEvents: [String: RecordEvent] = [:]
+        /// The last game of the running session: the game of a session record.
+        var sessionGame: GameAnalysis?
         // The running session.
         var sessionPoints = 0, sessionDarts = 0, session180s = 0, session100s = 0
         // The best final values of the earlier sessions, and the best value that the current session already reported.
@@ -109,15 +110,18 @@ public struct PersonalRecords: Hashable, Sendable {
 
         mutating func record(_ kind: RecordKind, _ value: Double, game: GameAnalysis, startScore: Int? = nil) {
             let key = "\(kind.rawValue)-\(startScore ?? 0)"
+            let event = RecordEvent(kind: kind, value: value, previous: best[key], gameID: game.gameID, date: game.date,
+                                    startScore: startScore)
             guard let old = best[key] else {
                 best[key] = value
+                bestEvents[key] = event
                 return
             }
             let better = kind.lowerIsBetter ? value < old : value > old
             guard better else { return }
             best[key] = value
-            events.append(RecordEvent(kind: kind, value: value, previous: old, gameID: game.gameID, date: game.date,
-                                      startScore: startScore))
+            bestEvents[key] = event
+            events.append(event)
         }
 
         mutating func add(game: GameAnalysis, player: PlayerGameAnalysis, x01: X01Counters) {
@@ -133,12 +137,12 @@ public struct PersonalRecords: Hashable, Sendable {
             let complete = player.x01Visits.filter { $0.isComplete && !$0.isBust }
             if !had180, complete.contains(where: { $0.points == 180 }) {
                 had180 = true
-                events.append(RecordEvent(kind: .first180, value: 180, gameID: game.gameID, date: game.date))
+                achievement(RecordEvent(kind: .first180, value: 180, gameID: game.gameID, date: game.date))
             }
             if !had100Checkout, x01.highestCheckout >= 100 {
                 had100Checkout = true
-                events.append(RecordEvent(kind: .first100Checkout, value: Double(x01.highestCheckout),
-                                          gameID: game.gameID, date: game.date))
+                achievement(RecordEvent(kind: .first100Checkout, value: Double(x01.highestCheckout),
+                                        gameID: game.gameID, date: game.date))
             }
 
             // Streaks over all games in order. A run compares with the best run that ended before this game.
@@ -157,6 +161,7 @@ public struct PersonalRecords: Hashable, Sendable {
             bestLegRun = bestLeg
 
             // The running session.
+            sessionGame = game
             sessionPoints += x01.points
             sessionDarts += x01.darts
             session180s += complete.filter { $0.points == 180 }.count
@@ -172,6 +177,11 @@ public struct PersonalRecords: Hashable, Sendable {
         /// Without an earlier run (`base` is `nil` or 0) the run only sets the value to beat. One event for each game.
         mutating func streak(_ run: Int, base: Int?, best: inout Int?, _ kind: RecordKind, game: GameAnalysis) {
             guard run > 0 else { return }
+            if run > best ?? 0 {
+                bestEvents[kind.rawValue + "-0"] = RecordEvent(kind: kind, value: Double(run),
+                                                               previous: base.flatMap { $0 > 0 ? Double($0) : nil },
+                                                               gameID: game.gameID, date: game.date)
+            }
             best = max(best ?? 0, run)
             guard let base, base > 0, run > base else { return }
             if let index = events.lastIndex(where: { $0.kind == kind && $0.gameID == game.gameID }) {
@@ -191,6 +201,12 @@ public struct PersonalRecords: Hashable, Sendable {
             events.append(RecordEvent(kind: kind, value: value, previous: earlier, gameID: game.gameID, date: game.date))
         }
 
+        /// A first-time achievement: an event, and its value in `bestEvents`.
+        mutating func achievement(_ event: RecordEvent) {
+            events.append(event)
+            bestEvents[event.kind.rawValue + "-0"] = event
+        }
+
         /// Ends the running session: its final values become the values to beat.
         /// A count of 0 is no value (a session without a 180 does not set "most 180s").
         mutating func endSession() {
@@ -204,10 +220,18 @@ public struct PersonalRecords: Hashable, Sendable {
             session180s = 0
             session100s = 0
             reported = [:]
+            sessionGame = nil
         }
 
+        /// Keeps the final value of a session if it is the best. The record belongs to the last game of the session.
         private mutating func update(_ kind: RecordKind, _ value: Double) {
-            bestSession[kind] = max(bestSession[kind] ?? value, value)
+            let earlier = bestSession[kind]
+            guard value > earlier ?? -.infinity else { return }
+            bestSession[kind] = value
+            if let game = sessionGame {
+                bestEvents[kind.rawValue + "-0"] = RecordEvent(kind: kind, value: value, previous: earlier,
+                                                               gameID: game.gameID, date: game.date)
+            }
         }
     }
 }
