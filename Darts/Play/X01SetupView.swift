@@ -2,19 +2,21 @@ import DartsCore
 import SwiftData
 import SwiftUI
 
-/// The X01 setup: start score, rules and match format, then the common player section.
+/// The X01 setup: the start score, the players, then the rules and the format under "More Options".
 struct X01SetupView: View {
     let onStart: (X01Config, [UUID]) -> Void
 
     var body: some View {
         ModeSetupView(modeID: X01State.modeID, title: "X01", defaultConfig: X01Config(), summary: \.summary,
                       onStart: onStart) { config in
-            X01Options(config: config)
+            X01StartScore(config: config)
+        } moreOptions: { config in
+            X01MoreOptions(config: config)
         }
     }
 }
 
-private struct X01Options: View {
+private struct X01StartScore: View {
     @Binding var config: X01Config
     @State private var customChosen = false
 
@@ -40,22 +42,6 @@ private struct X01Options: View {
             }
         }
 
-        Section("Rules") {
-            Picker("In", selection: $config.inRule) {
-                ForEach(InRule.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            Picker("Out", selection: $config.outRule) {
-                ForEach(OutRule.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-        }
-
-        Section("Format") {
-            MatchTargetEditor(title: "Legs", unit: "leg", target: $config.format.legs)
-            Toggle("Play sets", isOn: useSets.animation())
-            if config.format.sets != nil {
-                MatchTargetEditor(title: "Sets", unit: "set", target: setsBinding)
-            }
-        }
     }
 
     private var scoreChoice: Binding<Int> {
@@ -69,6 +55,44 @@ private struct X01Options: View {
                 config.startScore = value
             }
         }
+    }
+
+}
+
+/// The in and out rules and the match format. Most games use the remembered values.
+private struct X01MoreOptions: View {
+    @Binding var config: X01Config
+    @AppStorage(SettingsKeys.setup(X01State.modeID, "moreOptionsExpanded")) private var isExpanded = false
+
+    var body: some View {
+        Section {
+            DisclosureGroup(isExpanded: $isExpanded.animation()) {
+                Picker("In", selection: $config.inRule) {
+                    ForEach(InRule.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Out", selection: $config.outRule) {
+                    ForEach(OutRule.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                MatchTargetEditor(title: "Legs", unit: "leg", target: $config.format.legs)
+                Toggle("Play Sets", isOn: useSets.animation())
+                if config.format.sets != nil {
+                    MatchTargetEditor(title: "Sets", unit: "set", target: setsBinding)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("More Options")
+                    Text(rulesSummary).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Rules and Format")
+        }
+    }
+
+    /// For example "Straight In · Double Out · First to 3 legs".
+    private var rulesSummary: String {
+        [config.inRule.title + " In", config.outRule.title + " Out", config.format.legs.summary(unit: "leg")]
+            .joined(separator: " · ") + (config.format.sets.map { " · " + $0.summary(unit: "set") } ?? "")
     }
 
     private var useSets: Binding<Bool> {

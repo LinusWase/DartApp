@@ -5,6 +5,8 @@ import SwiftUI
 struct PlayerEditorView: View {
     /// The player to change, or `nil` to add a new player.
     let player: Player?
+    /// Called with a new player after the save. Not called for a changed player.
+    var onCreate: ((Player) -> Void)?
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -96,11 +98,12 @@ struct PlayerEditorView: View {
             player.name = trimmedName
             player.emoji = storedEmoji
             player.colorName = colorName
-        } else {
-            context.insert(Player(name: trimmedName, colorName: colorName, emoji: storedEmoji))
         }
+        let created = player == nil ? Player(name: trimmedName, colorName: colorName, emoji: storedEmoji) : nil
+        if let created { context.insert(created) }
         do {
             try context.save()
+            if let created { onCreate?(created) }
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

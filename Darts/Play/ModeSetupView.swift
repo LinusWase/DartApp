@@ -2,14 +2,19 @@ import DartsCore
 import SwiftData
 import SwiftUI
 
-/// The common setup screen of all modes: the mode options, the players in throw order and Start.
-/// The screen remembers the last used configuration, players and random order for each mode.
-struct ModeSetupView<Config: GameConfig, Options: View>: View {
+/// The common setup screen of all modes: the main options, the players in throw order, the other
+/// options ("More Options") and Start. The screen remembers the last used configuration, players and
+/// random order for each mode. The players who played most in the last 30 days show first.
+struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View {
     let title: String
     let mode: GameMode?
     let summary: (Config) -> String
     let onStart: (Config, [UUID]) -> Void
     @ViewBuilder let options: (Binding<Config>) -> Options
+    /// The options that most games do not change. They show after the players.
+    @ViewBuilder let moreOptions: (Binding<Config>) -> MoreOptions
+
+    @Environment(\.modelContext) private var context
 
     @Query(filter: #Predicate<Player> { !$0.isArchived }, sort: \Player.createdAt) private var players: [Player]
     @AppStorage private var storedConfig: Data
@@ -21,17 +26,21 @@ struct ModeSetupView<Config: GameConfig, Options: View>: View {
     @State private var didLoad = false
     @State private var showNewPlayer = false
     @State private var showRules = false
+    /// The number of games of each player in the last 30 days, for the order of "Add Players".
+    @State private var recentGameCounts: [UUID: Int] = [:]
 
     /// The supported number of players in all modes.
     static var playerRange: ClosedRange<Int> { 1...8 }
 
     init(modeID: String, title: String, defaultConfig: Config, summary: @escaping (Config) -> String,
-         onStart: @escaping (Config, [UUID]) -> Void, @ViewBuilder options: @escaping (Binding<Config>) -> Options) {
+         onStart: @escaping (Config, [UUID]) -> Void, @ViewBuilder options: @escaping (Binding<Config>) -> Options,
+         @ViewBuilder moreOptions: @escaping (Binding<Config>) -> MoreOptions) {
         self.title = title
         self.mode = GameMode(rawValue: modeID)
         self.summary = summary
         self.onStart = onStart
         self.options = options
+        self.moreOptions = moreOptions
         _config = State(initialValue: defaultConfig)
         _storedConfig = AppStorage(wrappedValue: Data(), SettingsKeys.setup(modeID, "lastConfig"))
         _storedPlayers = AppStorage(wrappedValue: Data(), SettingsKeys.setup(modeID, "lastPlayers"))
@@ -43,7 +52,13 @@ struct ModeSetupView<Config: GameConfig, Options: View>: View {
         return selectedIDs.compactMap { byID[$0] }
     }
 
-    private var availablePlayers: [Player] { players.filter { !selectedIDs.contains($0.id) } }
+    /// The players who are not selected: the most games in the last 30 days first, then in creation order.
+    private var availablePlayers: [Player] {
+        players.enumerated()
+            .filter { !selectedIDs.contains($0.element.id) }
+            .sorted { (recentGameCounts[$0.element.id] ?? 0, -$0.offset) > (recentGameCounts[$1.element.id] ?? 0, -$1.offset) }
+            .map(\.element)
+    }
 
     private var canStart: Bool { config.isValid && Self.playerRange.contains(selectedPlayers.count) }
 
@@ -98,15 +113,18 @@ struct ModeSetupView<Config: GameConfig, Options: View>: View {
                 }
                 Button("New Player…", systemImage: "person.badge.plus") { showNewPlayer = true }
             }
+
+            moreOptions($config)
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
                 Text(summary(config)).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 Button(action: start) {
-                    Text("Start").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    Text(startTitle).font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!canStart)
+                .accessibilityIdentifier("Start")
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -114,7 +132,12 @@ struct ModeSetupView<Config: GameConfig, Options: View>: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showNewPlayer) { PlayerEditorView(player: nil) }
+        .sheet(isPresented: $showNewPlayer) {
+            // A new player is selected at once.
+            PlayerEditorView(player: nil) { player in
+                if selectedPlayers.count < Self.playerRange.upperBound { selectedIDs.append(player.id) }
+            }
+        }
         .toolbar {
             if mode != nil {
                 ToolbarItem(placement: .primaryAction) {
@@ -126,6 +149,29 @@ struct ModeSetupView<Config: GameConfig, Options: View>: View {
             if let mode { RulesView(mode: mode) }
         }
         .onAppear(perform: loadLastSettings)
+        .task { recentGameCounts = loadRecentGameCounts() }
+    }
+
+    /// "Start · 3 Players", or "Start" without players.
+    private var startTitle: String {
+        switch selectedPlayers.count {
+        case 0: "Start"
+        case 1: "Start · 1 Player"
+        case let count: "Start · \(count) Players"
+        }
+    }
+
+    /// Reads only the player IDs of the games of the last 30 days.
+    private func loadRecentGameCounts() -> [UUID: Int] {
+        let since = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .distantPast
+        var descriptor = FetchDescriptor<Game>(predicate: #Predicate { $0.createdAt > since })
+        descriptor.propertiesToFetch = [\.playerIDs]
+        let games = (try? context.fetch(descriptor)) ?? []
+        var counts: [UUID: Int] = [:]
+        for ids in games.map(\.playerIDs) {
+            for id in ids { counts[id, default: 0] += 1 }
+        }
+        return counts
     }
 
     private func loadLastSettings() {
@@ -145,5 +191,14 @@ struct ModeSetupView<Config: GameConfig, Options: View>: View {
         storedConfig = (try? JSONEncoder().encode(config)) ?? Data()
         storedPlayers = (try? JSONEncoder().encode(ids)) ?? Data()
         onStart(config, randomOrder ? ids.shuffled() : ids)
+    }
+}
+
+extension ModeSetupView where MoreOptions == EmptyView {
+    /// A setup without "More Options".
+    init(modeID: String, title: String, defaultConfig: Config, summary: @escaping (Config) -> String,
+         onStart: @escaping (Config, [UUID]) -> Void, @ViewBuilder options: @escaping (Binding<Config>) -> Options) {
+        self.init(modeID: modeID, title: title, defaultConfig: defaultConfig, summary: summary, onStart: onStart,
+                  options: options, moreOptions: { _ in EmptyView() })
     }
 }
