@@ -1,19 +1,26 @@
 import SwiftData
 import SwiftUI
 
+/// The tabs of the app.
+enum AppTab: Hashable {
+    case play, players, stats, history, settings
+}
+
 /// The tab bar of the app.
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @State private var statsStore = StatsStore()
+    @State private var selectedTab = AppTab.play
 
     var body: some View {
-        TabView {
-            Tab("Play", systemImage: "target") { PlayView() }
-            Tab("Players", systemImage: "person.2") { PlayersView() }
-            Tab("Stats", systemImage: "chart.bar") { StatsView() }
-            Tab("History", systemImage: "clock") { HistoryView() }
-            Tab("Settings", systemImage: "gearshape") { SettingsView() }
+        TabView(selection: $selectedTab) {
+            Tab("Play", systemImage: "target", value: AppTab.play) { PlayView() }
+            Tab("Players", systemImage: "person.2", value: AppTab.players) { PlayersView() }
+            Tab("Stats", systemImage: "chart.bar", value: AppTab.stats) { StatsView() }
+            Tab("History", systemImage: "clock", value: AppTab.history) { HistoryView() }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsView() }
         }
+        .environment(\.selectTab, EnvironmentAction { selectedTab = $0 })
         .environment(statsStore)
         .task {
             // Prepare the statistics in the background soon after launch, so that the Stats tab is ready.
@@ -21,6 +28,11 @@ struct RootView: View {
             await statsStore.refreshIfNeeded(container: context.container)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Selects a tab, for example from an empty state.
+    @Entry var selectTab: EnvironmentAction<AppTab>?
 }
 
 /// A placeholder for a tab of a later phase.

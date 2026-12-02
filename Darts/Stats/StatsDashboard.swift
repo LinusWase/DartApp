@@ -73,6 +73,8 @@ struct StatsDashboard: View {
     var isLoading = false
     /// For example "vs last week", or `nil` for all time.
     var comparisonTitle: String?
+    /// Sets the period to All Time. The "No Games" state offers it when the period is not All Time.
+    var onShowAllTime: (() -> Void)?
 
     @Query private var allPlayers: [Player]
 
@@ -110,8 +112,15 @@ struct StatsDashboard: View {
             }
         } else if report.players.allSatisfy({ $0.gamesPlayed == 0 }) {
             Section {
-                ContentUnavailableView("No Games", systemImage: "chart.bar",
-                                       description: Text("There are no completed games for this filter."))
+                ContentUnavailableView {
+                    Label("No Games", systemImage: "chart.bar")
+                } description: {
+                    Text("There are no completed games for this filter.")
+                } actions: {
+                    if let onShowAllTime, filter.period != nil {
+                        Button("Show All Time", action: onShowAllTime).buttonStyle(.borderedProminent)
+                    }
+                }
             }
         } else {
             keyNumbers(report)
@@ -123,6 +132,9 @@ struct StatsDashboard: View {
                         Text("Month").tag(StatsEngine.Granularity.month)
                     }
                     .pickerStyle(.segmented)
+                    if let takeaway = timelineTakeaway(report.timeline) {
+                        Text(takeaway).font(.subheadline.weight(.semibold))
+                    }
                     TimelineChart(points: report.timeline, names: names, valueTitle: timelineTitle)
                 } header: {
                     Text(timelineTitle + " over Time")
@@ -193,6 +205,29 @@ struct StatsDashboard: View {
         let text = difference == 0 ? "No change" : (difference > 0 ? "▲ " : "▼ ") + StatItem.format(abs(difference), item.format)
         let isBetter: Bool? = difference == 0 ? nil : (difference > 0) == item.higherIsBetter
         return StatCard.Change(text: text + " " + comparisonTitle, isBetter: isBetter)
+    }
+
+    /// The main message of the timeline. One player: the trend of the later half against the earlier half.
+    /// More players: the best player on average.
+    private func timelineTakeaway(_ points: [StatsEngine.TimelinePoint]) -> String? {
+        let higherIsBetter = filter.gameType != .klockan
+        let format: StatItem.Format = .decimal
+        let byPlayer = Dictionary(grouping: points, by: \.playerID)
+        func mean(_ values: some Collection<Double>) -> Double { values.reduce(0, +) / Double(max(values.count, 1)) }
+        if byPlayer.count == 1, let series = byPlayer.values.first {
+            let values = series.sorted { $0.date < $1.date }.map(\.value)
+            guard values.count >= 4 else { return nil }
+            let difference = mean(values.suffix(values.count / 2)) - mean(values.prefix(values.count / 2))
+            if abs(difference) < 0.005 { return "\(timelineTitle) is steady" }
+            let isBetter = (difference > 0) == higherIsBetter
+            return "\(timelineTitle) is " + (difference > 0 ? "up " : "down ") + StatItem.format(abs(difference), format)
+                + (isBetter ? ": better in the later half" : ": worse in the later half")
+        }
+        let means = byPlayer.mapValues { mean($0.map(\.value)) }
+        guard let best = (higherIsBetter ? means.max { $0.value < $1.value } : means.min { $0.value < $1.value }) else {
+            return nil
+        }
+        return "Best: \(names.name(best.key)), " + StatItem.format(best.value, format) + " on average"
     }
 
     private var timelineTitle: String {

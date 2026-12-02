@@ -192,7 +192,8 @@ struct StatsView: View {
                 }
                 StatsDashboard(filter: filter, report: model.currentReport,
                                granularity: chosenGranularity($granularity, chosen: $granularityChosen),
-                               isLoading: !store.hasLoaded, comparisonTitle: values.period.comparisonTitle)
+                               isLoading: !store.hasLoaded, comparisonTitle: values.period.comparisonTitle,
+                               onShowAllTime: { values.period = .allTime })
             }
             .navigationTitle("Stats")
             .refreshable { await store.refreshIfNeeded(container: context.container) }
@@ -337,7 +338,7 @@ struct PlayerStatsView: View {
             StatsDashboard(filter: filter, report: model.currentReport,
                            granularity: chosenGranularity($granularity, chosen: $granularityChosen),
                            showsLeaderboard: false, isLoading: !store.hasLoaded,
-                           comparisonTitle: values.period.comparisonTitle)
+                           comparisonTitle: values.period.comparisonTitle, onShowAllTime: { values.period = .allTime })
         }
         .sheet(isPresented: $showFilters) {
             StatsFilterSheet(values: $values, x01StartScores: store.x01StartScores,

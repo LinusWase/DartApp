@@ -203,9 +203,18 @@ struct LeaderboardView: View {
             Section {
                 ForEach(Array(ranked.enumerated()), id: \.element.playerID) { index, stats in
                     HStack(spacing: 12) {
-                        Text("\(index + 1)").font(.headline.monospacedDigit()).frame(width: 28, alignment: .leading)
+                        Group {
+                            if index == 0 {
+                                Image(systemName: "crown.fill").foregroundStyle(Color.accentColor)
+                                    .accessibilityLabel("Leader")
+                            } else {
+                                Text("\(index + 1)").font(.headline.monospacedDigit())
+                            }
+                        }
+                        .frame(width: 28, alignment: .leading)
                         PlayerAvatarView(player: names.snapshot(stats.playerID), size: 28)
-                        Text(names.name(stats.playerID))
+                        Text(names.name(stats.playerID)).lineLimit(1).truncationMode(.middle)
+                            .fontWeight(index == 0 ? .bold : .regular)
                         Spacer()
                         VStack(alignment: .trailing) {
                             Text(item.text(for: stats)).font(.headline.monospacedDigit())

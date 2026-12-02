@@ -11,6 +11,7 @@ struct HistoryView: View {
     @State private var activeGame: ActiveGame?
     @State private var errorMessage: String?
     @State private var path: [UUID] = []
+    @Environment(\.selectTab) private var selectTab
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -29,8 +30,15 @@ struct HistoryView: View {
             }
             .overlay {
                 if games.isEmpty {
-                    ContentUnavailableView("No Games", systemImage: "clock",
-                                           description: Text("Played games show here."))
+                    ContentUnavailableView {
+                        Label("No Games", systemImage: "clock")
+                    } description: {
+                        Text("Played games show here.")
+                    } actions: {
+                        if let selectTab {
+                            Button("Start a Game") { selectTab(.play) }.buttonStyle(.borderedProminent)
+                        }
+                    }
                 }
             }
             .navigationTitle("History")

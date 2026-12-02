@@ -145,6 +145,10 @@ private struct KeyStyle: ButtonStyle {
     /// A target of the mode. The key keeps a border also while DOUBLE or TRIPLE is on.
     var isTarget = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// With Increase Contrast, the key fills are stronger and each key has a border.
+    private var isHighContrast: Bool { contrast == .increased }
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -154,6 +158,8 @@ private struct KeyStyle: ButtonStyle {
             .overlay {
                 if isTarget {
                     shape.strokeBorder(Color.accentColor, lineWidth: 2)
+                } else if isHighContrast {
+                    shape.strokeBorder(Color.primary.opacity(0.5), lineWidth: 1)
                 }
             }
             .opacity(isEnabled ? 1 : 0.35)
@@ -173,8 +179,8 @@ private struct KeyStyle: ButtonStyle {
     private var background: AnyShapeStyle {
         switch kind {
         case .plain: AnyShapeStyle(.fill.secondary)
-        case .highlighted: AnyShapeStyle(Color.accentColor.opacity(0.15))
-        case .tinted(let color): AnyShapeStyle(color.opacity(0.16))
+        case .highlighted: AnyShapeStyle(Color.accentColor.opacity(isHighContrast ? 0.3 : 0.15))
+        case .tinted(let color): AnyShapeStyle(color.opacity(isHighContrast ? 0.3 : 0.16))
         case .filled(let color): AnyShapeStyle(color)
         }
     }

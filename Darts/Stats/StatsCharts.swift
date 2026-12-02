@@ -16,6 +16,8 @@ struct TimelineChart: View {
             ForEach(points, id: \.self) { point in
                 LineMark(x: .value("Date", point.date), y: .value(valueTitle, point.value))
                     .foregroundStyle(by: .value("Player", names.name(point.playerID)))
+                    .accessibilityLabel("\(names.name(point.playerID)), \(point.date.formatted(date: .abbreviated, time: .omitted))")
+                    .accessibilityValue(StatItem.format(point.value, format))
                     // Straight lines: a smooth curve overshoots when several games have almost the same date.
                     .interpolationMethod(.linear)
                 PointMark(x: .value("Date", point.date), y: .value(valueTitle, point.value))
@@ -41,6 +43,8 @@ struct TimelineChart: View {
         }
         .chartXSelection(value: $selectedDate)
         .chartLegend(position: .bottom)
+        .chartXAxisLabel("Date")
+        .chartYAxisLabel(valueTitle)
         .frame(height: 220)
         .animation(.snappy, value: points)
         .accessibilityLabel("\(valueTitle) over time")
@@ -88,6 +92,8 @@ struct SegmentDistributionChart: View {
                 ForEach(bars(stats)) { bar in
                     BarMark(x: .value("Number", bar.number), y: .value("Hits", bar.count))
                         .foregroundStyle(by: .value("Type", bar.kind))
+                        .accessibilityLabel("\(bar.kind) \(bar.number)")
+                        .accessibilityValue("\(bar.count) hits")
                         .opacity(selectedNumber == nil || selectedNumber == bar.number ? 1 : 0.4)
                 }
             }
@@ -105,6 +111,8 @@ struct SegmentDistributionChart: View {
             }
             .chartXSelection(value: $selectedNumber)
             .chartLegend(position: .bottom)
+            .chartXAxisLabel("Number")
+            .chartYAxisLabel("Hits")
             .frame(height: 200)
             Text(summary(stats))
                 .font(.footnote.monospacedDigit())

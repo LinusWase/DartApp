@@ -107,15 +107,27 @@ struct LeaderboardTablesView: View {
             }
             Divider()
             ForEach(Array(ranked(category).enumerated()), id: \.element.playerID) { rank, stats in
+                // The leader of the sort column is bold, in the accent colour, with a crown.
+                let isLeader = rank == 0 && category.columns[sortColumn].value(stats) != nil
                 GridRow {
-                    Text("\(rank + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    Group {
+                        if isLeader {
+                            Image(systemName: "crown.fill").font(.caption).foregroundStyle(Color.accentColor)
+                                .accessibilityLabel("Leader")
+                        } else {
+                            Text("\(rank + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
                     HStack(spacing: 6) {
                         PlayerAvatarView(player: names.snapshot(stats.playerID), size: 22)
-                        Text(names.name(stats.playerID)).lineLimit(1)
+                        Text(names.name(stats.playerID)).lineLimit(1).truncationMode(.middle)
+                            .fontWeight(isLeader ? .bold : .regular)
+                            .frame(maxWidth: 140, alignment: .leading)
                     }
                     ForEach(category.columns.indices, id: \.self) { index in
                         Text(category.columns[index].text(for: stats))
                             .font(.subheadline.monospacedDigit().weight(index == sortColumn ? .semibold : .regular))
+                            .foregroundStyle(isLeader && index == sortColumn ? Color.accentColor : Color.primary)
                     }
                 }
                 .accessibilityElement(children: .combine)
