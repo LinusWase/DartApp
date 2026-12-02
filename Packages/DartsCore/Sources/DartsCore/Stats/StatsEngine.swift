@@ -81,7 +81,7 @@ public enum StatsEngine {
     }
 
     /// The value of the chart for a mode: X01 3-dart average, Cricket MPR, Shanghai score,
-    /// Klockan darts to finish. `nil` for all modes together.
+    /// Klockan darts to finish, Treben visit average. `nil` for all modes together.
     public static func timeline(_ analyses: [GameAnalysis], filter: StatsFilter, granularity: Granularity,
                                 calendar: Calendar = .current) -> [TimelinePoint] {
         guard filter.gameType.modeID != nil else { return [] }
@@ -121,6 +121,7 @@ public enum StatsEngine {
         case CricketState.modeID: stats.marksPerRound
         case ShanghaiState.modeID: stats.shanghaiAverageScore
         case KlockanState.modeID: stats.klockanAverageDarts
+        case TrebenState.modeID: stats.trebenVisitAverage
         default: nil
         }
     }

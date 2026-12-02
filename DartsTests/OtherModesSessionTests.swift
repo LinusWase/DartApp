@@ -4,7 +4,7 @@ import SwiftData
 import Testing
 @testable import Darts
 
-/// The shared game session with the Cricket, Shanghai and Klockan engines.
+/// The shared game session with the Cricket, Shanghai, Klockan and Treben engines.
 @MainActor
 @Suite struct OtherModesSessionTests {
     let container: ModelContainer
@@ -66,6 +66,24 @@ import Testing
         #expect(again.state == session.state)
     }
 
+    @Test func trebenKnockOutCompletesTheGame() throws {
+        let session = try GameSession<TrebenState>.start(config: TrebenConfig(lives: 1), playerIDs: ids, context: context)
+        #expect(session.game.modeRaw == "treben")
+        for dart: Segment in [.triple(20), .miss, .miss, .single(1), .miss, .miss] { session.throwDart(dart) }
+        #expect(session.state.winnerIndices == [0])
+        #expect(session.game.status == .completed)
+        #expect(session.game.winnerIDs == [ids[0]])
+        #expect(try reload(session).state == session.state)
+        session.undo()
+        #expect(session.game.status == .inProgress)
+        let loaded = try ActiveGame(game: session.game, context: ModelContext(container))
+        guard case .treben(let again) = loaded else {
+            Issue.record("Wrong mode")
+            return
+        }
+        #expect(again.state == session.state)
+    }
+
     @Test func sessionRejectsWrongMode() throws {
         let session = try GameSession<ShanghaiState>.start(config: ShanghaiConfig(), playerIDs: ids, context: context)
         #expect(throws: GameDataError.self) { try GameSession<CricketState>(game: session.game, context: context) }
@@ -76,6 +94,8 @@ import Testing
         #expect(CricketConfig(cutThroat: true, roundLimit: nil).summary == "Cricket · Cut-throat · No round limit")
         #expect(ShanghaiConfig(rounds: 20).summary == "Shanghai · 20 rounds")
         #expect(KlockanConfig().summary == "Klockan")
+        #expect(TrebenConfig().summary == "Treben · 3 lives")
+        #expect(TrebenConfig(lives: 1).summary == "Treben · 1 life")
         #expect(KlockanConfig(variant: .doublesOnly).summary == "Klockan · Doubles only")
     }
 }

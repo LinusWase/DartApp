@@ -75,7 +75,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             guard hapticsEnabled else { return nil }
             return switch new.kind {
             case .dart, .undo: .impact(weight: .light)
-            case .bust: .error
+            case .bust, .lifeLost, .knockedOut: .error
             case .legWon, .setWon, .playerFinished, .placed, .matchWon: .success
             }
         }
@@ -140,6 +140,10 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             return turnChanged(feedback) ? GameMessage(id: id, text: "Next: \(next)", style: .info) : nil
         case .playerFinished:
             return GameMessage(id: id, text: "\(thrower) finished · Next: \(next)", style: .info)
+        case .lifeLost:
+            return GameMessage(id: id, text: "\(thrower) loses a life · Next: \(next)", style: .lifeLost)
+        case .knockedOut:
+            return GameMessage(id: id, text: "\(thrower) is out · Next: \(next)", style: .lifeLost)
         case .legWon, .setWon, .placed, .matchWon:
             // The leg-won message and the result screen show these.
             return nil
@@ -154,6 +158,8 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         let text: String? = switch feedback.kind {
         case .playerFinished: "\(thrower) finished. The round continues. \(next) to throw."
         case .bust: "Bust. " + (bustDetail.map { "\($0). " } ?? "") + "\(next) to throw."
+        case .lifeLost: "\(thrower) loses a life. \(next) to throw."
+        case .knockedOut: "\(thrower) is out. \(next) to throw."
         case .legWon: "Leg won. \(next) starts the next leg."
         case .setWon: "Set won. \(next) starts the next set."
         case .matchWon: session.state.winnerIndices.count > 1
@@ -195,7 +201,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
 
 /// A short message on the game screen.
 struct GameMessage: Equatable {
-    enum Style { case info, bust, undo }
+    enum Style { case info, bust, lifeLost, undo }
     var id: Int
     var text: String
     var style: Style
@@ -212,7 +218,7 @@ struct GameMessageView: View {
             .minimumScaleFactor(0.7)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .foregroundStyle(message.style == .bust ? Color.white : Color.primary)
+            .foregroundStyle(message.style == .bust || message.style == .lifeLost ? Color.white : Color.primary)
             .background(background, in: Capsule())
             .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
             // VoiceOver gets an announcement for the short messages. The leg-won message stays, so it is readable.
@@ -223,6 +229,7 @@ struct GameMessageView: View {
         switch message.style {
         case .info: message.id == -1 ? "flag.checkered" : "arrow.right.circle.fill"
         case .bust: "xmark.octagon.fill"
+        case .lifeLost: "heart.slash.fill"
         case .undo: "arrow.uturn.backward"
         }
     }
@@ -230,7 +237,7 @@ struct GameMessageView: View {
     private var background: AnyShapeStyle {
         switch message.style {
         case .info: AnyShapeStyle(.regularMaterial)
-        case .bust: AnyShapeStyle(Color.red)
+        case .bust, .lifeLost: AnyShapeStyle(Color.red)
         case .undo: AnyShapeStyle(.regularMaterial)
         }
     }
@@ -451,6 +458,7 @@ struct ActiveGameView: View {
         case .cricket(let session): CricketGameView(session: session, onClose: onClose)
         case .shanghai(let session): ShanghaiGameView(session: session, onClose: onClose)
         case .klockan(let session): KlockanGameView(session: session, onClose: onClose)
+        case .treben(let session): TrebenGameView(session: session, onClose: onClose)
         }
     }
 }

@@ -236,6 +236,7 @@ struct StatsDashboard: View {
         case .cricket: "MPR"
         case .shanghai: "Average Score"
         case .klockan: "Darts to Finish"
+        case .treben: "Visit Average"
         case .all: ""
         }
     }
@@ -246,7 +247,7 @@ struct StatsDashboard: View {
         case .cricket: "Marks per Target"
         case .shanghai: "Hit % per Number"
         case .klockan: "Hit % per Target"
-        case .all: nil
+        case .treben, .all: nil
         }
     }
 }

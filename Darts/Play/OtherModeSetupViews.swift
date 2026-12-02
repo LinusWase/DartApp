@@ -75,6 +75,30 @@ struct KlockanSetupView: View {
     }
 }
 
+/// The Treben setup: the lives and the rule for equal scores.
+struct TrebenSetupView: View {
+    let onStart: (TrebenConfig, [UUID]) -> Void
+
+    var body: some View {
+        ModeSetupView(modeID: TrebenState.modeID, title: "Treben", defaultConfig: TrebenConfig(),
+                      summary: \.summary, onStart: onStart) { $config in
+            Section {
+                Stepper(config.lives == 1 ? "1 life" : "\(config.lives) lives", value: $config.lives,
+                        in: TrebenConfig.livesRange)
+                Toggle("Equal Is Enough from 100", isOn: $config.equalIsEnoughFrom100)
+            } header: {
+                Text("Lives")
+            } footer: {
+                Text("Score more than the player before you, or lose a life. "
+                     + (config.equalIsEnoughFrom100
+                        ? "When the score to beat is 100 or more, an equal score is enough."
+                        : "An equal score always loses a life.")
+                     + " The last player with lives wins.")
+            }
+        }
+    }
+}
+
 #Preview {
     NavigationStack {
         CricketSetupView { _, _ in }

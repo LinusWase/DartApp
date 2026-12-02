@@ -109,6 +109,22 @@ struct RulesView: View {
                 "All players who finish in that round share the place, listed by the darts they used.",
             ]),
         ]
+        case .treben: [
+            RuleSection(title: "Goal", rules: [
+                "Each player starts with 3 lives (you can choose 1 to 9). The last player with lives wins.",
+                "Treben is also called Legs or Beat the Score in English.",
+            ]),
+            RuleSection(title: "Score to beat", rules: [
+                "The first player throws 3 darts and sets the score. The first visit cannot lose a life.",
+                "Each next player must score more than the visit just before, or lose a life.",
+                "The score of a failed visit is the next score to beat all the same.",
+                "With \"Equal is enough from 100\" (Swedish rules): when the score to beat is 100 or more, an equal score keeps the life.",
+            ]),
+            RuleSection(title: "Out", rules: [
+                "A player with no lives left is out. The turn skips that player.",
+                "The places after 1st go in the reverse order of the players who went out.",
+            ]),
+        ]
         }
         return specific + [common]
     }

@@ -48,6 +48,7 @@ The repository has the remote `origin` on the owner's public GitHub. These rules
 - Klockan: the variants are one choice (standard, skip, doubles only, triples only). Winners are all players who finish in the same round, ordered by darts used.
 - Non-X01 darts have `setIndex = 0` and `legIndex = 0`. `visitIndex` is the round.
 - Play on for places (all modes, 3+ players): engines keep `placements` (groups in place order) and `isOver`. A game is `completed` when 1st place is decided; `winnerIDs` and win statistics use 1st place only. Darts after the win are the play on; no extra field is stored. `GameSession.showsResult` / `continuePlaying()` switch between the result screen and the board. X01: the current leg continues without the winner; later legs among the rest (rotation over the remaining players).
+- Treben (SPEC §6.5): mode ID `treben`, 2 to 8 players, Swedish rules (equal is enough from 100, on by default). The screens say "lives". The game ends when one player has lives; there is no play on. `GameEvent.lifeLost` and `.knockedOut` give a red message and an error haptic.
 - Shanghai: 1 to 20 rounds (default 7). Klockan: option `innerBullOnly` (default false; old configs decode as false).
 - Each setup screen has a "?" button with the rules (`RulesView`). Delete confirmations attach to the row or the toolbar button, so the dialog shows at that place.
 - Statistics: `GameAnalysis` (DartsCore) replays each completed game once and keeps per-player counters; `StatsEngine` filters and adds them. The app loads and analyses the completed games in `Task.detached` with its own `ModelContext` (a `@ModelActor` runs on the main thread on this SDK) and keeps the analyses in `StatsStore` (environment). The store loads incrementally (see "Performance"); call `invalidate()` after a Replace All import, so that all games are read again and the deleted ones drop out. `StatsReportModel` calculates reports off the main thread, and an older result never replaces a newer one. Periods are half-open (`Range<Date>`).
@@ -74,6 +75,7 @@ Use these words in the same way on all screens, in messages and in documentation
 - **Dart**: one thrown dart. A miss and a bounce-out are darts.
 - **Checkout**: the darts that finish a leg, and the suggested route ("Checkout T20 D20").
 - **Bust**: a visit that goes below 0 or breaks the out rule. The score goes back to the start of the visit.
+- **Life**: one of the lives of a Treben player. A player with no lives is out.
 - **Rematch**: the same game again with the same players. The next player in the throw order starts.
 
 ## UX rules

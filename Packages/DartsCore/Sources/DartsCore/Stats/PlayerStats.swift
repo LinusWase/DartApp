@@ -26,6 +26,7 @@ public struct PlayerStats: Hashable, Sendable {
     public var cricket = CricketCounters()
     public var shanghai = ShanghaiCounters()
     public var klockan = KlockanCounters()
+    public var treben = TrebenCounters()
 
     public init(playerID: UUID) {
         self.playerID = playerID
@@ -46,6 +47,7 @@ public struct PlayerStats: Hashable, Sendable {
         if let counters = game.cricket { cricket.add(counters) }
         if let counters = game.shanghai { shanghai.add(counters) }
         if let counters = game.klockan { klockan.add(counters) }
+        if let counters = game.treben { treben.add(counters) }
     }
 
     private static func ratio(_ part: Int, _ whole: Int, times factor: Double = 1) -> Double? {
@@ -126,6 +128,19 @@ public struct PlayerStats: Hashable, Sendable {
     public func shanghaiHitPercentage(_ number: Int) -> Double? {
         Self.ratio(shanghai.hits[number], shanghai.attempts[number], times: 100)
     }
+
+    // MARK: - Treben
+
+    /// Treben visit average = the sum of the complete visit totals ÷ complete visits (3 darts each).
+    public var trebenVisitAverage: Double? { Self.ratio(treben.points, treben.darts, times: 3) }
+
+    /// Treben survival % = visits that kept the life ÷ visits with a score to beat × 100.
+    public var trebenSurvivalPercentage: Double? {
+        Self.ratio(treben.visitsBeaten, treben.visitsWithTarget, times: 100)
+    }
+
+    /// Treben lives lost per game = lives lost ÷ games.
+    public var trebenLivesLostPerGame: Double? { Self.ratio(treben.livesLost, treben.games) }
 
     // MARK: - Klockan
 

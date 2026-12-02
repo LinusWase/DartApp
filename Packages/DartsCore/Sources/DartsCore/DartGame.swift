@@ -10,6 +10,10 @@ public enum GameEvent: Hashable, Sendable {
     case setWon
     /// The player finished, and the round continues for the others (Klockan).
     case playerFinished
+    /// The visit did not beat the score, and the player lost a life (Treben).
+    case lifeLost
+    /// The player lost the last life and is out of the game (Treben).
+    case knockedOut
     /// The dart decided 1st place. `winnerIndices` of the state has the winners.
     /// With 3 or more players, the others can play on for the next places.
     case gameWon
@@ -42,7 +46,7 @@ public protocol GameConfig: Hashable, Sendable, Codable {
 public protocol DartGame: Hashable, Sendable {
     associatedtype Config: GameConfig
 
-    /// The stored mode ID: `x01`, `cricket`, `shanghai` or `klockan`. Never change it.
+    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan` or `treben`. Never change it.
     static var modeID: String { get }
     /// The supported number of players.
     static var playerCountRange: ClosedRange<Int> { get }
@@ -146,7 +150,8 @@ public struct GameVisitRecord: Hashable, Sendable {
 
 /// All game modes, for code that works with the stored mode ID.
 public enum GameModes {
-    public static let all: [any DartGame.Type] = [X01State.self, CricketState.self, ShanghaiState.self, KlockanState.self]
+    public static let all: [any DartGame.Type] = [X01State.self, CricketState.self, ShanghaiState.self, KlockanState.self,
+                                                  TrebenState.self]
 
     public static func type(for modeID: String) -> (any DartGame.Type)? {
         all.first { $0.modeID == modeID }

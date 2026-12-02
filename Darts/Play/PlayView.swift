@@ -78,6 +78,7 @@ struct PlayView: View {
                 case .cricket: CricketSetupView { start(CricketState.self, $0, $1, as: ActiveGame.cricket) }
                 case .shanghai: ShanghaiSetupView { start(ShanghaiState.self, $0, $1, as: ActiveGame.shanghai) }
                 case .klockan: KlockanSetupView { start(KlockanState.self, $0, $1, as: ActiveGame.klockan) }
+                case .treben: TrebenSetupView { start(TrebenState.self, $0, $1, as: ActiveGame.treben) }
                 }
             }
         }

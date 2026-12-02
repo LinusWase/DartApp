@@ -88,21 +88,28 @@ final class DartsUITests: XCTestCase {
             ("Cricket", ["Triple", "Triple 20", "20", "Double", "Double 19", "18", "Miss", "Double", "Bull"]),
             ("Shanghai", ["1", "Double", "Double 1", "Miss", "2", "Triple", "Triple 1"]),
             ("Klockan", ["1", "2", "Miss", "Double", "Double 1", "Miss", "Miss"]),
+            // Anna scores 60, Erik 3: Erik loses a life.
+            ("Treben", ["Triple", "Triple 20", "Miss", "Miss", "1", "1", "1"]),
         ]
         for play in plays {
-            app.staticTexts[play.mode].firstMatch.tap()
-            for name in ["Anna", "Erik"] {
-                let add = app.buttons["Add \(name)"]
-                if add.waitForExistence(timeout: 2) { add.tap() }
-            }
-            app.buttons["Start"].tap()
+            tapWhenReachable(app, app.staticTexts[play.mode].firstMatch)
+            for name in ["Anna", "Erik"] { tapWhenReachable(app, app.buttons["Add \(name)"], timeout: 2) }
+            tapWhenReachable(app, app.buttons["Start"])
             XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
             for key in play.darts { app.buttons[key].tap() }
+            if play.mode == "Treben" {
+                let lostLife = app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "label CONTAINS 'Last 3 · Lost a life'")).firstMatch
+                XCTAssertTrue(lostLife.waitForExistence(timeout: 3))
+            }
             screenshot(app, "mode-\(play.mode)")
             app.buttons["Leave game"].tap()
             app.buttons["Save & Exit"].tap()
-            XCTAssertTrue(app.staticTexts["Resume"].waitForExistence(timeout: 3))
+            // The list can be scrolled down, so the "Resume" header can be off screen. Check the Play screen.
+            XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 3))
         }
+        app.swipeDown()
+        XCTAssertTrue(app.staticTexts["Resume"].waitForExistence(timeout: 3))
         app.tabBars.buttons["History"].tap()
         XCTAssertTrue(app.staticTexts["Cricket · 20 rounds"].waitForExistence(timeout: 3))
         app.staticTexts["Cricket · 20 rounds"].tap()

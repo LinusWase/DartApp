@@ -134,6 +134,34 @@ public struct KlockanCounters: Hashable, Sendable {
     }
 }
 
+/// The Treben counters of one player.
+public struct TrebenCounters: Hashable, Sendable {
+    public var games = 0
+    /// The sum of the visit totals of complete visits.
+    public var points = 0
+    /// The darts of complete visits.
+    public var darts = 0
+    /// Complete visits that had a score to beat (the first visit of a game has none).
+    public var visitsWithTarget = 0
+    /// Visits with a score to beat that kept the life.
+    public var visitsBeaten = 0
+    public var livesLost = 0
+    /// The highest visit total.
+    public var highestVisit = 0
+
+    public init() {}
+
+    public mutating func add(_ other: TrebenCounters) {
+        games += other.games
+        points += other.points
+        darts += other.darts
+        visitsWithTarget += other.visitsWithTarget
+        visitsBeaten += other.visitsBeaten
+        livesLost += other.livesLost
+        highestVisit = max(highestVisit, other.highestVisit)
+    }
+}
+
 /// The analysis of one player in one game.
 public struct PlayerGameAnalysis: Hashable, Sendable {
     public var playerID: UUID
@@ -148,6 +176,7 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var cricket: CricketCounters?
     public var shanghai: ShanghaiCounters?
     public var klockan: KlockanCounters?
+    public var treben: TrebenCounters?
 
     public var isWinner: Bool { place == 1 }
 }
@@ -184,6 +213,9 @@ extension GameAnalysis {
         case KlockanState.modeID:
             guard let config = try? decoder.decode(KlockanConfig.self, from: input.configData) else { return nil }
             return analyzeKlockan(input, config: config)
+        case TrebenState.modeID:
+            guard let config = try? decoder.decode(TrebenConfig.self, from: input.configData) else { return nil }
+            return analyzeTreben(input, config: config)
         default:
             return nil
         }
@@ -292,7 +324,7 @@ extension GameAnalysis {
                 first9Pending = [] // A busted visit scores 0, also in the first 9 darts.
             case .legWon, .setWon, .gameWon, .placed:
                 visitEnded = true
-            case .scored, .playerFinished:
+            case .scored, .playerFinished, .lifeLost, .knockedOut:
                 visitEnded = position.dartInVisit == 2
             }
             if visitEnded {
@@ -401,6 +433,33 @@ extension GameAnalysis {
                 var counters = players[i].klockan ?? KlockanCounters()
                 if let darts = state.players[i].finishedAfterDarts { counters.finishDarts.append(darts) }
                 players[i].klockan = counters
+            }
+        })
+    }
+
+    // MARK: - Treben
+
+    private static func analyzeTreben(_ input: StatsGameInput, config: TrebenConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: TrebenState.self, perDart: { players, before, segment, outcome in
+            let p = outcome.position.playerIndex
+            var counters = players[p].treben ?? TrebenCounters()
+            // Count a visit when its last dart lands, so that a visit that the game did not complete does not count.
+            if outcome.position.dartInVisit == 2 {
+                let total = before.currentVisit.points + segment.score
+                counters.points += total
+                counters.darts += 3
+                counters.highestVisit = max(counters.highestVisit, total)
+                if before.scoreToBeat != nil {
+                    counters.visitsWithTarget += 1
+                    if before.keepsLife(with: total) { counters.visitsBeaten += 1 } else { counters.livesLost += 1 }
+                }
+            }
+            players[p].treben = counters
+        }, finish: { players, _ in
+            for i in players.indices {
+                var counters = players[i].treben ?? TrebenCounters()
+                counters.games = 1
+                players[i].treben = counters
             }
         })
     }

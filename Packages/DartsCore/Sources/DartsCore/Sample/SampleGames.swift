@@ -105,7 +105,7 @@ public enum SampleGames {
     }
 
     /// Generates daily office games: `days` working days with `gamesPerDay` games, from `start`.
-    /// About 60 % 501, 15 % 301, 10 % Cricket, 8 % Shanghai and 7 % Klockan, with 2 to 4 of `playerCount` players.
+    /// About 60 % 501, 15 % 301, 10 % Cricket, 8 % Shanghai, 4 % Klockan and 3 % Treben, with 2 to 4 of `playerCount` players.
     public static func generate(days: Int, gamesPerDay: Int, playerCount: Int = 8, start: Date,
                                 seed: UInt64 = 1) -> [SampleGame] {
         var rng = SeededRandom(seed: seed)
@@ -148,12 +148,19 @@ public enum SampleGames {
                     darts = play(ShanghaiState.self, config: shanghai, skills: playerSkills, playOn: playOn, rng: &rng) { state, _ in
                         .triple(state.target)
                     }
-                default:
-                    let klockan = KlockanConfig(variant: kind == 99 ? .skip : .standard)
+                case 93..<97:
+                    let klockan = KlockanConfig(variant: kind == 96 ? .skip : .standard)
                     config = try! encoder.encode(klockan)
                     modeID = KlockanState.modeID
                     darts = play(KlockanState.self, config: klockan, skills: playerSkills, playOn: playOn, rng: &rng,
                                  aim: aimKlockan)
+                default:
+                    let treben = TrebenConfig()
+                    config = try! encoder.encode(treben)
+                    modeID = TrebenState.modeID
+                    darts = play(TrebenState.self, config: treben, skills: playerSkills, playOn: playOn, rng: &rng) { _, _ in
+                        .triple(20)
+                    }
                 }
                 if let darts {
                     games.append(SampleGame(modeID: modeID, configData: config, playerIndices: players, date: time, darts: darts))

@@ -7,7 +7,7 @@ import SwiftUI
 /// A haptic or visual signal for one change in a game. `id` changes each time, so that
 /// the same kind twice in a row also triggers.
 struct GameFeedback: Equatable {
-    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, matchWon, placed, undo }
+    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, lifeLost, knockedOut, matchWon, placed, undo }
     var id = 0
     var kind = Kind.dart
     /// The player who threw the dart (for undo: the player of the removed dart).
@@ -184,6 +184,8 @@ final class GameSession<State: DartGame>: Identifiable {
         case .legWon: .legWon
         case .setWon: .setWon
         case .playerFinished: .playerFinished
+        case .lifeLost: .lifeLost
+        case .knockedOut: .knockedOut
         case .gameWon: .matchWon
         case .placed: .placed
         }
@@ -198,6 +200,7 @@ enum ActiveGame: Identifiable {
     case cricket(GameSession<CricketState>)
     case shanghai(GameSession<ShanghaiState>)
     case klockan(GameSession<KlockanState>)
+    case treben(GameSession<TrebenState>)
 
     var id: UUID {
         switch self {
@@ -205,6 +208,7 @@ enum ActiveGame: Identifiable {
         case .cricket(let session): session.id
         case .shanghai(let session): session.id
         case .klockan(let session): session.id
+        case .treben(let session): session.id
         }
     }
 
@@ -239,6 +243,7 @@ enum ActiveGame: Identifiable {
         case .cricket: self = .cricket(try GameSession(game: game, context: context))
         case .shanghai: self = .shanghai(try GameSession(game: game, context: context))
         case .klockan: self = .klockan(try GameSession(game: game, context: context))
+        case .treben: self = .treben(try GameSession(game: game, context: context))
         case nil: throw GameDataError.unknownMode(game.modeRaw)
         }
     }

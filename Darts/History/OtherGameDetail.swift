@@ -1,7 +1,7 @@
 import DartsCore
 import SwiftUI
 
-/// The history data of a Cricket, Shanghai or Klockan game.
+/// The history data of a Cricket, Shanghai, Klockan or Treben game.
 struct OtherGameDetail {
     struct Standing {
         var playerIndex: Int
@@ -75,6 +75,34 @@ struct OtherGameDetail {
                                   darts: record.segments.map(\.label).joined(separator: " · "),
                                   result: record.points == 1 ? "1 hit" : "\(record.points) hits")
                     })
+            case .treben:
+                let config: TrebenConfig = try game.decodedConfig()
+                let state = TrebenState.replay(config: config, playerCount: count, darts: segments)
+                // Replay one visit at a time, so that each line can show the result of the visit.
+                var replay = TrebenState(config: config, playerCount: count)
+                var visits: [VisitLine] = []
+                for record in TrebenState.visitLog(config: config, playerCount: count, darts: segments) {
+                    let target = replay.scoreToBeat
+                    for segment in record.segments { replay.play(segment) }
+                    let player = replay.players[record.playerIndex]
+                    let result: String = switch record.segments.count < 3 ? nil : player.lastResult {
+                    case .setTarget: "\(record.points) · first score"
+                    case .beat: "\(record.points) · beat \(target ?? 0)"
+                    case .lostLife: "\(record.points) · " + (player.isOut ? "out" : "lost a life")
+                    case nil: "\(record.points)"
+                    }
+                    visits.append(VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
+                                            darts: record.segments.map(\.label).joined(separator: " · "), result: result))
+                }
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: state.players.indices.map { i in
+                        let p = state.players[i]
+                        let lives = p.lives == 1 ? "1 life left" : "\(p.lives) lives left"
+                        return Standing(playerIndex: i, place: state.place(of: i),
+                                        line: (p.isOut ? "Out" : lives) + " · \(p.darts) darts")
+                    },
+                    visits: visits)
             case .x01, nil:
                 throw GameDataError.unknownMode(game.modeRaw)
             }

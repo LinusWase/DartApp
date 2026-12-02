@@ -359,6 +359,10 @@ private let misses: [Segment] = [.miss, .miss, .miss]
             check(KlockanConfig(variant: variant), players: players, seed: UInt64(10 + i), as: KlockanState.self)
         }
         check(X01Config(format: MatchFormat(legs: .firstTo(2))), players: players, seed: 4, as: X01State.self)
+        if players >= 2 {
+            check(TrebenConfig(), players: players, seed: 5, as: TrebenState.self)
+            check(TrebenConfig(lives: 1, equalIsEnoughFrom100: false), players: players, seed: 6, as: TrebenState.self)
+        }
     }
 
     @Test func modeRegistry() {
@@ -366,6 +370,7 @@ private let misses: [Segment] = [.miss, .miss, .miss]
         #expect(GameModes.type(for: "cricket") == CricketState.self)
         #expect(GameModes.type(for: "shanghai") == ShanghaiState.self)
         #expect(GameModes.type(for: "klockan") == KlockanState.self)
+        #expect(GameModes.type(for: "treben") == TrebenState.self)
         #expect(GameModes.type(for: "golf") == nil)
     }
 

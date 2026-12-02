@@ -29,14 +29,15 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
     /// The number of games of each player in the last 30 days, for the order of "Add Players".
     @State private var recentGameCounts: [UUID: Int] = [:]
 
-    /// The supported number of players in all modes.
-    static var playerRange: ClosedRange<Int> { 1...8 }
+    /// The supported number of players of the mode.
+    private let playerRange: ClosedRange<Int>
 
     init(modeID: String, title: String, defaultConfig: Config, summary: @escaping (Config) -> String,
          onStart: @escaping (Config, [UUID]) -> Void, @ViewBuilder options: @escaping (Binding<Config>) -> Options,
          @ViewBuilder moreOptions: @escaping (Binding<Config>) -> MoreOptions) {
         self.title = title
         self.mode = GameMode(rawValue: modeID)
+        self.playerRange = GameModes.type(for: modeID)?.playerCountRange ?? 1...8
         self.summary = summary
         self.onStart = onStart
         self.options = options
@@ -60,7 +61,7 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
             .map(\.element)
     }
 
-    private var canStart: Bool { config.isValid && Self.playerRange.contains(selectedPlayers.count) }
+    private var canStart: Bool { config.isValid && playerRange.contains(selectedPlayers.count) }
 
     var body: some View {
         Form {
@@ -91,12 +92,12 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
                 Text("Players in Throw Order")
             } footer: {
                 Text(randomOrder
-                     ? "The app draws a random throw order when you tap Start. 1 to 8 players."
-                     : "Touch and hold a player, then drag to change the throw order. 1 to 8 players.")
+                     ? "The app draws a random throw order when you tap Start. \(playerRangeText)."
+                     : "Touch and hold a player, then drag to change the throw order. \(playerRangeText).")
             }
 
             Section("Add Players") {
-                let isFull = selectedPlayers.count >= Self.playerRange.upperBound
+                let isFull = selectedPlayers.count >= playerRange.upperBound
                 ForEach(availablePlayers) { player in
                     Button {
                         withAnimation { selectedIDs.append(player.id) }
@@ -135,7 +136,7 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
         .sheet(isPresented: $showNewPlayer) {
             // A new player is selected at once.
             PlayerEditorView(player: nil) { player in
-                if selectedPlayers.count < Self.playerRange.upperBound { selectedIDs.append(player.id) }
+                if selectedPlayers.count < playerRange.upperBound { selectedIDs.append(player.id) }
             }
         }
         .toolbar {
@@ -151,6 +152,9 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
         .onAppear(perform: loadLastSettings)
         .task { recentGameCounts = loadRecentGameCounts() }
     }
+
+    /// For example "1 to 8 players".
+    private var playerRangeText: String { "\(playerRange.lowerBound) to \(playerRange.upperBound) players" }
 
     /// "Start · 3 Players", or "Start" without players.
     private var startTitle: String {

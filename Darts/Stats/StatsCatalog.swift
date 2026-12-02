@@ -77,6 +77,7 @@ extension StatsGameType {
         case .cricket: "Cricket"
         case .shanghai: "Shanghai"
         case .klockan: "Klockan"
+        case .treben: "Treben"
         }
     }
 }
@@ -167,6 +168,14 @@ enum StatsCatalog {
         winPercentage,
     ]
 
+    static let treben: [StatItem] = [
+        StatItem(id: "trAvg", title: "Visit Average", format: .decimal, higherIsBetter: true) { $0.trebenVisitAverage },
+        StatItem(id: "trSurvive", title: "Survival %", format: .percent, higherIsBetter: true) { $0.trebenSurvivalPercentage },
+        StatItem(id: "trLives", title: "Lives Lost per Game", format: .decimal, higherIsBetter: false) { $0.trebenLivesLostPerGame },
+        StatItem(id: "trHigh", title: "Highest Visit", format: .integer, higherIsBetter: true) { nonZero($0.treben.highestVisit) },
+        winPercentage,
+    ]
+
     /// Double % and Triple %: how often a dart hits any double (Bull 50 included) or any triple.
     static let doublePercentage = StatItem(id: "doublePct", title: "Double %", format: .percent, higherIsBetter: true) { $0.doublePercentage }
     static let triplePercentage = StatItem(id: "triplePct", title: "Triple %", format: .percent, higherIsBetter: true) { $0.triplePercentage }
@@ -182,12 +191,13 @@ enum StatsCatalog {
         case .cricket: cricket
         case .shanghai: shanghai
         case .klockan: klockan
+        case .treben: treben
         }
         var hidden = Set(mode.map(\.id))
         // X01 has its own "Games Played", "Games Won" and "Game Win %" (the leaderboard needs them).
         switch type {
         case .x01Combined, .x01: hidden.formUnion(["games", "wins", "winPct"])
-        case .all, .cricket, .shanghai, .klockan: break
+        case .all, .cricket, .shanghai, .klockan, .treben: break
         }
         return mode + common.filter { !hidden.contains($0.id) }
     }
@@ -202,6 +212,7 @@ enum StatsCatalog {
         case .cricket: ["mpr", "cricketHit", "winPct", "games"]
         case .shanghai: ["shAvg", "shBest", "shanghais", "winPct"]
         case .klockan: ["klAvg", "klBest", "winPct", "games"]
+        case .treben: ["trSurvive", "trAvg", "winPct", "games"]
         }
         let all = items(for: type)
         return ids.compactMap { id in all.first { $0.id == id } }

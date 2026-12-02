@@ -137,6 +137,16 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 - **Equal turns:** when a player finishes, the round is completed so every player gets the same number of visits. Everyone who finishes in that round shares the win, ranked by darts used.
 - Scoreboard: each player's current target and progress (1–20 + Bull track).
 
+### 6.5 Treben (Legs, Beat the Score)
+- 2 to 8 players. Each player starts with 3 lives (option: 1 to 9). Each visit has 3 darts and scores the face values (bull 50, outer bull 25).
+- The first visit of the game sets the score to beat. It cannot lose a life.
+- Each later visit must score more than the visit just before it. Else the player loses a life. The score of a failed visit is the next score to beat all the same.
+- Option **Equal is enough from 100** (Swedish rules, default on): when the score to beat is 100 or more, an equal score keeps the life.
+- A player with no lives is out, and the turn skips the player. The last player with lives wins. The other places go in the reverse order of the knock-outs.
+- The screens say "lives", not "legs", because "leg" is a part of an X01 game.
+- Scoreboard: one row for each player with the lives as hearts and the last visit. The panel shows "Beat 87" (or "Equal 120 to stay") and the visit total.
+- Statistics: visit average, survival % (visits that kept the life ÷ visits with a score to beat), lives lost per game, highest visit, win %.
+
 ---
 
 ## 7. Statistics

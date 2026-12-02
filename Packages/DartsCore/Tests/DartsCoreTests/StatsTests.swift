@@ -107,6 +107,30 @@ private func stats(_ inputs: [StatsGameInput], type: StatsGameType = .all, playe
         #expect(result[1].shanghaiAverageScore == 0)
     }
 
+    @Test func treben() {
+        // 1 life. Anna 60 (first score), Erik 45 (out). Anna wins.
+        let darts: [Segment] = [t(20), .miss, .miss, s(20), s(20), s(5)]
+        let result = stats([input("treben", TrebenConfig(lives: 1), darts)], type: .treben)
+        let a = result[0], e = result[1]
+        #expect(a.wins == 1 && a.treben.games == 1)
+        #expect(a.treben.visitsWithTarget == 0, "The first visit has no score to beat")
+        #expect(a.trebenSurvivalPercentage == nil)
+        #expect(a.trebenVisitAverage == 60 && a.treben.highestVisit == 60)
+        #expect(e.treben.visitsWithTarget == 1 && e.treben.livesLost == 1)
+        #expect(e.trebenSurvivalPercentage == 0)
+        #expect(e.trebenLivesLostPerGame == 1)
+        #expect(e.trebenVisitAverage == 45)
+    }
+
+    @Test func trebenEqualFrom100KeepsTheLife() {
+        // 3 lives. Anna 100, Erik 100 (equal is enough), Anna 50 (loses a life).
+        let darts: [Segment] = [t(20), s(20), s(20), t(20), d(20), .miss, s(20), s(20), s(10)]
+        let result = stats([input("treben", TrebenConfig(), darts)], type: .treben)
+        #expect(result[1].treben.visitsBeaten == 1 && result[1].trebenSurvivalPercentage == 100)
+        #expect(result[0].treben.livesLost == 1 && result[0].treben.visitsWithTarget == 1)
+        #expect(result[0].wins == 0 && result[0].gamesPlayed == 1, "The game is not over, but stats use all input")
+    }
+
     @Test func klockan() {
         let darts = (1...20).map { Segment.single($0) } + [.miss, .bull]
         let a = stats([input("klockan", KlockanConfig(), players: [anna], darts)], type: .klockan, players: [anna])[0]

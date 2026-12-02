@@ -80,7 +80,7 @@ import Testing
     }
 
     @Test func rememberedFilterRoundTrip() {
-        for type in [StatsGameType.all, .x01Combined, .x01(startScore: 301), .cricket, .shanghai, .klockan] {
+        for type in [StatsGameType.all, .x01Combined, .x01(startScore: 301), .cricket, .shanghai, .klockan, .treben] {
             var values = StatsFilterValues()
             values.gameType = type
             values.period = .thisMonth

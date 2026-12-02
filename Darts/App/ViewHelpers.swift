@@ -35,6 +35,11 @@ extension ShanghaiConfig {
     nonisolated var summary: String { "Shanghai · \(rounds) rounds" }
 }
 
+extension TrebenConfig {
+    /// For example "Treben · 3 lives".
+    nonisolated var summary: String { "Treben · " + (lives == 1 ? "1 life" : "\(lives) lives") }
+}
+
 extension KlockanConfig.Variant {
     nonisolated var title: String {
         switch self {

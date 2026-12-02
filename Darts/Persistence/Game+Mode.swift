@@ -7,6 +7,7 @@ enum GameMode: String, CaseIterable, Identifiable {
     case cricket
     case shanghai
     case klockan
+    case treben
 
     var id: String { rawValue }
 
@@ -16,6 +17,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .cricket: "Cricket"
         case .shanghai: "Shanghai"
         case .klockan: "Klockan"
+        case .treben: "Treben"
         }
     }
 
@@ -25,6 +27,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .cricket: "Close 15–20 and Bull. Standard or cut-throat."
         case .shanghai: "Round N targets N. A Shanghai wins at once."
         case .klockan: "Around the clock: 1 to 20, then Bull."
+        case .treben: "Beat the score before you, or lose a life."
         }
     }
 
@@ -34,6 +37,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .cricket: "square.grid.3x3"
         case .shanghai: "list.number"
         case .klockan: "clock"
+        case .treben: "heart"
         }
     }
 }
@@ -116,6 +120,7 @@ extension Game {
         case .cricket: (try? decodedConfig() as CricketConfig)?.summary ?? "Cricket"
         case .shanghai: (try? decodedConfig() as ShanghaiConfig)?.summary ?? "Shanghai"
         case .klockan: (try? decodedConfig() as KlockanConfig)?.summary ?? "Klockan"
+        case .treben: (try? decodedConfig() as TrebenConfig)?.summary ?? "Treben"
         case nil: "Unknown game"
         }
     }
