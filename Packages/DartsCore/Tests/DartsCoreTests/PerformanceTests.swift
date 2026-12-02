@@ -114,6 +114,21 @@ import Testing
         #expect(johan.standardDeviation / johan.mean < anna.standardDeviation / anna.mean)
     }
 
+    @Test func zonesAndConsistencyFindTheTendencies() throws {
+        func zones(_ player: Int) -> HotColdZones {
+            HotColdZones(playerID: Self.ids[player], stats: x01(player),
+                         analyses: Self.analyses.filter { $0.modeID == X01State.modeID })
+        }
+        #expect(zones(1).doubles.contains { $0.label == "D16" && $0.kind == .strong })
+        #expect(zones(2).doubles.contains { $0.label == "D10" && $0.kind == .weak })
+        #expect(zones(2).scoringNumbers.first?.number == 19)
+        #expect(zones(0).scoringNumbers.first?.number == 20)
+        let anna = Consistency(visits: Self.analyses.compactMap { $0.player(Self.ids[0]) }.flatMap(\.x01Visits))
+        let johan = Consistency(visits: Self.analyses.compactMap { $0.player(Self.ids[3]) }.flatMap(\.x01Visits))
+        let annaCV = try #require(anna.coefficientOfVariation), johanCV = try #require(johan.coefficientOfVariation)
+        #expect(johanCV < annaCV)
+    }
+
     @Test func theGeneratorIsDeterministic() {
         let start = Date(timeIntervalSinceReferenceDate: 790_000_000)
         let a = SampleGames.generate(days: 5, gamesPerDay: 4, start: start)
