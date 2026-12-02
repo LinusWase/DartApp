@@ -29,7 +29,7 @@ struct CombinationsView: View {
             } footer: {
                 Text((exactOrder ? "Different orders are different combinations."
                       : "The order does not matter: 1 · 20 · 5 is the same as 20 · 5 · 1. Miss is 0, bounce-out is B.")
-                     + (report.selectedHaveLegacy ? " Only games from this app: the old app has no visit data." : ""))
+)
             }
             if let results {
                 if results.allSatisfy({ $0.visitCount == 0 }) {

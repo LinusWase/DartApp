@@ -91,8 +91,7 @@ struct SegmentDistributionChart: View {
                         .opacity(selectedNumber == nil || selectedNumber == bar.number ? 1 : 0.4)
                 }
             }
-            .chartForegroundStyleScale(domain: Self.colors.map(\.key).filter { stats.legacySegmentCounts.contains { $0 > 0 } || !$0.contains("old") },
-                                       range: Self.colors.filter { stats.legacySegmentCounts.contains { $0 > 0 } || !$0.key.contains("old") }.map(\.value))
+            .chartForegroundStyleScale(["Single": Color.accentColor, "Double": Color.orange, "Triple": Color.purple])
             .chartXScale(domain: Self.numbers)
             .chartXAxis {
                 AxisMarks { value in
@@ -114,50 +113,29 @@ struct SegmentDistributionChart: View {
         }
     }
 
-    /// One bar part for each type, and a lighter part for the old-app counts (stacked on top).
+    /// One bar part for each type: single, double, triple (for the bull: outer bull and bull).
     private func bars(_ stats: PlayerStats) -> [Bar] {
         var bars: [Bar] = []
-        func add(_ number: String, _ kind: String, _ segment: Segment) {
-            let old = stats.legacySegmentCounts[segment.statsIndex]
-            bars.append(Bar(number: number, kind: kind, count: stats.count(of: segment) - old))
-            if old > 0 { bars.append(Bar(number: number, kind: kind + " (old)", count: old)) }
-        }
         for n in 1...20 {
-            add("\(n)", "Single", .single(n))
-            add("\(n)", "Double", .double(n))
-            add("\(n)", "Triple", .triple(n))
+            bars.append(Bar(number: "\(n)", kind: "Single", count: stats.count(of: .single(n))))
+            bars.append(Bar(number: "\(n)", kind: "Double", count: stats.count(of: .double(n))))
+            bars.append(Bar(number: "\(n)", kind: "Triple", count: stats.count(of: .triple(n))))
         }
-        add("Bull", "Single", .outerBull)
-        add("Bull", "Double", .bull)
+        bars.append(Bar(number: "Bull", kind: "Single", count: stats.count(of: .outerBull)))
+        bars.append(Bar(number: "Bull", kind: "Double", count: stats.count(of: .bull)))
         return bars
     }
 
-    private static let colors: KeyValuePairs<String, Color> = [
-        "Single": .accentColor, "Double": .orange, "Triple": .purple,
-        "Single (old)": .accentColor.opacity(0.4), "Double (old)": .orange.opacity(0.4),
-        "Triple (old)": .purple.opacity(0.4),
-    ]
-
-    /// One count, as "old + new = total" when the old app has a part.
-    private func part(_ stats: PlayerStats, _ segment: Segment) -> String {
-        let total = stats.count(of: segment)
-        let old = stats.legacySegmentCounts[segment.statsIndex]
-        guard old > 0 else { return total.formatted() }
-        return "\(old.formatted()) + \((total - old).formatted()) = \(total.formatted())"
+    private func percent(_ value: Double?) -> String {
+        value.map { StatItem.format($0, .percent) } ?? "–"
     }
 
-    /// For example "19: 1,204 · D19: 87 · T19: 342 · total 1,633", or the misses and bounce-outs.
-    /// With old-app stats each part is "old + new = total".
+    /// For example "19: 1,204 · D19: 87 · T19: 342 · total 1,633", or the misses, bounce-outs,
+    /// double % and triple % when no bar is selected.
     private func summary(_ stats: PlayerStats) -> String {
-        if let selected = selectedNumber, stats.includesLegacy {
-            let segments: [(String, Segment)] = selected == "Bull" ? [("25", .outerBull), ("Bull", .bull)]
-                : Int(selected).map { n in [("\(n)", .single(n)), ("D\(n)", .double(n)), ("T\(n)", .triple(n))] } ?? []
-            let number = selected == "Bull" ? 25 : Int(selected) ?? 0
-            return "Old + new: " + segments.map { "\($0.0): \(part(stats, $0.1))" }.joined(separator: " · ")
-                + " · total \(stats.total(ofNumber: number).formatted())"
-        }
         guard let selected = selectedNumber else {
-            return "Miss: \(stats.count(of: .miss).formatted()) · Bounce-out: \(stats.count(of: .bounceOut).formatted())"
+            return "Double: \(percent(stats.doublePercentage)) · Triple: \(percent(stats.triplePercentage))"
+                + " · Miss: \(stats.count(of: .miss).formatted()) · Bounce-out: \(stats.count(of: .bounceOut).formatted())"
                 + " · Tap a bar for details."
         }
         if selected == "Bull" {

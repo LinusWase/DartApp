@@ -14,13 +14,9 @@ nonisolated struct StatsReport: Sendable {
     var timeline: [StatsEngine.TimelinePoint]
     /// The head-to-head records, only for exactly one selected player.
     var headToHead: [HeadToHead]
-    /// True if a selected player has old-app stats (also when the filter does not include them).
-    var selectedHaveLegacy = false
 
     /// True if the numbers of the selected players include old-app stats.
     var includesLegacy: Bool { players.contains(where: \.includesLegacy) }
-    /// True if the leaderboard (all players) includes old-app stats.
-    var leaderboardIncludesLegacy: Bool { everyone.contains(where: \.includesLegacy) }
 
     nonisolated static func calculate(_ analyses: [GameAnalysis], filter: StatsFilter,
                                       granularity: StatsEngine.Granularity,
@@ -32,8 +28,7 @@ nonisolated struct StatsReport: Sendable {
             everyone: StatsEngine.allPlayerStats(games, filter: filter, legacy: legacy),
             timeline: StatsEngine.timeline(games, filter: filter, granularity: granularity),
             headToHead: filter.playerIDs.count == 1
-                ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [],
-            selectedHaveLegacy: filter.playerIDs.contains { legacy[$0] != nil })
+                ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [])
     }
 }
 
@@ -94,13 +89,6 @@ struct StatsDashboard: View {
             }
         } else {
             keyNumbers(report)
-            if report.includesLegacy {
-                Section {
-                    Label("Includes stats imported from the old app (segment counts estimated).",
-                          systemImage: "clock.arrow.circlepath")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
             if filter.gameType.modeID != nil, !report.timeline.isEmpty {
                 Section {
                     Picker("Group by", selection: $granularity) {
@@ -112,20 +100,10 @@ struct StatsDashboard: View {
                     TimelineChart(points: report.timeline, names: names, valueTitle: timelineTitle)
                 } header: {
                     Text(timelineTitle + " over Time")
-                } footer: {
-                    if report.selectedHaveLegacy {
-                        Text("Old app stats are not in this chart: the old app has no dates.")
-                    }
                 }
             }
-            Section {
+            Section("Segment Distribution") {
                 SegmentDistributionChart(players: report.players, names: names)
-            } header: {
-                Text("Segment Distribution")
-            } footer: {
-                if report.players.contains(where: \.includesLegacy) {
-                    Text("The lighter part of each bar comes from the old app (estimated). The old app counted bounce-outs as misses.")
-                }
             }
             Section("More") {
                 NavigationLink("All Statistics") {
@@ -152,7 +130,7 @@ struct StatsDashboard: View {
                 }
                 if !report.headToHead.isEmpty {
                     NavigationLink("Head-to-Head") {
-                        HeadToHeadView(records: report.headToHead, names: names, hasLegacy: report.selectedHaveLegacy)
+                        HeadToHeadView(records: report.headToHead, names: names)
                     }
                 }
             }

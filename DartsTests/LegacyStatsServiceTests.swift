@@ -132,7 +132,6 @@ import Testing
         let only501 = StatsReport.calculate(store.analyses, filter: StatsFilter(gameType: .x01(startScore: 40), playerIDs: [anna.id]),
                                             granularity: .game, legacy: store.legacy)
         #expect(!only501.includesLegacy && only501.players[0].gamesPlayed == 1)
-        #expect(only501.selectedHaveLegacy)
         let toggledOff = StatsReport.calculate(store.analyses, filter: StatsFilter(gameType: .x01Combined, playerIDs: [anna.id]),
                                                granularity: .game, legacy: [:])
         #expect(!toggledOff.includesLegacy && toggledOff.players[0].gamesPlayed == 1)

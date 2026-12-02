@@ -199,14 +199,14 @@ The old app ("Dart räknare – Score Counter App") cannot export its data. The 
 - **Removal:** Settings → "Remove Old App Stats", for one player or all, with a confirmation.
 - **Backup:** the backup file contains the legacy records (optional list `legacyStats`).
 - **Deletion of players:** a player with legacy stats cannot be deleted, only archived (as with games).
-- **When legacy stats apply:** only with game type "X01 combined" or "All modes" and period "All time", and only if the toggle "Include old app stats" (default on) is on. A footnote shows when they are included.
+- **When legacy stats apply:** only with game type "X01 combined" or "All modes" and period "All time", and only if the toggle "Include old app stats" (default on) is on. The screens show the combined numbers like all other statistics, with no separate marks or notes.
 - **Combination** (pure functions in `DartsCore`):
   - Counts add: matches and legs played and won, darts, visit ranges, 180s, segment counts, doubles hit, triples hit.
   - Derived legacy counts: doubles hit = round(darts × double % ÷ 100); triples hit = round(darts × triple % ÷ 100); points = round(3-dart average ÷ 3 × darts); checkout attempts = round(legs won ÷ (checkout % ÷ 100)); first-9 darts = 9 × legs played, first-9 points = round(first-9 average ÷ 3 × first-9 darts).
   - Rates and averages come from the combined counts. The app never averages two percentages.
   - Highest visit and highest checkout: the maximum. Best leg: the minimum.
   - Not available from legacy data: combinations, head-to-head, charts over time, double hit rate per double, darts per leg, busts, bounce-outs (the legacy "miss" includes bounce-outs). These use new games only.
-- **Segment chart:** the legacy part shows in a lighter tint of the same colour. The selection shows "old + new = total".
+- **Segment chart:** single, double and triple only; the legacy counts are part of each bar, with no separate colour.
 - **Leaderboard:** for X01, one table for each category (Matches, Legs, Darts, Averages, Visits, Checkout), with players as rows. Tap a column header to sort by that column.
 
 ## 8. Screens & navigation

@@ -112,8 +112,6 @@ enum StatsCatalog {
         StatItem(id: "matchesWon", title: "Matches Won", format: .integer, higherIsBetter: true) { int($0.wins) },
         StatItem(id: "matchWinPct", title: "Match Win %", format: .percent, higherIsBetter: true) { $0.winPercentage },
         StatItem(id: "dartsPerMatch", title: "Darts per Match", format: .decimal, higherIsBetter: false) { $0.dartsPerMatch },
-        StatItem(id: "doublePct", title: "Double %", format: .percent, higherIsBetter: true) { $0.doublePercentage },
-        StatItem(id: "triplePct", title: "Triple %", format: .percent, higherIsBetter: true) { $0.triplePercentage },
     ]
 
     static let cricket: [StatItem] = [
@@ -138,7 +136,12 @@ enum StatsCatalog {
         winPercentage,
     ]
 
-    static let common: [StatItem] = [gamesPlayed, wins, winPercentage, darts, misses, bounceOuts, bounceOutPercentage]
+    /// Double % and Triple %: how often a dart hits any double (Bull 50 included) or any triple.
+    static let doublePercentage = StatItem(id: "doublePct", title: "Double %", format: .percent, higherIsBetter: true) { $0.doublePercentage }
+    static let triplePercentage = StatItem(id: "triplePct", title: "Triple %", format: .percent, higherIsBetter: true) { $0.triplePercentage }
+
+    static let common: [StatItem] = [gamesPlayed, wins, winPercentage, darts, doublePercentage, triplePercentage,
+                                     misses, bounceOuts, bounceOutPercentage]
 
     /// The statistics for a game type: the mode statistics first, then the common ones.
     static func items(for type: StatsGameType) -> [StatItem] {
@@ -156,8 +159,9 @@ enum StatsCatalog {
     /// The most important statistics for the cards at the top.
     static func keyItems(for type: StatsGameType) -> [StatItem] {
         let ids: [String] = switch type {
-        case .all: ["games", "wins", "winPct", "darts", "bounce", "bouncePct"]
-        case .x01Combined, .x01: ["avg", "first9", "checkout", "highOut", "bestLeg", "v180", "matchWinPct", "games"]
+        case .all: ["games", "wins", "winPct", "darts", "doublePct", "triplePct", "bounce", "bouncePct"]
+        case .x01Combined, .x01: ["avg", "first9", "checkout", "doublePct", "triplePct", "highOut", "bestLeg", "v180",
+                                  "matchWinPct", "games"]
         case .cricket: ["mpr", "cricketHit", "mark9", "winPct", "games"]
         case .shanghai: ["shAvg", "shBest", "shanghais", "winPct", "games"]
         case .klockan: ["klAvg", "klBest", "winPct", "games"]

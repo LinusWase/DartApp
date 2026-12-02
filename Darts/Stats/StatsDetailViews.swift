@@ -90,8 +90,7 @@ struct ModeDetailsView: View {
                     }
                 }
             } footer: {
-                Text(footer + (report.selectedHaveLegacy && report.filter.gameType.modeID == X01State.modeID
-                               ? " Only games from this app: the old app has no data for each double." : ""))
+                Text(footer)
             }
         }
         .navigationTitle(title)
@@ -230,7 +229,6 @@ struct LeaderboardView: View {
 struct HeadToHeadView: View {
     let records: [HeadToHead]
     let names: StatsPlayers
-    var hasLegacy = false
 
     var body: some View {
         List {
@@ -252,8 +250,7 @@ struct HeadToHeadView: View {
                                         + "\(record.losses) losses, \(record.draws) draws, in \(record.games) games")
                 }
             } footer: {
-                Text("Wins – losses – draws. The better place in a game wins."
-                     + (hasLegacy ? " Only games from this app: the old app has no head-to-head data." : ""))
+                Text("Wins – losses – draws. The better place in a game wins.")
             }
         }
         .navigationTitle("Head-to-Head")
