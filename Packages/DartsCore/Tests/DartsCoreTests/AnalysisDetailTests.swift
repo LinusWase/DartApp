@@ -41,6 +41,9 @@ private func analyze<C: Encodable>(_ modeID: String, _ config: C, players: [UUID
         #expect(X01Phase.of(remaining: 40, opened: false, outRule: .double) == .notOpened)
         #expect(X01Phase.of(remaining: 165, opened: true, outRule: .straight) == .finish, "T20 T19 T16")
         #expect(X01Phase.of(remaining: 165, opened: true, outRule: .double) == .setup, "A bogey number")
+        #expect(X01Phase.of(remaining: 168, opened: true, outRule: .master) == .finish, "T20 T20 T16")
+        #expect(X01Phase.of(remaining: 168, opened: true, outRule: .double) == .setup, "A bogey number")
+        #expect(X01Phase.of(remaining: 1, opened: true, outRule: .master) == .setup, "No finish from 1")
     }
 
     @Test func opponentOnFinish() throws {
@@ -98,6 +101,16 @@ private func analyze<C: Encodable>(_ modeID: String, _ config: C, players: [UUID
         #expect(targeted.map(\.source) == [.shownRoute, .shownRoute, .oneDartFinish])
         #expect(targeted.map(\.isHit) == [false, false, true])
         #expect(targeted[0].target == Target(number: 20, ring: .triple))
+    }
+
+    @Test func aShownSetupDartWinsOverTheFinishingDouble() throws {
+        // 50 left with 3 darts: the screen shows 10 D20. The dart at 10 is aimed at 10, not at the bull.
+        // The double hit rate (X01-DHR) still counts the dart as a dart at a finish.
+        let game = try analyze("x01", X01Config(startScore: 50), players: [anna], [s(10)], suggestions: [s(10)])
+        let targeted = game.players[0].targetedDarts
+        #expect(targeted.map(\.source) == [.shownRoute] && targeted[0].target == Target(number: 10, ring: .single))
+        #expect(targeted[0].isHit)
+        #expect(game.players[0].x01?.doubleAttempts[25] == 1)
     }
 
     @Test func straightOutHasNoOneDartFinishTargets() throws {

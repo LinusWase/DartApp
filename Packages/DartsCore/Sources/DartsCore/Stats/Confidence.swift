@@ -137,6 +137,9 @@ public struct Gate: Hashable, Sendable {
     public static let scoringDarts = Gate(100)
     /// `HC-CORANGE`: checkout ranges need 50 opportunities in a range (as `G-SW`).
     public static let checkoutRange = Gate(50)
+    /// `G-TREND` for the checkout %: each period ≥ 30 darts at a finish (the denominator), in addition to
+    /// `trendX01Darts`.
+    public static let checkoutTrendAttempts = Gate(30)
 
     public func passes(_ sample: Int) -> Bool { sample >= minimum }
 

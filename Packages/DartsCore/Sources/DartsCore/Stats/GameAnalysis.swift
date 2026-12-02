@@ -356,6 +356,7 @@ extension GameAnalysis {
 
             // A dart at a finish: one dart could finish under the out rule (and open, if needed).
             var atOneDartFinish = false
+            let stored = input.suggestedTargets?[before.dartCount]
             if checkoutGame {
                 let canFinish = Segment.allScoring.contains {
                     $0.score == remaining && config.outRule.finishes(with: $0) && (opened || config.inRule.opens(with: $0))
@@ -365,19 +366,24 @@ extension GameAnalysis {
                     let target: Segment? = remaining == 50 ? .bull
                         : (remaining <= 40 && remaining % 2 == 0 ? .double(remaining / 2) : nil)
                     if let target {
-                        atOneDartFinish = true
                         let index = target == .bull ? 25 : remaining / 2
                         counters.doubleAttempts[index] += 1
                         if segment == target { counters.doubleHits[index] += 1 }
-                        players[p].targetedDarts.append(TargetedDart(segment: segment, target: Target(segment: target)!,
-                                                                     source: .oneDartFinish,
-                                                                     dartInVisit: position.dartInVisit))
+                        // The player aims at the finishing double, unless the screen showed another dart
+                        // (for example 10 D20 from 50 with 3 darts): then the shown dart is the target.
+                        if stored == nil || stored == target {
+                            atOneDartFinish = true
+                            players[p].targetedDarts.append(TargetedDart(segment: segment,
+                                                                         target: Target(segment: target)!,
+                                                                         source: .oneDartFinish,
+                                                                         dartInVisit: position.dartInVisit))
+                        }
                     }
                 }
             }
-            // A stored suggestion (the route that the game screen showed), unless the dart is at a one-dart
-            // finish: there the only finishing double is the target.
-            if !atOneDartFinish, let stored = input.suggestedTargets?[before.dartCount], let target = Target(segment: stored) {
+            // A stored suggestion (the route that the game screen showed), unless the dart already has the
+            // finishing double as its target.
+            if !atOneDartFinish, let stored, let target = Target(segment: stored) {
                 players[p].targetedDarts.append(TargetedDart(segment: segment, target: target, source: .shownRoute,
                                                              dartInVisit: position.dartInVisit))
             }

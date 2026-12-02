@@ -58,6 +58,12 @@ public struct PlayerProfileReport: Sendable {
             return Trend(current: value(x01), previous: value(previous), currentSample: x01.darts - x01.legacyDarts,
                          previousSample: previous.darts, gate: gate)
         }
+        // The checkout % needs enough darts at a finish in both periods, not only enough darts.
+        let checkoutAttempts = Gate.checkoutTrendAttempts
+        let checkoutTrend = previous.flatMap { previous in
+            checkoutAttempts.passes(x01.x01.finishDarts) && checkoutAttempts.passes(previous.x01.finishDarts)
+                ? trend(\.checkoutPercentage) : nil
+        }
         let periodGames = games(ranges.current)
         let x01Games = periodGames.filter { $0.modeID == X01State.modeID }
         let all = stats(.all, ranges.current)
@@ -65,11 +71,12 @@ public struct PlayerProfileReport: Sendable {
         return PlayerProfileReport(
             playerID: playerID, period: period, range: ranges.current, previousRange: ranges.previous,
             games: periodGames.count, x01: x01, previousX01: previous,
-            averageTrend: trend(\.threeDartAverage), checkoutTrend: trend(\.checkoutPercentage),
+            averageTrend: trend(\.threeDartAverage), checkoutTrend: checkoutTrend,
             doubleTrend: trend(\.doublePercentage),
             consistency: Consistency(visits: x01Games.compactMap { $0.player(playerID) }.flatMap(\.x01Visits)),
             board: BoardData(stats: all, analyses: periodGames),
-            zones: HotColdZones(playerID: playerID, stats: x01, analyses: x01Games),
+            // All modes: the known doubles come from Klockan. Only X01 games have X01 visits.
+            zones: HotColdZones(playerID: playerID, analyses: periodGames),
             assumed: usualTarget.flatMap { AssumedAccuracy(target: $0, playerID: playerID, analyses: x01Games) },
             records: PersonalRecords.detect(playerID: playerID, analyses: analyses, calendar: calendar).current)
     }

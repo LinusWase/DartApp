@@ -116,8 +116,7 @@ import Testing
 
     @Test func zonesAndConsistencyFindTheTendencies() throws {
         func zones(_ player: Int) -> HotColdZones {
-            HotColdZones(playerID: Self.ids[player], stats: x01(player),
-                         analyses: Self.analyses.filter { $0.modeID == X01State.modeID })
+            HotColdZones(playerID: Self.ids[player], analyses: Self.analyses.filter { $0.modeID == X01State.modeID })
         }
         #expect(zones(1).doubles.contains { $0.label == "D16" && $0.kind == .strong })
         #expect(zones(2).doubles.contains { $0.label == "D10" && $0.kind == .weak })

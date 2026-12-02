@@ -193,13 +193,19 @@ public struct HotColdZones: Hashable, Sendable {
     /// The checkout ranges of `HC-CORANGE`.
     public static let ranges: [ClosedRange<Int>] = [2...40, 41...60, 61...80, 81...100, 101...130, 131...170]
 
-    public init(playerID: UUID, stats: PlayerStats, analyses: [GameAnalysis]) {
-        // Doubles at a one-dart finish.
-        var finishDoubles: [(String, Proportion)] = []
-        for n in Array(1...20) + [25] {
-            finishDoubles.append((n == 25 ? "Bull" : "D\(n)",
-                                  Proportion(successes: stats.x01.doubleHits[n], attempts: stats.x01.doubleAttempts[n])))
+    /// - Parameter analyses: the games of the period, all modes. Only X01 games have X01 visits and darts at a
+    ///   one-dart finish; the known doubles come from Klockan.
+    public init(playerID: UUID, analyses: [GameAnalysis]) {
+        // Doubles at a one-dart finish: the darts with the finishing double as target. A dart for which the
+        // screen showed another target (for example 10 from 50) does not count.
+        var finish = [Proportion](repeating: Proportion(), count: 26)
+        for game in analyses {
+            guard let player = game.player(playerID) else { continue }
+            for dart in player.targetedDarts where dart.source == .oneDartFinish {
+                finish[dart.target.number].record(hit: dart.isHit)
+            }
         }
+        let finishDoubles = (Array(1...20) + [25]).map { ($0 == 25 ? "Bull" : "D\($0)", finish[$0]) }
         doubles = Self.zones(finishDoubles, gate: .strengthWeakness)
         largestDoubleSample = finishDoubles.map(\.1.attempts).max() ?? 0
 
@@ -218,7 +224,7 @@ public struct HotColdZones: Hashable, Sendable {
                    let index = Self.ranges.firstIndex(where: { $0.contains(visit.startRemaining) }) {
                     ranges[index].record(hit: visit.isCheckout)
                 }
-                if visit.phase == .scoring {
+                if visit.phase == .scoring && visit.isComplete {
                     for segment in visit.darts.segments {
                         scoringTotal += 1
                         if let number = segment.number { scoringCounts[number] += 1 }
@@ -278,7 +284,7 @@ public struct AssumedAccuracy: Hashable, Sendable {
         number = Proportion()
         for game in analyses {
             guard let player = game.player(playerID) else { continue }
-            for visit in player.x01Visits where visit.phase == .scoring {
+            for visit in player.x01Visits where visit.phase == .scoring && visit.isComplete {
                 for dart in visit.darts.segments {
                     segment.record(hit: aim.isHit(by: dart))
                     number.record(hit: aim.isNumberHit(by: dart))

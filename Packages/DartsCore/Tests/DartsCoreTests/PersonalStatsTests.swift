@@ -136,21 +136,20 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
 }
 
 @Suite struct HotColdZoneTests {
-    private func stats(hits: [Int: (Int, Int)]) -> PlayerStats {
-        var stats = PlayerStats(playerID: anna)
-        for (n, value) in hits {
-            stats.x01.doubleHits[n] = value.0
-            stats.x01.doubleAttempts[n] = value.1
-        }
-        return stats
+    /// Games at a one-dart finish of D`n`: `hits` games with one hit, and the misses in visits of 3 darts.
+    private func finishDarts(_ n: Int, hits: Int, misses: Int) -> [GameAnalysis] {
+        let config = X01Config(startScore: 2 * n)
+        let missVisits = stride(from: 0, to: misses, by: 3).map { Array(repeating: miss, count: min(3, misses - $0)) }
+        return (0..<hits).map { _ in analysis(config, [d(n)]) } + missVisits.map { analysis(config, $0) }
     }
 
     @Test func strongAndWeakDoubles() {
-        // D16 30/60 (50 %) against the others 40/240 (17 %): strong. D10 2/60 (3 %): weak.
+        // D16 30/60 (50 %) against the others 40/229 (17 %): strong. D10 2/60 (3 %): weak.
         // D8 15/60 (25 %): unclear. D20 10/49: below the gate.
-        let zones = HotColdZones(playerID: anna, stats: stats(hits: [16: (30, 60), 10: (2, 60), 8: (15, 60),
-                                                                     20: (10, 49), 18: (13, 60)]),
-                                 analyses: [])
+        let games = finishDarts(16, hits: 30, misses: 30) + finishDarts(10, hits: 2, misses: 58)
+            + finishDarts(8, hits: 15, misses: 45) + finishDarts(20, hits: 10, misses: 39)
+            + finishDarts(18, hits: 13, misses: 47)
+        let zones = HotColdZones(playerID: anna, analyses: games)
         #expect(zones.doubles.map(\.label) == ["D16", "D10"])
         #expect(zones.doubles.map(\.kind) == [.strong, .weak])
         #expect(zones.doubles[0].others == Proportion(successes: 40, attempts: 229))
@@ -158,7 +157,7 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
     }
 
     @Test func noDataGivesNoZones() {
-        let zones = HotColdZones(playerID: anna, stats: PlayerStats(playerID: anna), analyses: [])
+        let zones = HotColdZones(playerID: anna, analyses: [])
         #expect(zones.doubles.isEmpty && zones.checkoutRanges.isEmpty && zones.scoringNumbers.isEmpty)
         #expect(zones.scoringDarts == 0 && zones.largestDoubleSample == 0)
     }
@@ -173,15 +172,14 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         for _ in 0..<60 {
             games.append(analysis(X01Config(startScore: 32), [miss, miss, miss]))
         }
-        let stats = StatsEngine.playerStats(games, filter: StatsFilter(playerIDs: [anna]))[0]
-        let zones = HotColdZones(playerID: anna, stats: stats, analyses: games)
+        let zones = HotColdZones(playerID: anna, analyses: games)
         #expect(zones.checkoutRanges.map(\.label) == ["41–60", "2–40"])
         #expect(zones.checkoutRanges[0].proportion == Proportion(successes: 60, attempts: 60))
         #expect(zones.checkoutRanges[1].kind == .weak)
         #expect(zones.scoringDarts == 0, "No visit starts above 170")
 
         let straight = (0..<60).map { _ in analysis(X01Config(startScore: 41, outRule: .straight), [s(1), s(20), s(20)]) }
-        let noRanges = HotColdZones(playerID: anna, stats: stats, analyses: straight)
+        let noRanges = HotColdZones(playerID: anna, analyses: straight)
         #expect(noRanges.checkoutRanges.isEmpty, "Straight Out has no checkout opportunities")
     }
 
@@ -189,11 +187,11 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         // 501: 34 visits of T20 1 5 = 102 darts in the scoring phase (start of visit > 170 until 501 − 4×78 = 189 …).
         let darts = (0..<4).flatMap { _ in [t(20), s(1), s(5)] } // 4 visits, all start above 170
         let few = analysis(X01Config(startScore: 501), darts)
-        let zonesFew = HotColdZones(playerID: anna, stats: PlayerStats(playerID: anna), analyses: [few])
+        let zonesFew = HotColdZones(playerID: anna, analyses: [few])
         #expect(zonesFew.scoringDarts == 12 && zonesFew.scoringNumbers.isEmpty)
 
         let many = (0..<9).map { _ in analysis(X01Config(startScore: 501), darts) }
-        let zones = HotColdZones(playerID: anna, stats: PlayerStats(playerID: anna), analyses: many)
+        let zones = HotColdZones(playerID: anna, analyses: many)
         #expect(zones.scoringDarts == 108)
         #expect(zones.scoringNumbers.map(\.number) == [20, 5, 1], "Equal shares: the higher number first")
         #expect(abs(zones.scoringNumbers[0].share - 1.0 / 3) < 1e-12)
@@ -321,6 +319,22 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         #expect(legs.last?.previous == 2 && legs.last?.gameID == games[5].gameID)
     }
 
+    @Test func sessionRecordsNeedAnEarlierValueAndTheGate() {
+        let games = [
+            x01(Array(repeating: s(20), count: 30), start: 901, date: day(0)),                    // average 60
+            x01(Array(repeating: s(20), count: 27) + [t(20), t(20), t(20)], start: 901, date: day(1)), // 72, one 100+
+            x01(Array(repeating: [t(20), t(20), s(20)], count: 2).flatMap { $0 }
+                + Array(repeating: s(20), count: 24), start: 901, date: day(2)),                 // 76, two 100+
+            x01([t(20), t(20), t(20)], start: 901, date: day(3)),                                // 3 darts: below the gate
+        ]
+        let records = PersonalRecords.detect(playerID: anna, analyses: games, calendar: utc)
+        let averages = records.events.filter { $0.kind == .sessionAverage }
+        #expect(averages.map(\.value) == [72, 76] && averages.map(\.previous) == [60, 72])
+        #expect(records.events.filter { $0.kind == .session100s }.map(\.value) == [2],
+                "Day 0 has no 100+ visit: day 1 only sets the value")
+        #expect(!records.events.contains { $0.kind == .sessionAverage && $0.gameID == games[3].gameID })
+    }
+
     @Test func newRecordsOfOneGame() {
         let first = analysis(X01Config(startScore: 501), players: [anna, erik], date: day(0),
                              [s(20), s(20), s(20), s(1), s(1), s(1)])
@@ -346,6 +360,28 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
 }
 
 @Suite struct PlayerProfileReportTests {
+    @Test func knownDoublesComeFromKlockan() {
+        // Doubles only: 60 misses at D1, then D1, then D2...D20 with the first dart each.
+        let darts = Array(repeating: miss, count: 60) + (1...20).map { d($0) }
+        let game = analysis(KlockanConfig(variant: .doublesOnly), mode: "klockan", date: day(0), darts)
+        let report = PlayerProfileReport.calculate(analyses: [game], playerID: anna, period: .allTime, now: day(1),
+                                                   calendar: utc)
+        #expect(report.zones.knownDoubles.map(\.label) == ["D1"])
+        #expect(report.zones.knownDoubles.first?.kind == .weak)
+    }
+
+    @Test func checkoutTrendNeedsDartsAtAFinish() {
+        // 141 double out: 87 misses, then T20 T11 8 (40 left), then D20. One dart at a finish.
+        let scoring = Array(repeating: miss, count: 87) + [t(20), t(11), s(8)]
+        let before = analysis(X01Config(startScore: 141), date: day(0), scoring + [miss, d(20)])
+        let now = analysis(X01Config(startScore: 141), date: day(5), scoring + [d(20)])
+        let report = PlayerProfileReport.calculate(analyses: [before, now], playerID: anna, period: .today,
+                                                   now: day(5, hour: 18), calendar: utc)
+        #expect(report.x01.checkoutPercentage == 100 && report.previousX01?.checkoutPercentage == 50)
+        #expect(report.averageTrend != nil, "Both periods have 90 darts")
+        #expect(report.checkoutTrend == nil, "1 and 2 darts at a finish are below the gate")
+    }
+
     @Test func periodLegacyAndAssumedTarget() throws {
         let games = [
             analysis(X01Config(startScore: 501), date: day(0), Array(repeating: s(20), count: 9)),
