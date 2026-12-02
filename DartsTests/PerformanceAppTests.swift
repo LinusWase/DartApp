@@ -74,7 +74,7 @@ struct PerformanceAppTests {
         let game = try #require(try context.fetch(FetchDescriptor<Game>(predicate: #Predicate { $0.createdAt == longestDate })).first)
         let resume = try clock.measure { _ = try ActiveGame(game: game, context: ModelContext(container)) }
 
-        // A second load after one new game reads only that game.
+        // A second load without changes reads only the versions of the games.
         let refresh = await clock.measure { await store.refreshIfNeeded(container: container) }
 
         // Backup: export and validate, then import into an empty store, all in background contexts.
@@ -86,7 +86,7 @@ struct PerformanceAppTests {
         let importTime = try clock.measure {
             try BackupService.importBackup(try #require(file), mode: .replaceAll, context: ModelContext(target))
         }
-        // The main context sees the games that the background context imported.
+        // The imported games are in the store (read with the main context of the target container).
         #expect(try target.mainContext.fetchCount(FetchDescriptor<Game>()) == games.count)
 
         print("""

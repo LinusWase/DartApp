@@ -56,3 +56,67 @@ import Testing
         #expect(custom.contains(now.addingTimeInterval(3_600)), "The end day is included")
     }
 }
+
+/// The incremental loading of the statistics store.
+@MainActor
+@Suite struct StatsStoreIncrementalTests {
+    let container: ModelContainer
+    let context: ModelContext
+    let ids: [UUID]
+
+    init() throws {
+        container = try ModelContainer.makeDarts(inMemory: true)
+        context = container.mainContext
+        let players = [Player(name: "A", colorName: "red"), Player(name: "B", colorName: "blue")]
+        players.forEach(context.insert)
+        try context.save()
+        ids = players.map(\.id)
+    }
+
+    func win() throws -> GameSession<X01State> {
+        let session = try GameSession<X01State>.start(config: X01Config(startScore: 40), playerIDs: ids, context: context)
+        session.throwDart(.double(20))
+        return session
+    }
+
+    @Test func removedAndReopenedGamesDropOut() async throws {
+        let first = try win()
+        let second = try win()
+        let store = StatsStore()
+        await store.refreshIfNeeded(container: container)
+        #expect(store.analyses.count == 2)
+
+        // Undo reopens the game: it is not completed any more.
+        first.undo()
+        await store.refreshIfNeeded(container: container)
+        #expect(store.analyses.map(\.gameID) == [second.game.id])
+
+        // Complete it again with other darts: the new version loads.
+        first.throwDart(.single(20)); first.throwDart(.double(10))
+        await store.refreshIfNeeded(container: container)
+        #expect(store.analyses.count == 2)
+        let again = try #require(store.analyses.first { $0.gameID == first.game.id })
+        #expect(again.players[0].darts == 2)
+
+        // A deleted game drops out.
+        #expect(second.discard())
+        await store.refreshIfNeeded(container: container)
+        #expect(store.analyses.map(\.gameID) == [first.game.id])
+    }
+
+    @Test func replaceAllWithFewerGamesRemovesTheOldOnes() async throws {
+        let backup = try BackupService.makeBackup(context: context) // no games yet
+        _ = try win()
+        _ = try win()
+        let store = StatsStore()
+        await store.refreshIfNeeded(container: container)
+        #expect(store.analyses.count == 2)
+
+        var withPlayers = backup
+        withPlayers.games = []
+        try BackupService.importBackup(withPlayers, mode: .replaceAll, context: ModelContext(container))
+        store.invalidate()
+        await store.refreshIfNeeded(container: container)
+        #expect(store.analyses.isEmpty, "The games that Replace All deleted must not count")
+    }
+}

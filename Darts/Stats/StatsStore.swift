@@ -17,33 +17,58 @@ final class StatsStore {
     /// The loaded games: ID -> the `updatedAt` at load time.
     private var loaded: [UUID: Date] = [:]
     private var byID: [UUID: GameAnalysis] = [:]
+    /// Increases with each `invalidate()`. A load that started before is thrown away.
+    private var generation = 0
+    /// True if a refresh was asked for during a load: one more load runs at the end.
+    private var refreshAgain = false
 
     private nonisolated static let completedRaw = GameStatus.completed.rawValue
 
-    /// Forgets all loaded games, so that the next refresh reads all of them again
-    /// (for example after a Replace All import).
+    /// Forgets the versions of all loaded games, so that the next refresh reads all of them again
+    /// (for example after a Replace All import). Games that are gone drop out at that refresh.
     func invalidate() {
         loaded = [:]
+        generation += 1
     }
 
-    /// Loads the games that changed since the last load. A change during a load is found by the next check.
+    /// Loads the games that changed since the last load. A refresh during a load runs after it.
     func refreshIfNeeded(container: ModelContainer) async {
-        guard !isLoading else { return }
+        guard !isLoading else {
+            refreshAgain = true
+            return
+        }
         isLoading = true
         defer { isLoading = false }
+        repeat {
+            refreshAgain = false
+            await loadOnce(container: container)
+        } while refreshAgain
+    }
+
+    private func loadOnce(container: ModelContainer) async {
         let known = loaded
+        // All games that the store shows, also the ones without a known version after `invalidate()`.
+        let shown = Set(byID.keys)
+        let startGeneration = generation
         do {
             let delta = try await Task.detached(priority: .userInitiated) {
-                try Self.loadChanges(container: container, known: known)
+                try Self.loadChanges(container: container, known: known, shown: shown)
             }.value
+            guard startGeneration == generation else {
+                refreshAgain = true // invalidated during the load: load again
+                return
+            }
             guard !delta.isEmpty else { return }
             for id in delta.removed {
                 loaded[id] = nil
                 byID[id] = nil
             }
-            for (id, updatedAt) in delta.versions { loaded[id] = updatedAt }
+            for (id, updatedAt) in delta.versions {
+                loaded[id] = updatedAt
+                // A changed game that cannot be analysed any more must not keep its old numbers.
+                byID[id] = nil
+            }
             for analysis in delta.analyses { byID[analysis.gameID] = analysis }
-            // Games that could not be analysed stay known, so that they are not read again and again.
             analyses = byID.values.sorted { $0.date < $1.date }
             errorMessage = nil
             version += 1
@@ -59,8 +84,10 @@ final class StatsStore {
         var isEmpty: Bool { versions.isEmpty && removed.isEmpty }
     }
 
-    /// Compares the completed games with `known` and analyses the new and changed ones. Runs off the main thread.
-    nonisolated static func loadChanges(container: ModelContainer, known: [UUID: Date]) throws -> Delta {
+    /// Compares the completed games with `known` and analyses the new and changed ones. Games in `known`
+    /// or `shown` that are no longer completed are removed. Runs off the main thread.
+    nonisolated static func loadChanges(container: ModelContainer, known: [UUID: Date],
+                                        shown: Set<UUID> = []) throws -> Delta {
         let context = ModelContext(container)
         let completed = completedRaw
         var versionsDescriptor = FetchDescriptor<Game>(predicate: #Predicate { $0.statusRaw == completed })
@@ -68,7 +95,7 @@ final class StatsStore {
         let current = try context.fetch(versionsDescriptor)
         var delta = Delta()
         let currentIDs = Set(current.map(\.id))
-        delta.removed = known.keys.filter { !currentIDs.contains($0) }
+        delta.removed = Set(known.keys).union(shown).filter { !currentIDs.contains($0) }
         let changed = current.filter { known[$0.id] != $0.updatedAt }.map(\.id)
         guard !changed.isEmpty else { return delta }
 

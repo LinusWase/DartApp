@@ -52,12 +52,9 @@ final class BackupController {
 
     /// Reads and validates the picked file in the background, then shows the import choices.
     func handlePicked(_ result: Result<URL, any Error>, container: ModelContainer) {
-        let data: Data
+        let url: URL
         do {
-            let url = try result.get()
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            data = try Data(contentsOf: url)
+            url = try result.get()
         } catch {
             message = Message(title: "Import Failed", text: error.localizedDescription + " Nothing changed.")
             return
@@ -67,6 +64,10 @@ final class BackupController {
             defer { workingText = nil }
             do {
                 pending = try await Task.detached(priority: .userInitiated) {
+                    // Read the file (it can be large) and validate it off the main thread.
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url)
                     let file = try BackupService.read(data)
                     let preview = try BackupService.preview(file, mode: .merge, context: ModelContext(container))
                     return PendingImport(file: file, mergePreview: preview)
@@ -94,6 +95,11 @@ final class BackupController {
             }
             workingText = nil
             completion()
+            if pending == nil {
+                // The sheet is already closed: show the result now.
+                message = messageAfterSheet
+                messageAfterSheet = nil
+            }
             pending = nil
         }
     }
@@ -204,7 +210,9 @@ private struct ImportChoiceView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
+                    // An import that runs cannot be stopped, so Cancel is off while it runs.
                     Button("Cancel", role: .cancel) { dismiss() }
+                        .disabled(isWorking)
                 }
             }
             .alert("Replace All Data?", isPresented: $showReplaceConfirmation) {

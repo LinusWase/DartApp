@@ -201,7 +201,10 @@ struct PlayerStatsView: View {
             model.update(analyses: store.analyses, key: key)
         }
         .onChange(of: store.version, initial: true) {
-            if !granularityChosen { granularity = defaultGranularity(gameCount: store.analyses.count) }
+            if !granularityChosen {
+                let games = store.analyses.filter { $0.player(player.id) != nil }.count
+                granularity = defaultGranularity(gameCount: games)
+            }
         }
     }
 }
