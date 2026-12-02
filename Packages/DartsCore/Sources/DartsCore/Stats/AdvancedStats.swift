@@ -15,7 +15,7 @@ public struct AdvancedStats: Hashable, Sendable {
     public var finishConversion = Proportion()
     /// `A8-BOUNCE`: bad visits followed by a visit at or above the median in the same leg.
     public var bounceBack = Proportion()
-    /// `A8-R100` / `A8-R140` / `A8-R180`: complete visits (busts in the denominator).
+    /// `A8-R100` / `A8-R140` / `A8-R180`: complete visits (busts in the denominator, also a bust of 1 or 2 darts).
     public var completeVisits = 0
     public var visits100 = 0
     public var visits140 = 0
@@ -78,13 +78,14 @@ public struct AdvancedStats: Hashable, Sendable {
                 } else {
                     legs.append([visit])
                 }
-                if visit.isComplete {
+                // A bust of 1 or 2 darts ends the visit: it counts as a complete visit with 0 points.
+                if visit.isComplete || visit.isBust {
                     completeVisits += 1
                     let points = visit.isBust ? 0 : visit.points
                     if points >= 100 { visits100 += 1 }
                     if points >= 140 { visits140 += 1 }
                     if points == 180 { visits180 += 1 }
-                    if visit.phase == .scoring {
+                    if visit.isComplete, visit.phase == .scoring {
                         if visit.opponentOnFinish { pressure.append(Double(points)) } else { calm.append(Double(points)) }
                     }
                 }

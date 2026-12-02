@@ -198,7 +198,13 @@ struct PlayerProfileSections: View {
                 AdviceRow(item: AdviceText.item(insight, before: before))
             }
             if report.insights.isEmpty {
-                Text("No clear weaknesses in this period.").foregroundStyle(.secondary)
+                // Below the smallest gate of the weaknesses (G-VIS) there is no claim, not even "no weaknesses".
+                if Gate.visits.passes(report.consistency.visits) {
+                    Text("No clear weaknesses in this period.").foregroundStyle(.secondary)
+                } else {
+                    Text("Not enough data yet (\(Gate.visits.progress(report.consistency.visits)) visits with more "
+                         + "than 170 left)").foregroundStyle(.secondary)
+                }
             }
         } header: {
             Text("Insights")

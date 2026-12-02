@@ -359,6 +359,7 @@ struct PlayerStatsView: View {
                            comparisonTitle: values.period.comparisonTitle, filterSummary: values.summary,
                            onShowAllTime: { values.period = .allTime })
         }
+        .adviceSheetHost()
         .sheet(isPresented: $showFilters) {
             StatsFilterSheet(values: $values, x01StartScores: store.x01StartScores,
                              hasLegacy: store.legacy[player.id] != nil) { EmptyView() }

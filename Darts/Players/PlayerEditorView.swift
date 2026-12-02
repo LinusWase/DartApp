@@ -193,7 +193,7 @@ struct PlayerEditorView: View {
         guard player != nil else { return nil }
         guard stats.hasLoaded, let learned, learned.usualTarget == usualTarget else { return nil }
         guard let profile = learned.profile else {
-            return "Now: not enough X01 darts yet, so the routes are standard."
+            return "Now: not enough darts at a finish or at doubles yet, so the routes are standard."
         }
         let best = (Array(1...20) + [25])
             .filter { profile.doubleRates[$0] > profile.averageRate + 0.02 }

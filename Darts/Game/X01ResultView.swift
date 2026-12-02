@@ -22,6 +22,7 @@ struct X01ResultView: View {
                 if !insightRows.isEmpty { insightsCard }
             }
         }
+        .adviceSheetHost()
     }
 
     /// The new records of the players, in throw order.
@@ -49,10 +50,12 @@ struct X01ResultView: View {
         .accessibilityIdentifier("newRecords")
     }
 
-    /// The session insights of the players, in throw order.
-    private var insightRows: [(player: PlayerSnapshot, item: AdviceItem)] {
+    /// The session insights of the players, in throw order. The id of a row is the player and the insight type.
+    private var insightRows: [(id: String, player: PlayerSnapshot, item: AdviceItem)] {
         players.flatMap { player in
-            (insights[player.id] ?? []).map { (player, AdviceText.item($0, before: "the 30 days before")) }
+            (insights[player.id] ?? []).map {
+                ("\(player.id)-\($0.id)", player, AdviceText.item($0, before: "the \(Insights.sessionBeforeDays) days before"))
+            }
         }
     }
 
@@ -60,8 +63,7 @@ struct X01ResultView: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
             Label("Today's Session", systemImage: "lightbulb").font(.headline).foregroundStyle(.tint)
-            ForEach(insightRows.indices, id: \.self) { index in
-                let row = insightRows[index]
+            ForEach(insightRows, id: \.id) { row in
                 VStack(alignment: .leading, spacing: 2) {
                     if players.count > 1 {
                         Text(row.player.name).font(.caption.weight(.semibold)).foregroundStyle(.secondary)

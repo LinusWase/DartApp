@@ -189,6 +189,11 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var x01LegOutcomes: [Bool] = []
 
     public var isWinner: Bool { place == 1 }
+
+    /// The darts with a known double ring (K level: Klockan "Doubles only", training).
+    public var knownDoubleDarts: [TargetedDart] {
+        targetedDarts.filter { $0.level == .known && $0.target.ring == .double }
+    }
 }
 
 /// The phase of an X01 visit at its start (`docs/STATS_DEFINITIONS.md` §1.5).

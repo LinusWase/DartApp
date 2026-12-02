@@ -209,7 +209,7 @@ extension CheckoutProfile {
         for analysis in analyses {
             guard let player = analysis.player(playerID) else { continue }
             var counters = analysis.modeID == X01State.modeID ? player.x01 ?? X01Counters() : X01Counters()
-            for dart in player.targetedDarts where dart.level == .known && dart.target.ring == .double {
+            for dart in player.knownDoubleDarts {
                 counters.doubleAttempts[dart.target.number] += 1
                 if dart.isHit { counters.doubleHits[dart.target.number] += 1 }
             }

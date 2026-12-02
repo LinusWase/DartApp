@@ -39,11 +39,14 @@ struct SessionSummaryView: View {
     var body: some View {
         List {
             if let summaries = model.summaries {
+                // Read the names one time, not for each section.
+                let names = Dictionary(players.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
                 ForEach(summaries, id: \.playerID) { summary in
-                    PlayerSessionSection(summary: summary, name: name(summary.playerID))
+                    PlayerSessionSection(summary: summary, name: names[summary.playerID] ?? "Unknown player")
                 }
             }
         }
+        .adviceSheetHost()
         .overlay {
             if model.summaries == nil {
                 ProgressView("Loading the session")
@@ -63,8 +66,6 @@ struct SessionSummaryView: View {
         guard stats.hasLoaded else { return }
         model.update(analyses: stats.analyses, key: .init(day: day, version: stats.version))
     }
-
-    private func name(_ id: UUID) -> String { players.first { $0.id == id }?.name ?? "Unknown player" }
 }
 
 /// The session of one player.
@@ -78,7 +79,9 @@ struct PlayerSessionSection: View {
             LabeledContent("Games", value: summary.games.formatted())
             if stats.x01.darts > 0 {
                 LabeledContent("3-Dart Average", value: stats.threeDartAverage.map(AdviceText.decimal) ?? "–")
-                LabeledContent("Checkout %", value: stats.checkoutPercentage.map { AdviceText.decimal($0) + " %" } ?? "–")
+                LabeledContent("Checkout %", value: stats.checkoutPercentage.map {
+                    AdviceText.decimal($0) + " % · \(stats.x01.checkoutLegs)/\(stats.x01.finishDarts) darts"
+                } ?? "–")
                 LabeledContent("Legs Won", value: "\(stats.x01.legsWon) of \(stats.x01.legsPlayed)")
                 LabeledContent("100+ / 140+ / 180",
                                value: "\(stats.x01.visits100to139 + stats.x01.visits140to179 + stats.x01.visits180)"

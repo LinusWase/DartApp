@@ -172,10 +172,8 @@ public enum Insights {
         var first: [Double] = [], later: [Double] = []
         // WK-FDA: dart 1 against the mean of darts 2 and 3 of the complete scoring visits.
         var dart1: [Double] = [], darts23: [Double] = []
-        var finishing = (low: Proportion(), mid: Proportion())
         for game in games {
             guard let player = game.player(playerID) else { continue }
-            let checkoutGame = game.x01OutRule.map { $0 != .straight } ?? false
             var leg: (set: Int, leg: Int)?
             var index = 0
             for visit in player.x01Visits {
@@ -184,10 +182,6 @@ public enum Insights {
                     index = 0
                 }
                 defer { index += 1 }
-                if checkoutGame, visit.phase == .finish {
-                    if (2...40).contains(visit.startRemaining) { finishing.low.record(hit: visit.isCheckout) }
-                    if (41...60).contains(visit.startRemaining) { finishing.mid.record(hit: visit.isCheckout) }
-                }
                 guard visit.phase == .scoring, visit.isComplete else { continue }
                 let points = Double(visit.isBust ? 0 : visit.points)
                 if index < 3 { first.append(points) } else { later.append(points) }
@@ -203,7 +197,8 @@ public enum Insights {
                                   impact: impact(Double(legs) * 9 * (l.mean - f.mean) / 3 / ppd)))
         }
 
-        // WK-4060
+        // WK-4060: the HC-CORANGE conversion of 41–60 against 2–40.
+        let finishing = (low: zones.rangeConversion[0], mid: zones.rangeConversion[1])
         if Gate.strengthWeakness.passes(finishing.mid.attempts), Gate.strengthWeakness.passes(finishing.low.attempts),
            Difference(finishing.mid, finishing.low) == .lower, let mid = finishing.mid.rate,
            let low = finishing.low.rate {
@@ -250,8 +245,9 @@ public enum Insights {
         guard let index = sessions.firstIndex(where: { $0.day == start }) else { return [] }
         let candidates = sessionCandidates(playerID: playerID, sessions: sessions, index: index, calendar: calendar)
         // Rotation: a type that passed in one of the previous sessions shows again only with a stronger value.
+        // "Passed" ignores the limit of 3: all candidates of the earlier sessions count.
         let earlier = sessions[max(0, index - rotationSessions)..<index].indices.flatMap {
-            sessionCandidates(playerID: playerID, sessions: sessions, index: $0, calendar: calendar)
+            sessionCandidates(playerID: playerID, sessions: sessions, index: $0, calendar: calendar, limited: false)
         }
         let shown = candidates.filter { insight in
             earlier.filter { $0.id == insight.id }.allSatisfy { insight.strength > $0.strength }
@@ -259,9 +255,10 @@ public enum Insights {
         return Array(shown.prefix(maximum))
     }
 
-    /// All candidates of one session that pass their test, in the order of §3.4 (no rotation, no limit).
+    /// The candidates of one session that pass their test, in the order of §3.4 (no rotation). With `limited`,
+    /// the weaknesses follow `limit` (`WK-CONS` only as a filler); without it, all weaknesses that pass.
     static func sessionCandidates(playerID: UUID, sessions: [PlayerSession], index: Int,
-                                  calendar: Calendar) -> [Insight] {
+                                  calendar: Calendar, limited: Bool = true) -> [Insight] {
         let session = sessions[index]
         let start = calendar.date(byAdding: .day, value: -sessionBeforeDays, to: session.day)!
         let previousSessions = sessions[..<index].filter { $0.day >= start }
@@ -269,17 +266,11 @@ public enum Insights {
         let games = session.games.filter { $0.modeID == X01State.modeID }
         guard !games.isEmpty else { return [] }
 
-        func counters(_ games: [GameAnalysis]) -> X01Counters {
-            games.compactMap { $0.player(playerID)?.x01 }.reduce(into: X01Counters()) { total, c in
-                total.points += c.points
-                total.darts += c.darts
-                total.finishDarts += c.finishDarts
-                total.checkoutLegs += c.checkoutLegs
-                for i in total.doubleHits.indices {
-                    total.doubleHits[i] += c.doubleHits[i]
-                    total.doubleAttempts[i] += c.doubleAttempts[i]
-                }
-            }
+        /// The X01 statistics of a set of games (`X01-AVG`, `X01-CO`, `X01-DHR` come from `PlayerStats`).
+        func stats(_ games: [GameAnalysis]) -> PlayerStats {
+            var stats = PlayerStats(playerID: playerID)
+            for counters in games.compactMap({ $0.player(playerID)?.x01 }) { stats.x01.add(counters) }
+            return stats
         }
         var best: [Insight] = [], up: [Insight] = [], down: [Insight] = []
 
@@ -296,12 +287,12 @@ public enum Insights {
                                 referenceSample: others.count, gate: gate, confidence: nil, impact: 0))
         }
         bestInsight(.bestAverage, gate: .sessionDarts) { games in
-            let c = counters(games)
-            return (c.darts == 0 ? nil : Double(c.points) / Double(c.darts) * 3, c.darts)
+            let s = stats(games)
+            return (s.threeDartAverage, s.x01.darts)
         }
         bestInsight(.bestCheckout, gate: bestCheckoutGate) { games in
-            let c = counters(games)
-            return (c.finishDarts == 0 ? nil : Double(c.checkoutLegs) / Double(c.finishDarts), c.finishDarts)
+            let s = stats(games)
+            return (s.checkoutPercentage.map { $0 / 100 }, s.x01.finishDarts)
         }
         bestInsight(.bestCheckoutEfficiency, gate: bestCheckoutEfficiencyGate) { games in
             let coeff = AdvancedStats(playerID: playerID, analyses: games).checkoutEfficiency
@@ -310,7 +301,7 @@ public enum Insights {
 
         // SI-DBLUP / SI-DBLDOWN
         func doubles(_ games: [GameAnalysis]) -> Proportion {
-            let c = counters(games)
+            let c = stats(games).x01
             return Proportion(successes: c.doubleHits.reduce(0, +), attempts: c.doubleAttempts.reduce(0, +))
         }
         let sessionDoubles = doubles(games), previousDoubles = doubles(previous)
@@ -341,7 +332,8 @@ public enum Insights {
             }
         }
 
-        let weak = limit(weaknesses(playerID: playerID, current: games, before: previous))
+        let all = weaknesses(playerID: playerID, current: games, before: previous)
+        let weak = limited ? limit(all) : all
         return best + up + down + weak
     }
 }

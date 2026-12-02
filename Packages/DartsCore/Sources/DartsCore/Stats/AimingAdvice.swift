@@ -64,16 +64,13 @@ public struct AimingAdvice: Hashable, Sendable {
         }
 
         var known = [Proportion](repeating: Proportion(), count: 21)
-        var numberAccuracy: [Int: Proportion] = [:]
-        var ringAccuracy: [Target: Proportion] = [:]
+        let (numberAccuracy, ringAccuracy) = BoardData.knownAccuracy(playerID: playerID, analyses: analyses)
         var assumed = Proportion()
         let aim = usualTarget?.number.flatMap { (1...20).contains($0) ? $0 : nil }
         for game in analyses {
             guard let player = game.player(playerID) else { continue }
             for dart in player.targetedDarts where dart.level == .known {
                 let number = dart.target.number
-                numberAccuracy[number, default: Proportion()].record(hit: dart.target.isNumberHit(by: dart.segment))
-                if dart.target.ring != nil { ringAccuracy[dart.target, default: Proportion()].record(hit: dart.isHit) }
                 if (1...20).contains(number), let side = Self.side(of: dart.segment, from: number) {
                     known[number].record(hit: side)
                 }

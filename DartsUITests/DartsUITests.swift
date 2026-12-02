@@ -495,7 +495,6 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "\(prefix)-7-editor-target")
     }
 
-    /// The legacy parts of the Stats tab and Settings, with sample data.
     /// Phase 2: the insights and the aiming advice on the player profile, a detail sheet, the advanced statistics
     /// and the session summary in History.
     @MainActor
@@ -542,6 +541,7 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "\(prefix)-5-session-summary-more")
     }
 
+    /// The legacy parts of the Stats tab and Settings, with sample data.
     @MainActor
     func testLegacyStatsScreens() throws {
         let app = XCUIApplication()
@@ -739,24 +739,30 @@ final class DartsUITests: XCTestCase {
     private func tapWhenReachable(_ app: XCUIApplication, _ element: XCUIElement, timeout: TimeInterval = 3) {
         var tries = 0
         // A lazy list makes a row only when it scrolls into view.
-        while !element.waitForExistence(timeout: tries == 0 ? timeout : 0.5), tries < 15 {
+        while !element.waitForExistence(timeout: tries == 0 ? timeout : 0.5), tries < 25 {
             app.swipeUp()
             tries += 1
         }
         guard element.exists else { return }
         let limit = app.frame.height * 0.7
         let top = app.frame.height * 0.15
-        while element.exists, tries < 15 {
-            let hittable = element.isHittable
-            let midY = element.frame.midY
-            if hittable, midY <= limit { break }
-            // A swipe can move the element past the top: then swipe back down.
-            if !hittable, midY < top { app.swipeDown() } else { app.swipeUp() }
-            tries += 1
-            // After a swipe the list still moves: wait until it stops before the next measurement.
-            usleep(800_000)
+        // Short, slow drags without momentum: a swipe moves the list by most of a screen and can jump past the row.
+        func drag(up: Bool) {
+            let (from, to) = up ? (0.6, 0.35) : (0.35, 0.6)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
         }
-        if element.exists, element.isHittable { element.tap() }
+        while element.exists, tries < 40 {
+            let midY = element.frame.midY
+            if element.isHittable, midY >= top, midY <= limit { break }
+            drag(up: midY > limit)
+            tries += 1
+            usleep(300_000)
+            // The element does not move (a bottom bar, or the end of a list): stop.
+            if element.frame.midY == midY { break }
+        }
+        // Never tap under the status bar: a tap there scrolls the list to the top.
+        if element.exists, element.isHittable, element.frame.midY >= top { element.tap() }
     }
 
     @MainActor

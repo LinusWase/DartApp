@@ -120,17 +120,23 @@ public struct BoardData: Hashable, Sendable {
 
     public init(stats: PlayerStats, analyses: [GameAnalysis]) {
         counts = stats.segmentCounts
+        (numberAccuracy, ringAccuracy) = Self.knownAccuracy(playerID: stats.playerID, analyses: analyses)
+    }
+
+    /// `HM-ACC`: the accuracy of the K darts of a player for each number (any ring hits) and for each target
+    /// with a known ring.
+    public static func knownAccuracy(playerID: UUID, analyses: [GameAnalysis])
+        -> (numbers: [Int: Proportion], rings: [Target: Proportion]) {
         var numbers: [Int: Proportion] = [:]
         var rings: [Target: Proportion] = [:]
         for game in analyses {
-            guard let player = game.player(stats.playerID) else { continue }
+            guard let player = game.player(playerID) else { continue }
             for dart in player.targetedDarts where dart.level == .known {
                 numbers[dart.target.number, default: Proportion()].record(hit: dart.target.isNumberHit(by: dart.segment))
                 if dart.target.ring != nil { rings[dart.target, default: Proportion()].record(hit: dart.isHit) }
             }
         }
-        numberAccuracy = numbers
-        ringAccuracy = rings
+        return (numbers, rings)
     }
 
     /// Darts that hit the board (miss and bounce-out excluded).
@@ -174,6 +180,8 @@ public struct HotColdZones: Hashable, Sendable {
     public var knownDoubles: [Zone]
     /// Checkout ranges (`HC-CORANGE`).
     public var checkoutRanges: [Zone]
+    /// The conversion of each range of `ranges`, also below the gate (`WK-4060` uses 2–40 and 41–60).
+    public var rangeConversion: [Proportion]
     /// A number and its share of the darts.
     public struct NumberShare: Hashable, Sendable {
         public var number: Int
@@ -215,7 +223,7 @@ public struct HotColdZones: Hashable, Sendable {
         var scoringTotal = 0
         for game in analyses {
             guard let player = game.player(playerID) else { continue }
-            for dart in player.targetedDarts where dart.level == .known && dart.target.ring == .double {
+            for dart in player.knownDoubleDarts {
                 known[dart.target, default: Proportion()].record(hit: dart.isHit)
             }
             let checkoutGame = game.x01OutRule.map { $0 != .straight } ?? false
@@ -233,6 +241,7 @@ public struct HotColdZones: Hashable, Sendable {
             }
         }
         knownDoubles = Self.zones(known.map { ($0.key.label, $0.value) }.sorted { $0.0 < $1.0 }, gate: .strengthWeakness)
+        rangeConversion = ranges
         checkoutRanges = Self.zones(zip(Self.ranges, ranges).map { ("\($0.lowerBound)–\($0.upperBound)", $1) },
                                     gate: .checkoutRange)
         scoringDarts = scoringTotal

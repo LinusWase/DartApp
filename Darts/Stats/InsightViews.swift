@@ -49,11 +49,15 @@ enum AdviceText {
     static func percent(_ value: Double) -> String { value.formatted(.percent.precision(.fractionLength(0))) }
     static func decimal(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
     static func ratio(_ proportion: Proportion) -> String {
-        "\(proportion.successes)/\(proportion.attempts) · " + percent(proportion.rate ?? 0)
+        guard let rate = proportion.rate else { return "–" }
+        return "\(proportion.successes)/\(proportion.attempts) · " + percent(rate)
     }
     static func sample(_ count: Int, _ unit: String, gate: Gate) -> String {
         "\(count.formatted()) \(unit) (needs \(gate.minimum))"
     }
+
+    /// The label of the claims from darts at a finish (S level, `STATS_DEFINITIONS.md` §1.4).
+    static let suggestedNote = "From your darts at a finish, when you follow the suggested route."
 
     /// An insight as text.
     /// - Parameter before: the earlier period of a comparison, for example "the 90 days before".
@@ -61,10 +65,11 @@ enum AdviceText {
         let v = insight.value, r = insight.reference
         let cost = insight.impact > 0 ? [AdviceItem.Number(label: "Cost", value: "About \(decimal(insight.impact)) darts per 10 legs")] : []
         func item(_ icon: String, _ title: String, advice: String, reason: String, numbers: [AdviceItem.Number],
-                  unit: String) -> AdviceItem {
+                  unit: String, note: String? = nil) -> AdviceItem {
             AdviceItem(id: insight.id, icon: icon, tone: insight.kind.isNegative ? .weak : .good, title: title,
                        advice: advice, reason: reason, numbers: numbers + cost,
-                       sample: sample(insight.sample, unit, gate: insight.gate), confidence: insight.confidence)
+                       sample: sample(insight.sample, unit, gate: insight.gate), confidence: insight.confidence,
+                       note: note)
         }
         let n = AdviceItem.Number.init
         switch insight.kind {
@@ -73,13 +78,15 @@ enum AdviceText {
             return item("arrow.down.circle.fill", "Weak Double: \(double)",
                         advice: "Practise \(double). When you can choose, set up another double.",
                         reason: "You hit \(double) less often than your other doubles at a finish.",
-                        numbers: [n(double, percent(v)), n("Other doubles", percent(r) + " of \(insight.referenceSample)")],
-                        unit: "darts at \(double)")
+                        numbers: [n(double, percent(v)),
+                                  n("Other doubles", percent(r) + " from \(insight.referenceSample) darts")],
+                        unit: "darts at \(double)", note: suggestedNote)
         case .checkoutDrop:
             return item("arrow.down.right.circle.fill", "Fewer Checkout Chances Taken",
                         advice: "Practise your finishes. Follow the suggested route.",
                         reason: "You finish fewer of your checkout chances than in \(before).",
-                        numbers: [n("Now", percent(v)), n("Before", percent(r) + " of \(insight.referenceSample)")],
+                        numbers: [n("Now", percent(v)),
+                                  n("Before", percent(r) + " from \(insight.referenceSample) chances")],
                         unit: "checkout chances")
         case .slowStart:
             return item("tortoise.fill", "Slow Start",
@@ -93,7 +100,7 @@ enum AdviceText {
                         advice: "Practise finishes from 41 to 60: one single to leave a good double.",
                         reason: "You finish less often from 41–60 than from 40 or less.",
                         numbers: [n("From 41–60", percent(v)),
-                                  n("From 2–40", percent(r) + " of \(insight.referenceSample)")],
+                                  n("From 2–40", percent(r) + " from \(insight.referenceSample) chances")],
                         unit: "chances from 41–60")
         case .firstDart:
             return item("1.circle.fill", "Weak First Dart",
@@ -111,8 +118,9 @@ enum AdviceText {
             return item("arrow.down.right.circle.fill", "Fewer Finishes in 3 Visits",
                         advice: "When you are on a finish, follow the suggested route.",
                         reason: "You finish fewer legs within 3 visits after you reach a finish than in \(before).",
-                        numbers: [n("Now", percent(v)), n("Before", percent(r) + " of \(insight.referenceSample)")],
-                        unit: "finishes")
+                        numbers: [n("Now", percent(v)),
+                                  n("Before", percent(r) + " from \(insight.referenceSample) finish stages")],
+                        unit: "finish stages")
         case .bestAverage:
             return item("star.circle.fill", "Best Average in 30 Days",
                         advice: "A good session. Keep this routine.",
@@ -140,8 +148,9 @@ enum AdviceText {
                         up ? "Doubles Better Than Usual" : "Doubles Worse Than Usual",
                         advice: up ? "Your doubles work. Keep the same routine." : "Practise your doubles before the next game.",
                         reason: "You hit \(up ? "more" : "fewer") doubles at a finish than in \(before).",
-                        numbers: [n("This session", percent(v)), n("Before", percent(r) + " of \(insight.referenceSample)")],
-                        unit: "darts at a double")
+                        numbers: [n("This session", percent(v)),
+                                  n("Before", percent(r) + " from \(insight.referenceSample) darts")],
+                        unit: "darts at a double", note: suggestedNote)
         case .scoringUp, .scoringDown:
             let up = insight.kind == .scoringUp
             return item(up ? "arrow.up.circle.fill" : "arrow.down.circle.fill",
@@ -149,7 +158,7 @@ enum AdviceText {
                         advice: up ? "Your scoring works. Keep the same routine." : "Take more time for each visit.",
                         reason: "Your visits with more than 170 left score \(up ? "more" : "less") than in \(before).",
                         numbers: [n("This session", decimal(v) + " a visit"),
-                                  n("Before", decimal(r) + " a visit of \(insight.referenceSample)")],
+                                  n("Before", decimal(r) + " a visit from \(insight.referenceSample) visits")],
                         unit: "visits")
         }
     }
@@ -167,7 +176,7 @@ enum AdviceText {
                     + (finish ? " at a finish." : " when it is the target."),
                 numbers: [n(zone.label, ratio(zone.proportion)), n("Other doubles", ratio(zone.others))],
                 sample: sample(zone.proportion.attempts, "darts at \(zone.label)", gate: .strengthWeakness),
-                confidence: zone.proportion.confidence))
+                confidence: zone.proportion.confidence, note: finish ? suggestedNote : nil))
         }
         for drift in aiming.drifts {
             let side = drift.isRight ? "right" : "left"
@@ -207,13 +216,34 @@ enum AdviceText {
 
 // MARK: - Views
 
-/// A list row of an insight or a recommendation. A tap opens the detail.
+extension EnvironmentValues {
+    /// Opens the detail of an insight or a recommendation. `adviceSheetHost()` sets it.
+    @Entry var showAdvice: EnvironmentAction<AdviceItem>?
+}
+
+extension View {
+    /// Hosts the detail sheet of the advice rows inside this view. One sheet for the screen, so that a row that a
+    /// lazy list removes or makes again does not close the sheet.
+    func adviceSheetHost() -> some View { modifier(AdviceSheetHost()) }
+}
+
+private struct AdviceSheetHost: ViewModifier {
+    @State private var selected: AdviceItem?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.showAdvice, EnvironmentAction { selected = $0 })
+            .sheet(item: $selected) { AdviceDetailSheet(item: $0) }
+    }
+}
+
+/// A list row of an insight or a recommendation. A tap opens the detail (`adviceSheetHost()`).
 struct AdviceRow: View {
     let item: AdviceItem
-    @State private var showDetail = false
+    @Environment(\.showAdvice) private var showAdvice
 
     var body: some View {
-        Button { showDetail = true } label: {
+        Button { showAdvice?(item) } label: {
             HStack(spacing: 12) {
                 Image(systemName: item.icon).foregroundStyle(item.color).frame(width: 28).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -227,7 +257,6 @@ struct AdviceRow: View {
         }
         .foregroundStyle(.primary)
         .accessibilityIdentifier("advice.\(item.id)")
-        .sheet(isPresented: $showDetail) { AdviceDetailSheet(item: item) }
     }
 }
 
@@ -282,9 +311,9 @@ struct AdvancedStatsView: View {
     var body: some View {
         List {
             Section {
-                rate("100+ Visits", stats.visits100)
-                rate("140+ Visits", stats.visits140)
-                rate("180s", stats.visits180)
+                rate("100+ Visits", stats.visits100, stats.rate100)
+                rate("140+ Visits", stats.visits140, stats.rate140)
+                rate("180s", stats.visits180, stats.rate180)
                 gated("First Dart on Target", stats.firstDartAccuracy, gate: .accuracy, unit: "visits")
                 pressure
             } header: {
@@ -333,14 +362,9 @@ struct AdvancedStatsView: View {
         }
     }
 
-    private func rate(_ title: String, _ count: Int) -> some View {
-        LabeledContent(title) {
-            if stats.completeVisits == 0 {
-                Text("–")
-            } else {
-                Text("\(count.formatted()) · " + AdviceText.percent(Double(count) / Double(stats.completeVisits)))
-            }
-        }
+    /// A count and its rate in percent (`AdvancedStats.rate100` …), or "–" without visits.
+    private func rate(_ title: String, _ count: Int, _ rate: Double?) -> some View {
+        LabeledContent(title, value: rate.map { "\(count.formatted()) · " + AdviceText.percent($0 / 100) } ?? "–")
     }
 
     private func gated(_ title: String, _ proportion: Proportion, gate: Gate, unit: String) -> some View {
@@ -361,9 +385,13 @@ struct AdvancedStatsView: View {
                 LabeledContent("Without Pressure", value: AdviceText.decimal(calm.mean) + " a visit")
                 Text(pressureText).font(.subheadline).foregroundStyle(.secondary)
             }
+        } else if stats.underPressure == nil {
+            // Only visits while an opponent is on a finish count: solo games never fill this row.
+            LabeledContent("Under Pressure", value: "Needs games with opponents")
         } else {
-            LabeledContent("Under Pressure",
-                           value: "Not enough data yet (\(Gate.visits.progress(stats.underPressure?.count ?? 0)) visits)")
+            // The smaller group decides: both groups need the gate.
+            let smaller = min(stats.underPressure?.count ?? 0, stats.withoutPressure?.count ?? 0)
+            LabeledContent("Under Pressure", value: "Not enough data yet (\(Gate.visits.progress(smaller)) visits)")
         }
     }
 

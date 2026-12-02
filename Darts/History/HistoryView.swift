@@ -10,7 +10,7 @@ struct HistoryView: View {
 
     @State private var activeGame: ActiveGame?
     @State private var errorMessage: String?
-    @State private var path: [UUID] = []
+    @State private var path: [HistoryRoute] = []
     @Environment(\.selectTab) private var selectTab
 
     var body: some View {
@@ -19,10 +19,8 @@ struct HistoryView: View {
                 let byID = Dictionary(players.map { ($0.id, PlayerSnapshot($0)) }, uniquingKeysWith: { first, _ in first })
                 ForEach(groupedByDay, id: \.day) { group in
                     Section {
-                        if group.games.contains(where: { $0.status == .completed }) {
-                            NavigationLink {
-                                SessionSummaryView(day: group.day)
-                            } label: {
+                        if group.hasSession {
+                            NavigationLink(value: HistoryRoute.session(group.day)) {
                                 HStack(spacing: 12) {
                                     Image(systemName: "lightbulb").foregroundStyle(.tint).frame(width: 28)
                                         .accessibilityHidden(true)
@@ -54,9 +52,14 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
-            .navigationDestination(for: UUID.self) { id in
-                if let game = games.first(where: { $0.id == id }) {
-                    GameDetailView(game: game, onResume: { resume(game) }, onDelete: { delete(game) })
+            .navigationDestination(for: HistoryRoute.self) { route in
+                switch route {
+                case .game(let id):
+                    if let game = games.first(where: { $0.id == id }) {
+                        GameDetailView(game: game, onResume: { resume(game) }, onDelete: { delete(game) })
+                    }
+                case .session(let day):
+                    SessionSummaryView(day: day)
                 }
             }
             .alert("Error", isPresented: Binding(presenting: $errorMessage)) {
@@ -78,24 +81,32 @@ struct HistoryView: View {
         .onChange(of: games.map(\.id)) { removeDeletedFromPath() }
     }
 
-    private var groupedByDay: [(day: Date, games: [Game])] {
+    /// The games by the day they started. `hasSession` is true when a game of the group was completed on that
+    /// day: the statistics put a game in the session of its completion day.
+    private var groupedByDay: [(day: Date, games: [Game], hasSession: Bool)] {
         let calendar = Calendar.current
-        var groups: [(day: Date, games: [Game])] = []
+        var groups: [(day: Date, games: [Game], hasSession: Bool)] = []
         for game in games {
             let day = calendar.startOfDay(for: game.createdAt)
+            let completedThatDay = game.status == .completed
+                && calendar.startOfDay(for: game.completedAt ?? game.updatedAt) == day
             if groups.last?.day == day {
                 groups[groups.count - 1].games.append(game)
+                if completedThatDay { groups[groups.count - 1].hasSession = true }
             } else {
-                groups.append((day, [game]))
+                groups.append((day, [game], completedThatDay))
             }
         }
         return groups
     }
 
-    /// Closes detail views of games that no longer exist (discarded or replaced by an import).
+    /// Closes detail views of games that no longer exist (discarded or replaced by an import). A session summary
+    /// stays: it shows the games of its day that still exist.
     private func removeDeletedFromPath() {
         let ids = Set(games.map(\.id))
-        path.removeAll { !ids.contains($0) }
+        path.removeAll { route in
+            if case .game(let id) = route { !ids.contains(id) } else { false }
+        }
     }
 
     private func resume(_ game: Game) {
@@ -107,7 +118,7 @@ struct HistoryView: View {
     }
 
     private func delete(_ game: Game) {
-        path.removeAll { $0 == game.id }
+        path.removeAll { $0 == .game(game.id) }
         context.delete(game)
         do {
             try context.save()
@@ -118,6 +129,13 @@ struct HistoryView: View {
     }
 }
 
+/// A screen in the History stack.
+enum HistoryRoute: Hashable {
+    case game(UUID)
+    /// The session summary of a day (start of the day).
+    case session(Date)
+}
+
 /// A row of the history list with its own delete confirmation, so that the dialog shows at the row.
 private struct HistoryListRow: View {
     let game: Game
@@ -126,7 +144,7 @@ private struct HistoryListRow: View {
     @State private var confirmDelete = false
 
     var body: some View {
-        NavigationLink(value: game.id) {
+        NavigationLink(value: HistoryRoute.game(game.id)) {
             HistoryRow(game: game, players: players)
         }
         .swipeActions(edge: .trailing) {

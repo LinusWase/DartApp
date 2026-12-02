@@ -241,3 +241,93 @@ private let eighty = [t(20), s(10), s(10)], hundred = [t(20), s(20), s(20)]
                 "The same result when the history already has the game")
     }
 }
+
+@Suite struct InsightsGapTests {
+    @Test func aShortBustCountsAsACompleteVisit() {
+        // 40 left: T20 busts after 1 dart. Then D20 finishes with 1 dart (not complete, not a bust).
+        let stats = AdvancedStats(playerID: anna, analyses: [x01(40, [t(20), d(20)])])
+        #expect(stats.completeVisits == 1 && stats.visits100 == 0 && stats.rate100 == 0)
+    }
+
+    @Test func finishDropAgainstTheEarlierPeriod() {
+        let before = repeated(20) { x01(40, day: 10, [d(20)]) }
+        // Now: 3 missed visits on the finish, then D20: the stage of 3 visits is not converted.
+        let now = repeated(20) { x01(40, day: 100, times([miss, miss, miss], 3) + [d(20)]) }
+        let insights = Insights.profile(playerID: anna, analyses: before + now, range: date(day: 95)..<date(day: 105),
+                                        calendar: utc)
+        let drop = insights.first { $0.kind == .finishDrop }
+        #expect(drop?.value == 0 && drop?.reference == 1 && drop?.sample == 20)
+        // 20 stages × (1 − 0) × 3 = 60 darts lost in 20 legs.
+        #expect(drop?.impact == 30)
+    }
+
+    @Test func doublesUpAgainstThePreviousThirtyDays() {
+        let before = repeated(30) { x01(40, day: 1, [miss, miss, miss, d(20)]) }
+        let today = repeated(12) { x01(40, day: 5, [d(20)]) }
+        let insight = Insights.session(playerID: anna, day: date(day: 5), analyses: before + today, calendar: utc)
+            .first { $0.kind == .doublesUp }
+        #expect(insight?.value == 1 && insight?.reference == 0.25 && insight?.sample == 12)
+        // 9 attempts today: below the gate of 10.
+        let few = Array(today.prefix(9))
+        #expect(Insights.session(playerID: anna, day: date(day: 5), analyses: before + few, calendar: utc)
+            .allSatisfy { $0.kind != .doublesUp })
+    }
+
+    @Test func bestDoubleFromKnownDoubles() {
+        // Klockan "Doubles only": D1 hits, then two misses at D2 in each game.
+        let games = repeated(50) {
+            game(KlockanConfig(variant: .doublesOnly), mode: "klockan", [d(1), miss, miss])
+        }
+        let advice = AimingAdvice(playerID: anna, zones: HotColdZones(playerID: anna, analyses: games),
+                                  analyses: games, usualTarget: nil)
+        #expect(advice.bestDouble?.label == "D1" && advice.bestDoubleLevel == .known)
+    }
+
+    @Test func assumedDriftForAnotherUsualTarget() {
+        // Aiming at T19 (assumed): 2 hits on 3 (left) for each hit on 7 (right).
+        let games = repeated(2) { x01(1001, times([s(3), s(3), s(7)], 20)) }
+        let drift = AimingAdvice(playerID: anna, zones: HotColdZones(playerID: anna, analyses: games),
+                                 analyses: games, usualTarget: t(19)).drifts.first
+        #expect(drift?.number == 19 && drift?.level == .assumed && drift?.mostHit == 3 && drift?.isRight == false)
+    }
+}
+
+@Suite struct InsightsReviewTests {
+    @Test func streakyScoringThroughTheDetector() {
+        // Visits of 3 and 100 by turns: CV ≈ 0.94 (streaky). The other candidates stay below their gates.
+        let games = repeated(4) { x01(1201, times([s(1), s(1), s(1)] + [t(20), s(20), s(20)], 5)) }
+        let insights = Insights.profile(playerID: anna, analyses: games, range: nil)
+        #expect(insights.map(\.kind) == [.inconsistent])
+        #expect(insights.first?.impact == 0 && insights.first?.confidence == nil && insights.first?.sample == 40)
+    }
+
+    @Test func bestCheckoutInThirtyDays() {
+        let before = repeated(10) { x01(40, day: 0, [miss, d(20)]) }
+        let today = repeated(10) { x01(40, day: 1, [d(20)]) }
+        let insight = Insights.session(playerID: anna, day: date(day: 1), analyses: before + today, calendar: utc)
+            .first { $0.kind == .bestCheckout }
+        #expect(insight?.value == 1 && insight?.reference == 0.5 && insight?.sample == 10)
+        #expect(Insights.session(playerID: anna, day: date(day: 1), analyses: before + today.prefix(9), calendar: utc)
+            .allSatisfy { $0.kind != .bestCheckout }, "9 darts at a finish: below the gate")
+    }
+
+    @Test func ringAndNumberComparisonFromKnownDoubles() {
+        // Klockan "Doubles only": D1 at the first dart, then D2 at the fourth dart of the target.
+        let games = repeated(40) { game(KlockanConfig(variant: .doublesOnly), mode: "klockan", [d(1), miss, miss, miss, d(2)]) }
+        let advice = AimingAdvice(playerID: anna, zones: HotColdZones(playerID: anna, analyses: games),
+                                  analyses: games, usualTarget: nil)
+        #expect(advice.rings?.better == "D1" && advice.rings?.worse == "D2")
+        #expect(advice.rings?.worseAccuracy == Proportion(successes: 40, attempts: 160))
+        #expect(advice.numbers?.better == "1" && advice.numbers?.worse == "2")
+    }
+
+    @Test func atMostThreeKnownDriftsByLargestSample() {
+        // Shanghai, 4 rounds: each round hits the right neighbour of its number 3 times.
+        let darts = (1...4).flatMap { n in Array(repeating: Segment.single(AimingAdvice.neighbours(of: n).right), count: 3) }
+        let games = repeated(15) { game(ShanghaiConfig(rounds: 4), mode: "shanghai", darts) }
+        let drifts = AimingAdvice(playerID: anna, zones: HotColdZones(playerID: anna, analyses: games),
+                                  analyses: games, usualTarget: nil).drifts
+        #expect(drifts.map(\.number) == [4, 3, 2], "Equal samples: the higher number first")
+        #expect(drifts.allSatisfy { $0.isRight && $0.level == .known })
+    }
+}
