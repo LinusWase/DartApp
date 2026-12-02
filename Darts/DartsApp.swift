@@ -1,10 +1,3 @@
-//
-//  DartsApp.swift
-//  Darts
-//
-//  Created by Linus Wase (Elisa Polystar) on 2026-12-01.
-//
-
 import SwiftData
 import SwiftUI
 

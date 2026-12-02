@@ -6,14 +6,25 @@ Personal iOS darts scoring app for one iPhone. The full specification is in `doc
 
 1. Never change the bundle identifier (`com.linuswase.Darts`). Data survives a reinstall only with the same bundle identifier.
 2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`.
-3. Game rules and statistics live in `DartsCore` and have tests. `swift test` must pass before each phase handover.
+3. Game rules and statistics live in `DartsCore` and have tests. `swift test` must pass before each commit and each phase handover.
 4. The app must build without warnings for the iOS Simulator.
 5. No third-party dependencies. No network code.
 6. No capabilities that a free Personal Team cannot sign (iCloud, Push, App Groups, Sign in with Apple, HealthKit, extensions).
 
+## Git
+
+The repository has the remote `origin` on the owner's public GitHub. These rules replace the git steps in `docs/SPEC.md` §12.
+
+- Commit after each completed step (a feature, a fix, or a phase item). Run `swift test` and the simulator build first. Commit only when both pass.
+- Push to `origin` only when the owner asks for it in the session.
+- Never commit secrets or personal data. Examples: signing certificates and profiles, `.env` files, backup files (`darts-backup-*.json`, they contain player names), real names of colleagues in sample data, and Xcode file headers with a name or an employer. Use made-up names (Anna, Erik, Sara) in previews and tests.
+- Before each commit, examine `git status` and the staged diff. Stage files by name. Do not use `git add -A` or `git add .`.
+- Never change git config, the user identity (`user.name`, `user.email`) or the remotes.
+- Never rewrite published history: no force push, no rebase or amend of pushed commits.
+- Commit messages: a short subject in the imperative mood, no period, no ticket ID. Then an empty line, a short "why" if it helps, and a list of the changes. End with the `Co-Authored-By` trailer.
+
 ## Project decisions (differ from or add to the specification)
 
-- No git. The owner keeps the project local. Ignore the git steps in `docs/SPEC.md` §12.
 - Deployment target: iOS 27.2 (the owner's phone runs 27.2.1). The `DartsCore` package declares iOS 18 / macOS 15 so that `swift test` runs on the Mac.
 - Xcode 27.2, Swift 6.4.2, Swift 6 language mode. iPhone only, portrait only.
 - The Xcode project uses the JSON project format (`Darts.xcodeproj/project.xcproj`). After a manual edit, run `xcprojformatter Darts.xcodeproj` to check the file. The local package link is in the top-level `"packages"` key and in `"package-product-members"` of the `Darts` target.

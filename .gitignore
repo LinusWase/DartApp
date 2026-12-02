@@ -1,15 +1,45 @@
 # macOS
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
 
-# Xcode
+# Xcode: user state and build output
 xcuserdata/
 *.xcuserstate
+*.xcscmblueprint
+*.xccheckout
 DerivedData/
 build/
+*.xcresult
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
+timeline.xctimeline
+playground.xcworkspace
 
 # Swift Package Manager
 .build/
 .swiftpm/
+
+# Code signing and secrets: never commit
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+
+# Darts backups contain player names and game data
+darts-backup-*.json
+
+# Editors (IntelliJ IDEA, Vim)
+.idea/
+*.iml
+*.swp
 
 # Claude Code local settings
 .claude/settings.local.json

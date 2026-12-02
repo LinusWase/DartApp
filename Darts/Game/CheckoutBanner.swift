@@ -70,8 +70,8 @@ struct CheckoutBanner: View {
 
 #Preview {
     VStack {
-        CheckoutBanner(playerName: "Linus", hint: .route([.triple(20), .single(1), .double(20)]))
-        CheckoutBanner(playerName: "Pontus", hint: .noCheckout)
+        CheckoutBanner(playerName: "Anna", hint: .route([.triple(20), .single(1), .double(20)]))
+        CheckoutBanner(playerName: "Erik", hint: .noCheckout)
     }
     .padding()
 }
