@@ -50,6 +50,19 @@ struct X01GameView: View {
                 pendingPlanners = nil
             }
         }
+        // The session stores the next dart of the shown route with each dart (suggested target).
+        .onChange(of: shownSuggestion, initial: true) { _, suggestion in
+            session.suggestedNextTarget = suggestion
+        }
+    }
+
+    /// The next dart of the route that the checkout banner shows now, or `nil`.
+    private var shownSuggestion: Segment? {
+        let index = session.state.currentPlayerIndex
+        guard case .route(let route) = CheckoutHint(state: session.state,
+                                                    planner: planners.indices.contains(index) ? planners[index] : nil)
+        else { return nil }
+        return route.first
     }
 
     private var progressText: String {

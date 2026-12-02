@@ -5,7 +5,7 @@ Personal iOS darts scoring app for one iPhone. The full specification is in `doc
 ## Non-negotiables
 
 1. Never change the bundle identifier (`com.linuswase.Darts`). Data survives a reinstall only with the same bundle identifier.
-2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`. The current version is `SchemaV3`; `SchemaV1` and `SchemaV2` stay frozen.
+2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`. The current version is `SchemaV4`; `SchemaV1`, `SchemaV2` and `SchemaV3` stay frozen.
 3. Game rules and statistics live in `DartsCore` and have tests. `swift test` must pass before each commit and each phase handover.
 4. The app must build without warnings for the iOS Simulator.
 5. No third-party dependencies. No network code.
@@ -91,6 +91,8 @@ From the UX pass (`docs/UX_AUDIT.md`):
 - Rematch: only when all players of the game are active (not archived).
 
 ## Build and test
+
+Simulator: use **iPhone 17** (UDID `AE09E9C9-736E-485C-BCC2-A98A46682F5E`, iOS 27.2). It has the same size class as the owner's iPhone 15.
 
 `xcode-select` points to the Command Line Tools on this Mac. Set `DEVELOPER_DIR` for each command:
 

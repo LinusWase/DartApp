@@ -46,6 +46,17 @@ import Testing
         #expect(darts.allSatisfy { $0.game?.id == model.game.id })
     }
 
+    @Test func shownSuggestionIsSavedWithTheDart() throws {
+        let model = try start(X01Config(startScore: 101))
+        #expect(model.suggestedNextTarget == nil)
+        model.suggestedNextTarget = .triple(20)
+        model.throwDart(.triple(19))
+        model.suggestedNextTarget = nil
+        model.throwDart(.single(1))
+        let darts = try ModelContext(container).fetch(FetchDescriptor<DartThrow>(sortBy: [SortDescriptor(\.sequence)]))
+        #expect(darts.map(\.suggestedTargetCode) == ["T20", nil])
+    }
+
     @Test func reloadGivesTheSameState() throws {
         let model = try start(X01Config(startScore: 301, inRule: .double, format: MatchFormat(legs: .firstTo(2))))
         let darts: [Segment] = [.single(20), .double(10), .triple(20), .triple(19), .miss, .bounceOut, .bull, .single(5)]

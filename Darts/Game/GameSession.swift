@@ -32,6 +32,9 @@ final class GameSession<State: DartGame>: Identifiable {
     var errorMessage: String?
     /// The dart count when the user chose to play on for the next place. The board shows again.
     private(set) var continuedAtDartCount: Int?
+    /// The next dart of the checkout route that the game screen shows now, or `nil`. X01 only: the X01 view
+    /// keeps it equal to the shown route, and `throwDart` stores it with the dart (`DartThrow.suggestedTargetCode`).
+    @ObservationIgnored var suggestedNextTarget: Segment?
 
     private let context: ModelContext
     private var darts: [DartThrow]
@@ -87,7 +90,8 @@ final class GameSession<State: DartGame>: Identifiable {
         let dart = DartThrow(playerID: players[position.playerIndex].id, sequence: darts.count,
                              setIndex: position.setIndex, legIndex: position.legIndex,
                              visitIndex: position.visitIndex, dartInVisit: position.dartInVisit,
-                             segmentCode: segment.code, timestamp: now)
+                             segmentCode: segment.code, timestamp: now,
+                             suggestedTargetCode: suggestedNextTarget?.code)
         context.insert(dart)
         dart.game = game
         darts.append(dart)
