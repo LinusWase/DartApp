@@ -37,7 +37,7 @@ struct InputPadView: View {
             }
             GridRow {
                 key(label: Text("0"), accessibility: "Miss", style: .plain) { send(.miss) }
-                key(label: Text("Bounce").font(.footnote.weight(.semibold)).minimumScaleFactor(0.6),
+                key(label: Text("Bounce").font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5),
                     accessibility: "Bounce-out", style: .plain) { send(.bounceOut) }
                 toggleKey(.double, title: "DOUBLE", tint: .orange)
                     .gridCellColumns(2)
@@ -51,6 +51,8 @@ struct InputPadView: View {
             }
         }
         .disabled(!isEnabled)
+        // The keys have a fixed, large size. Larger text would not fit, so the pad stops at xxxLarge.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     // MARK: - Keys

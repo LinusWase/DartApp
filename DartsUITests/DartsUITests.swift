@@ -236,6 +236,52 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "st-5-player")
     }
 
+    /// Screenshots of the main screens with sample data, for the visual and accessibility review.
+    /// Set `TEST_RUNNER_SCREENSHOT_PREFIX` and the simulator appearance before the run.
+    @MainActor
+    func testReviewScreenshots() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData"]
+        if ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        app.launch()
+        let prefix = ProcessInfo.processInfo.environment["SCREENSHOT_PREFIX"] ?? "rv"
+
+        screenshot(app, "\(prefix)-1-play")
+        app.staticTexts["X01"].firstMatch.tap()
+        screenshot(app, "\(prefix)-2-setup")
+        for name in ["Anna", "Erik", "Sara"] {
+            let add = app.buttons["Add \(name)"]
+            var tries = 0
+            while !(add.exists && add.isHittable), tries < 6 {
+                app.swipeUp()
+                tries += 1
+            }
+            add.tap()
+        }
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        for key in ["Triple", "Triple 20", "20", "5"] { app.buttons[key].tap() }
+        screenshot(app, "\(prefix)-3-game")
+        app.buttons["Leave game"].tap()
+        app.buttons["Discard Game"].tap()
+        let discard = app.buttons["Discard"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 3))
+        discard.tap()
+        XCTAssertTrue(app.staticTexts["New Game"].waitForExistence(timeout: 5), "Back on the Play tab")
+
+        app.tabBars.buttons["Stats"].tap()
+        sleep(3)
+        screenshot(app, "\(prefix)-4-stats")
+        app.swipeUp()
+        screenshot(app, "\(prefix)-5-stats-charts")
+        app.tabBars.buttons["History"].tap()
+        screenshot(app, "\(prefix)-6-history")
+        app.tabBars.buttons["Players"].tap()
+        screenshot(app, "\(prefix)-7-players")
+    }
+
     @MainActor
     private func screenshot(_ app: XCUIApplication, _ name: String) {
         let shot = app.screenshot()

@@ -14,10 +14,25 @@ struct PlayView: View {
     @State private var path: [GameMode] = []
     @State private var activeGame: ActiveGame?
     @State private var errorMessage: String?
+    @State private var showNewPlayer = false
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                if players.isEmpty {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Add the players first", systemImage: "person.2.badge.plus")
+                                .font(.headline)
+                            Text("Add the players of your group. Then choose a game below.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            Button("Add Player") { showNewPlayer = true }
+                                .buttonStyle(.borderedProminent)
+                                .padding(.top, 4)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                }
                 if !inProgress.isEmpty {
                     Section("Resume") {
                         ForEach(inProgress) { game in
@@ -47,6 +62,7 @@ struct PlayView: View {
                 }
             }
         }
+        .sheet(isPresented: $showNewPlayer) { PlayerEditorView(player: nil) }
         .fullScreenCover(item: $activeGame) { game in
             ActiveGameView(game: game) { activeGame = nil }
         }
@@ -87,16 +103,22 @@ private struct ModeRow: View {
     let detail: String
     let systemImage: String
 
+    @ScaledMetric(relativeTo: .headline) private var iconWidth: CGFloat = 28
+
     var body: some View {
-        Label {
+        // An HStack keeps the text beside the icon also at the large accessibility text sizes.
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: systemImage)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
             }
-        } icon: {
-            Image(systemName: systemImage)
         }
         .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

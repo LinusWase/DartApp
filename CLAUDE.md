@@ -53,6 +53,8 @@ The repository has the remote `origin` on the owner's public GitHub. These rules
 - Statistics: `GameAnalysis` (DartsCore) replays each completed game once and keeps per-player counters; `StatsEngine` filters and adds them. The app loads and analyses the completed games in `Task.detached` with its own `ModelContext` (a `@ModelActor` runs on the main thread on this SDK) and keeps the analyses in `StatsStore` (environment). The store loads again only when the completed games change; call `invalidate()` after changes that keep the counts (Replace All). `StatsReportModel` calculates reports off the main thread, and an older result never replaces a newer one. Periods are half-open (`Range<Date>`).
 - Statistics decisions: a dart "at a finish" must also open with Double In / Master In. Double hit rates count darts at a finish that aim at D1–D20 or the bull (50 left). Visit counts (60+ …) use completed 3-dart visits that did not bust. Head-to-head: the better place wins; no place ranks last. Legs played: all legs that start while the player has no place. Cricket 5–9 mark rounds use whole visits. Combinations with equal face values sort by the higher multiplier first (`D10 · 20`). The Stats tab selects up to 4 active players by default.
 - Performance: read each property of a SwiftData object one time (map to plain values, then sort); a property read is slow. Fetch the darts with `relationshipKeyPathsForPrefetching`. Backup export and import run in a detached task with their own `ModelContext`. `StatsStore` loads incrementally (only new or changed games, by `updatedAt`) and starts 2 s after launch. The timeline groups by week by default when there are more than 150 games. Possible later improvement: cache the analyses on disk to avoid the first load.
+- Accessibility: the input pad keys have a fixed size, so the pad caps Dynamic Type at `.xxxLarge`. All other screens scale. List rows with an icon use an HStack (a `Label` wraps under the icon at accessibility sizes).
+- `-uiTestingSampleData` (debug builds, only with `-uiTestingInMemoryStore`) fills the store with `SampleDataLoader` games for screenshots.
 - Players tab: a tap opens the player statistics. Edit is a toolbar button there and a leading swipe action in the list.
 - App icon: `Darts/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (1024 px, no alpha), made from the owner's "Elegant dartboard with red bullseye.png". The same file is used for light and dark. The tinted slot is empty (iOS derives it).
 - `@Attribute(.unique)` upserts silently. Code that inserts with a known ID must check for existing IDs first (see `BackupService` merge).
@@ -92,6 +94,14 @@ TEST_RUNNER_RUN_PERFORMANCE_TESTS=1 xcodebuild -project Darts.xcodeproj -scheme 
 ```
 
 Results on 2026-12-02 (simulator on the Mac, release, 4,000 games, 291,000 darts): replay of 1,000 darts 0.05 ms, analysis of all games 0.11 s (core), first statistics load 5.2 s and later loads 0.12 s (background), report 0.02 s, resume of a 357-dart game 0.007 s, backup export 7.8 s, import 24 s (background, with a progress overlay), backup file 61 MB.
+
+Review screenshots of the main screens with sample data (debug only, in-memory store):
+
+```sh
+xcrun simctl ui <simulator-id> appearance dark   # or light
+TEST_RUNNER_SCREENSHOT_DIR=<dir> TEST_RUNNER_SCREENSHOT_PREFIX=dark [TEST_RUNNER_LARGE_TEXT=1] \
+  xcodebuild ... -only-testing:DartsUITests/DartsUITests/testReviewScreenshots test
+```
 
 The UI test starts the app with `-uiTestingInMemoryStore`, so it does not touch real data. To save screenshots, set `TEST_RUNNER_SCREENSHOT_DIR=<dir>`.
 

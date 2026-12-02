@@ -21,12 +21,13 @@ All data stays on the phone. The app has no accounts, no network code, no analyt
 - **Players**: names, colours and emoji avatars. Archive a player to keep the statistics.
 - **Backup**: export all data to one JSON file, and import it again (Merge or Replace all).
 - **Rules**: a "?" button on each setup screen explains the mode.
-- **Statistics**: coming next (see "Status").
+- **Statistics**: key numbers, comparison of players, average over time, segment distribution, visit combinations, leaderboards and head-to-head, with filters for game type, period and players.
 
 ## Design principles
 
 - **The dart log is the only truth.** The app stores a game as its configuration, its players and the darts in sequence. The rules engine calculates the scores, the turn and the winner from a replay of the darts. Undo deletes the last dart and replays.
 - **No lost data.** The app saves after each dart and each undo. A crash or a force quit loses nothing.
+- **Fast with years of data.** A test with about 2 years of daily games (4,000 games, 291,000 darts) gives a replay of 1,000 darts in 0.05 ms and a statistics report in 0.02 s. Statistics and backups load in the background.
 - **Versioned data model.** SwiftData uses a `VersionedSchema` and a migration plan from version 1.
 - **Pure, tested rules.** All rules and calculations are in a Swift package without UI code, with unit tests.
 
@@ -91,8 +92,8 @@ A free account signs the app for 7 days. Run the app from Xcode again before it 
 | 2 | Playable X01: players, game screen, undo, resume | Done |
 | 3 | History and backup | Done |
 | 4 | Cricket, Shanghai, Klockan | Done |
-| 5 | Statistics and charts | Next |
-| 6 | Polish and performance | Planned |
+| 5 | Statistics and charts | Done |
+| 6 | Polish and performance | Done |
 
 ## License
 

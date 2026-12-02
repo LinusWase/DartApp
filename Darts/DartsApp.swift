@@ -6,8 +6,15 @@ struct DartsApp: App {
     private let container: Result<ModelContainer, any Error>
 
     init() {
-        let inMemory = ProcessInfo.processInfo.arguments.contains("-uiTestingInMemoryStore")
+        let arguments = ProcessInfo.processInfo.arguments
+        let inMemory = arguments.contains("-uiTestingInMemoryStore")
         container = Result { try ModelContainer.makeDarts(inMemory: inMemory) }
+        #if DEBUG
+        // Sample games for UI tests, only in the in-memory store.
+        if inMemory, arguments.contains("-uiTestingSampleData"), case .success(let container) = container {
+            try? SampleDataLoader.fill(container.mainContext)
+        }
+        #endif
     }
 
     var body: some Scene {
