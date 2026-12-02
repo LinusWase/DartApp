@@ -598,12 +598,15 @@ final class DartsUITests: XCTestCase {
         guard element.exists else { return }
         let limit = app.frame.height * 0.7
         let top = app.frame.height * 0.15
-        while !element.isHittable || element.frame.midY > limit || element.frame.midY < top, tries < 15 {
+        while element.exists, tries < 15 {
+            let hittable = element.isHittable
+            let midY = element.frame.midY
+            if hittable, midY <= limit { break }
             // A swipe can move the element past the top: then swipe back down.
-            if element.frame.midY < top { app.swipeDown() } else { app.swipeUp() }
+            if !hittable, midY < top { app.swipeDown() } else { app.swipeUp() }
             tries += 1
         }
-        if element.isHittable { element.tap() }
+        if element.exists, element.isHittable { element.tap() }
     }
 
     @MainActor

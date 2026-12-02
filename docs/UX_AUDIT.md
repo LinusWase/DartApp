@@ -144,3 +144,58 @@ One theme for each commit, high impact first:
 3. P1: the Rematch rotates the first player by one.
 4. The screenshots stay local (`.gitignore`). They are not in the repository.
 5. Step 2 starts with the proposed order.
+
+## Step 2 and 3: result (2026-12-02)
+
+### Done
+
+| Commit | Findings |
+|---|---|
+| `fc0453a` Game screen | G1–G9, G11, G13, A1, A3a, A3b, A4 |
+| `83d6d0c` Rematch | P1 (Play tab card and result screen) |
+| `0e43ba8` Setup | P3, P4, P5, P6 |
+| `a89a11f` Stats | S1, S2, S3, S5, A3d |
+| `70999a8` Wording | T1, T2, H1, G10, L1, L2, L3 |
+| `c822037` Smaller items | H3, S4, S6, A2, §9 empty states |
+| `8756314` Core flow UI test | §11 |
+| `35ca42e` Review fixes | Rematch with archived players, X01 key numbers, "so far" comparison, board margins, shared stats filter, name check, leg-won VoiceOver, 1-player bust text |
+
+### Not done
+
+- P2 Quick Start: the Rematch card and the remembered setup cover the most frequent case (the same game again). Quick Start would add a third way to start a game on the Play tab.
+- H2 leg drill-down in the history: a game with many legs still shows all visits in one list.
+- H4 restore of a deleted game.
+- G12: the time from a tap to the new frame was not measured on the phone. On the simulator, the replay of a game is 0.007 s, and each dart saves on the main thread.
+- G14: "Undo Last Dart" stays on the result screen as before.
+- §1 tab bar minimised on scroll: tested and removed. A minimised tab bar hides the other tabs, so a change of tab needs one more tap.
+- Reduce Motion has no separate screenshot set, because a still image does not show motion. The code uses fades when Reduce Motion is on.
+- The "after" set at the largest text size has 33 of 37 screenshots. At that size, the tour did not close the X01 result screen, so `large-12`, `large-14` and `large-16` show the result screen, and `large-13`, `large-15`, `large-17` and `large-18` are missing. Check the Cricket, Shanghai and Klockan game screens at the largest text size by hand.
+
+### Tap counts after the changes
+
+| Task | Target | Before | After |
+|---|---|---|---|
+| Record a single | 1 | 1 | 1 |
+| Record a double or triple | 2 | 2 | 2 |
+| Undo last dart | 1 | 1 | 1 |
+| Rematch with same players | ≤ 2 from launch | 2 (3 after a result) | 1 (the Rematch card or the result screen), the next player starts |
+| New game with last-used settings | ≤ 3 + player selection | 2 + selection | 2 + selection |
+| Resume an unfinished game | 1 from Play | 1 | 1 |
+| See a player's all-time 3-dart average | ≤ 3 | 3 (Stats tab) | 1 when the remembered filter is X01 (Stats tab), else 5 the first time (Stats → Filters → Game → X01 (all) → Done) |
+| See most common combinations for score 60 | ≤ 4 | 4 + scrolls | 4 + scrolls |
+
+The average needs more taps the first time, because the game type is now in the filter sheet. After that, the app remembers the filter, so the next time it is 1 tap.
+
+### Tests
+
+- `swift test` (DartsCore): 151 tests passed.
+- App tests (`DartsTests`): 44 tests passed, among them new tests for the rematch, the previous period and the remembered filter.
+- UI tests: 8 flows passed (`testCoreFlow`, `testRematch` and `testDuplicatePlayerName` are new). The tour `testUXAuditTour` passed in light, dark and the largest text size (with the gaps above at the largest size).
+
+### Manual checks for the owner on the phone
+
+1. Play one game with one hand at the board. Check that the pad, Undo and the panel are easy to reach.
+2. Read the panel from 2–3 m: the name and the score of the player who throws, and the checkout.
+3. Do a bust and an undo. Check that the messages are clear and go away without a tap.
+4. Turn on VoiceOver and play one visit: the keys, the panel, the next player and the bust.
+5. Turn on Reduce Motion and Increase Contrast and look at the game screen.
