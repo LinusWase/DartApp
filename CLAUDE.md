@@ -84,7 +84,8 @@ From the UX pass (`docs/UX_AUDIT.md`):
 - No confirmation during play. Undo instead. Confirm only rare actions that you cannot undo, with a specific text and a button named for the action.
 - Every state change has text, colour and a haptic together. Respect Reduce Motion (fades instead of movement).
 - The game screen caps Dynamic Type at `.accessibility2`. All other screens scale fully.
-- Stats: one filter summary row that opens a sheet, 4 key numbers with the change against the previous period.
+- Stats: one filter summary row that opens a sheet. 4 key numbers (X01: 6, with Double % and Triple %) with the change against the previous period to the same point ("vs last week so far"). The Stats tab and the player statistics share the remembered filter.
+- Rematch: only when all players of the game are active (not archived).
 
 ## Build and test
 

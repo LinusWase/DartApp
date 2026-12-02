@@ -21,10 +21,10 @@ enum StatsPeriod: String, CaseIterable, Identifiable, Hashable {
     /// For example "vs last week": the title of the previous period, or `nil` for all time.
     var comparisonTitle: String? {
         switch self {
-        case .today: "vs yesterday"
-        case .thisWeek: "vs last week"
-        case .thisMonth: "vs last month"
-        case .thisYear: "vs last year"
+        case .today: "vs yesterday so far"
+        case .thisWeek: "vs last week so far"
+        case .thisMonth: "vs last month so far"
+        case .thisYear: "vs last year so far"
         case .allTime: nil
         case .custom: "vs the range before"
         }
@@ -40,8 +40,12 @@ enum StatsPeriod: String, CaseIterable, Identifiable, Hashable {
             let length = current.upperBound.timeIntervalSince(current.lowerBound)
             return current.lowerBound.addingTimeInterval(-length)..<current.lowerBound
         case .today, .thisWeek, .thisMonth, .thisYear:
-            // The calendar period that contains the moment before the current one starts.
-            return range(custom: custom, now: current.lowerBound.addingTimeInterval(-1), calendar: calendar)
+            // The calendar period that contains the moment before the current one starts, cut to the time
+            // that has passed in the current period: "this week so far" against "last week to the same point".
+            guard let previous = range(custom: custom, now: current.lowerBound.addingTimeInterval(-1), calendar: calendar)
+            else { return nil }
+            let elapsed = max(0, min(now, current.upperBound).timeIntervalSince(current.lowerBound))
+            return previous.lowerBound..<min(previous.upperBound, previous.lowerBound.addingTimeInterval(elapsed))
         }
     }
 
@@ -188,12 +192,13 @@ enum StatsCatalog {
         return mode + common.filter { !hidden.contains($0.id) }
     }
 
-    /// The 4 most important statistics for the cards at the top.
+    /// The most important statistics for the cards at the top: 4, and 6 for X01.
     static func keyItems(for type: StatsGameType) -> [StatItem] {
         let ids: [String] = switch type {
         // Four key numbers for each type (UX audit S2). "All Statistics" shows the others.
+        // X01 also keeps Double % and Triple % (owner decision, CLAUDE.md "Legacy stats").
         case .all: ["games", "winPct", "doublePct", "triplePct"]
-        case .x01Combined, .x01: ["avg", "checkout", "matchWinPct", "dartsPerMatch"]
+        case .x01Combined, .x01: ["avg", "checkout", "matchWinPct", "dartsPerMatch", "doublePct", "triplePct"]
         case .cricket: ["mpr", "cricketHit", "winPct", "games"]
         case .shanghai: ["shAvg", "shBest", "shanghais", "winPct"]
         case .klockan: ["klAvg", "klBest", "winPct", "games"]

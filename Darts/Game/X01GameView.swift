@@ -41,9 +41,7 @@ struct X01GameView: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.top, 8)
-                // Room for the message capsule over the bottom of the board.
-                .padding(.bottom, 56)
+                .padding(.vertical, 8)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: session.state.currentPlayerIndex)
             }
             .onChange(of: session.state.currentPlayerIndex) { _, newValue in

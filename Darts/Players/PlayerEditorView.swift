@@ -21,6 +21,9 @@ struct PlayerEditorView: View {
     /// The problem with the name, or `nil` if the name can be saved. Names are unique, case does not matter.
     private var nameProblem: String? {
         guard !trimmedName.isEmpty else { return nil }
+        // An existing player keeps the name: names that were the same before this check stay possible.
+        if let player, player.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .caseInsensitiveCompare(trimmedName) == .orderedSame { return nil }
         let taken = allPlayers.contains {
             $0.id != player?.id && $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 .caseInsensitiveCompare(trimmedName) == .orderedSame

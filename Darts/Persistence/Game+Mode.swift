@@ -48,12 +48,15 @@ enum GameDataError: LocalizedError {
     case unknownMode(String)
     case badConfig
     case badDart(sequence: Int, code: String)
+    /// A rematch needs all players of the game, and none of them archived.
+    case playersNotActive
 
     var errorDescription: String? {
         switch self {
         case .unknownMode(let mode): "The game has an unknown mode (\(mode))."
         case .badConfig: "The game configuration cannot be read."
         case .badDart(let sequence, let code): "Dart \(sequence + 1) has an unknown segment (\(code))."
+        case .playersNotActive: "A player of this game is archived or deleted. Start a new game from the Play tab."
         }
     }
 }

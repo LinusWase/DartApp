@@ -52,4 +52,13 @@ import Testing
         }
         #expect(thirdSession.game.playerIDs == [players[2].id, players[0].id, players[1].id])
     }
+
+    @Test func rematchWithAnArchivedPlayerIsRefused() throws {
+        let first = try GameSession<X01State>.start(config: X01Config(), playerIDs: players.map(\.id), context: context)
+        #expect(first.canRematch)
+        players[1].isArchived = true
+        try context.save()
+        #expect(!first.canRematch)
+        #expect(throws: GameDataError.self) { try ActiveGame.rematch(of: first.game, context: context) }
+    }
 }

@@ -153,6 +153,9 @@ final class GameSession<State: DartGame>: Identifiable {
         state.placements.map { group in group.map { players[$0] } }
     }
 
+    /// True if all players of the game exist and none is archived, so that a rematch can start.
+    var canRematch: Bool { ActiveGame.playersAreActive(game.playerIDs, context: context) }
+
     /// Deletes the game and its darts. Returns false, and keeps the game, if the save fails.
     func discard() -> Bool {
         context.delete(game)
@@ -209,6 +212,7 @@ enum ActiveGame: Identifiable {
     /// The throw order rotates by one, so that the next player starts.
     static func rematch(of game: Game, context: ModelContext) throws -> ActiveGame {
         let ids = game.playerIDs
+        guard playersAreActive(ids, context: context) else { throw GameDataError.playersNotActive }
         let rotated = Array(ids.dropFirst()) + Array(ids.prefix(1))
         let new = Game(modeRaw: game.modeRaw, configData: game.configData, playerIDs: rotated,
                        statusRaw: GameStatus.inProgress.rawValue)
@@ -220,6 +224,12 @@ enum ActiveGame: Identifiable {
             throw error
         }
         return try ActiveGame(game: new, context: context)
+    }
+
+    /// True if each player exists and is not archived.
+    static func playersAreActive(_ ids: [UUID], context: ModelContext) -> Bool {
+        let found = (try? context.fetch(FetchDescriptor<Player>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
+        return found.count == Set(ids).count && !found.contains(where: \.isArchived)
     }
 
     /// Loads a stored game with the engine of its mode.

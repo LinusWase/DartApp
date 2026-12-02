@@ -139,7 +139,8 @@ struct StatsFilterSection<Extra: View>: View {
             Picker("Game", selection: $values.gameType) {
                 Text(StatsGameType.all.title).tag(StatsGameType.all)
                 Text(StatsGameType.x01Combined.title).tag(StatsGameType.x01Combined)
-                ForEach(x01StartScores, id: \.self) { score in
+                // A remembered start score shows also before the statistics load.
+                ForEach(scoresWithSelection, id: \.self) { score in
                     Text("X01 · \(score)").tag(StatsGameType.x01(startScore: score))
                 }
                 Text("Cricket").tag(StatsGameType.cricket)
@@ -166,6 +167,14 @@ struct StatsFilterSection<Extra: View>: View {
     }
 }
 
+extension StatsFilterSection {
+    /// The start scores of the games, and the selected one if it is not in the list.
+    var scoresWithSelection: [Int] {
+        guard case .x01(let selected) = values.gameType, !x01StartScores.contains(selected) else { return x01StartScores }
+        return (x01StartScores + [selected]).sorted()
+    }
+}
+
 /// The Stats tab: filters at the top, then the dashboard.
 struct StatsView: View {
     @Environment(\.modelContext) private var context
@@ -180,7 +189,6 @@ struct StatsView: View {
     @State private var model = StatsReportModel()
     @State private var showFilters = false
     @AppStorage(SettingsKeys.statsFilter) private var storedFilter = ""
-    @State private var didRestore = false
 
     private var filter: StatsFilter { values.filter(playerIDs: selectedIDs) }
 
@@ -210,10 +218,8 @@ struct StatsView: View {
         .task { await store.refreshIfNeeded(container: context.container) }
         .onAppear {
             selectDefaultPlayers()
-            if !didRestore {
-                didRestore = true
-                values.restore(storedFilter)
-            }
+            // The Stats tab and the player statistics share the remembered filter: read it at each appear.
+            values.restore(storedFilter)
         }
         .onChange(of: values) { storedFilter = values.storageValue }
         .onChange(of: reportKey, initial: true) { _, key in
@@ -313,7 +319,6 @@ struct PlayerStatsView: View {
     @State private var showEditor = false
     @State private var showFilters = false
     @AppStorage(SettingsKeys.statsFilter) private var storedFilter = ""
-    @State private var didRestore = false
 
     private var filter: StatsFilter { values.filter(playerIDs: [player.id]) }
 
@@ -345,11 +350,8 @@ struct PlayerStatsView: View {
                              hasLegacy: store.legacy[player.id] != nil) { EmptyView() }
         }
         .onAppear {
-            // The player statistics use the same remembered filter as the Stats tab.
-            if !didRestore {
-                didRestore = true
-                values.restore(storedFilter)
-            }
+            // The Stats tab and the player statistics share the remembered filter: read it at each appear.
+            values.restore(storedFilter)
         }
         .onChange(of: values) { storedFilter = values.storageValue }
         .navigationTitle(player.name)

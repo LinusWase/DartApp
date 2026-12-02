@@ -34,10 +34,13 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             header
             if session.showsResult {
                 result()
-                    .environment(\.rematchCurrentGame, startRematch.map { start in EnvironmentAction { start(session.game) } })
+                    .environment(\.rematchCurrentGame, session.canRematch
+                                 ? startRematch.map { start in EnvironmentAction { start(session.game) } } : nil)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             } else {
                 board()
+                    // Room for the message capsule, so that it never hides the last row of a board.
+                    .contentMargins(.bottom, 56, for: .scrollContent)
                     .frame(maxHeight: .infinity)
                     // The message floats over the bottom of the board, so that nothing moves.
                     .overlay(alignment: .bottom) {
@@ -128,7 +131,8 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         switch feedback.kind {
         case .bust:
             let detail = bustText?(feedback.playerIndex) ?? thrower
-            return GameMessage(id: id, text: "Bust – \(detail) · Next: \(next)", style: .bust)
+            let nextText = turnChanged(feedback) ? " · Next: \(next)" : ""
+            return GameMessage(id: id, text: "Bust – \(detail)" + nextText, style: .bust)
         case .undo:
             guard let segment = feedback.segment else { return nil }
             return GameMessage(id: id, text: "Undid \(segment.label) · \(thrower)", style: .undo)
@@ -211,7 +215,8 @@ struct GameMessageView: View {
             .foregroundStyle(message.style == .bust ? Color.white : Color.primary)
             .background(background, in: Capsule())
             .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
-            .accessibilityHidden(true) // VoiceOver gets an announcement instead.
+            // VoiceOver gets an announcement for the short messages. The leg-won message stays, so it is readable.
+            .accessibilityHidden(message.id != -1)
     }
 
     private var icon: String {
