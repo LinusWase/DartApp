@@ -28,42 +28,74 @@ final class BackupController {
     var showImporter = false
     var pending: PendingImport?
     var message: Message?
+    /// The text of the progress overlay while an export or import runs, else `nil`.
+    private(set) var workingText: String?
     /// A message that shows after the import sheet has closed.
     private var messageAfterSheet: Message?
 
-    func export(context: ModelContext) {
-        do {
-            exportItem = ExportItem(url: try BackupService.exportFile(context: context))
-        } catch {
-            message = Message(title: "Export Failed", text: error.localizedDescription)
+    /// Exports in a background context, then opens the share sheet.
+    func export(container: ModelContainer) {
+        guard workingText == nil else { return }
+        workingText = "Exporting…"
+        Task {
+            defer { workingText = nil }
+            do {
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try BackupService.exportFile(context: ModelContext(container))
+                }.value
+                exportItem = ExportItem(url: url)
+            } catch {
+                message = Message(title: "Export Failed", text: error.localizedDescription)
+            }
         }
     }
 
-    func handlePicked(_ result: Result<URL, any Error>, context: ModelContext) {
+    /// Reads and validates the picked file in the background, then shows the import choices.
+    func handlePicked(_ result: Result<URL, any Error>, container: ModelContainer) {
+        let data: Data
         do {
             let url = try result.get()
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
-            let file = try BackupService.read(data)
-            let preview = try BackupService.preview(file, mode: .merge, context: context)
-            pending = PendingImport(file: file, mergePreview: preview)
+            data = try Data(contentsOf: url)
         } catch {
             message = Message(title: "Import Failed", text: error.localizedDescription + " Nothing changed.")
+            return
+        }
+        workingText = "Checking the backup…"
+        Task {
+            defer { workingText = nil }
+            do {
+                pending = try await Task.detached(priority: .userInitiated) {
+                    let file = try BackupService.read(data)
+                    let preview = try BackupService.preview(file, mode: .merge, context: ModelContext(container))
+                    return PendingImport(file: file, mergePreview: preview)
+                }.value
+            } catch {
+                message = Message(title: "Import Failed", text: error.localizedDescription + " Nothing changed.")
+            }
         }
     }
 
-    /// Imports the pending file, then closes the sheet. The result shows when the sheet has closed.
-    func runImport(mode: BackupService.ImportMode, context: ModelContext) {
-        guard let file = pending?.file else { return }
-        do {
-            let result = try BackupService.importBackup(file, mode: mode, context: context)
-            messageAfterSheet = Message(title: "Import Complete",
-                                        text: "Added \(result.playersAdded) players and \(result.gamesAdded) games.")
-        } catch {
-            messageAfterSheet = Message(title: "Import Failed", text: error.localizedDescription + " Nothing changed.")
+    /// Imports the pending file in a background context. The sheet stays open with a progress overlay,
+    /// then closes. The result shows when the sheet has closed.
+    func runImport(mode: BackupService.ImportMode, container: ModelContainer, completion: @escaping () -> Void) {
+        guard let file = pending?.file, workingText == nil else { return }
+        workingText = "Importing…"
+        Task {
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try BackupService.importBackup(file, mode: mode, context: ModelContext(container))
+                }.value
+                messageAfterSheet = Message(title: "Import Complete",
+                                            text: "Added \(result.playersAdded) players and \(result.gamesAdded) games.")
+            } catch {
+                messageAfterSheet = Message(title: "Import Failed", text: error.localizedDescription + " Nothing changed.")
+            }
+            workingText = nil
+            completion()
+            pending = nil
         }
-        pending = nil
     }
 
     func importSheetDismissed() {
@@ -79,7 +111,7 @@ struct BackupSection: View {
 
     var body: some View {
         Section {
-            Button("Export Backup", systemImage: "square.and.arrow.up") { controller.export(context: context) }
+            Button("Export Backup", systemImage: "square.and.arrow.up") { controller.export(container: context.container) }
             Button("Import Backup", systemImage: "square.and.arrow.down") { controller.showImporter = true }
         } header: {
             Text("Backup")
@@ -102,13 +134,20 @@ private struct BackupPresenters: ViewModifier {
                 ActivityView(items: [item.url]).ignoresSafeArea()
             }
             .fileImporter(isPresented: $controller.showImporter, allowedContentTypes: [.json]) { result in
-                controller.handlePicked(result, context: context)
+                controller.handlePicked(result, container: context.container)
             }
             .sheet(item: $controller.pending, onDismiss: controller.importSheetDismissed) { pending in
-                ImportChoiceView(file: pending.file, mergePreview: pending.mergePreview) { mode in
-                    controller.runImport(mode: mode, context: context)
-                    // A Replace All import can keep the same counts: load the statistics again.
-                    stats.invalidate()
+                ImportChoiceView(file: pending.file, mergePreview: pending.mergePreview,
+                                 isWorking: controller.workingText != nil) { mode in
+                    controller.runImport(mode: mode, container: context.container) {
+                        // The import changed the store from another context: load the statistics again.
+                        stats.invalidate()
+                    }
+                }
+            }
+            .overlay {
+                if let text = controller.workingText, controller.pending == nil {
+                    WorkingOverlay(text: text)
                 }
             }
             .alert(item: $controller.message) { message in
@@ -127,6 +166,7 @@ extension View {
 private struct ImportChoiceView: View {
     let file: BackupFile
     let mergePreview: BackupService.ImportResult
+    var isWorking = false
     let onChoose: (BackupService.ImportMode) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -157,6 +197,9 @@ private struct ImportChoiceView: View {
                     Text("Deletes all data on this iPhone, then adds the content of the backup.")
                 }
             }
+            .disabled(isWorking)
+            .overlay { if isWorking { WorkingOverlay(text: "Importing…") } }
+            .interactiveDismissDisabled(isWorking)
             .navigationTitle("Import Backup")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -184,6 +227,25 @@ private struct ImportChoiceView: View {
                 Text("Type REPLACE to confirm. Nothing changed.")
             }
         }
+    }
+}
+
+/// A progress overlay for a long backup operation.
+private struct WorkingOverlay: View {
+    let text: String
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.15).ignoresSafeArea()
+            VStack(spacing: 12) {
+                ProgressView().controlSize(.large)
+                Text(text).font(.headline)
+                Text("This can take some seconds with many games.").font(.footnote).foregroundStyle(.secondary)
+            }
+            .padding(24)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

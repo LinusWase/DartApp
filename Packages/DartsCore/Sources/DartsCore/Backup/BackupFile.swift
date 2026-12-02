@@ -24,10 +24,10 @@ public struct BackupFile: Hashable, Sendable, Codable {
         self.games = games
     }
 
-    /// Encodes the file as JSON with sorted keys.
+    /// Encodes the file as compact JSON with sorted keys.
     public func encoded() throws -> Data {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .deferredToDate
         return try encoder.encode(self)
     }

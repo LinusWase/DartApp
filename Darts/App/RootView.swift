@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The tab bar of the app.
 struct RootView: View {
+    @Environment(\.modelContext) private var context
     @State private var statsStore = StatsStore()
 
     var body: some View {
@@ -14,6 +15,11 @@ struct RootView: View {
             Tab("Settings", systemImage: "gearshape") { SettingsView() }
         }
         .environment(statsStore)
+        .task {
+            // Prepare the statistics in the background soon after launch, so that the Stats tab is ready.
+            try? await Task.sleep(for: .seconds(2))
+            await statsStore.refreshIfNeeded(container: context.container)
+        }
     }
 }
 

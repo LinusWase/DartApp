@@ -3,8 +3,9 @@ import Foundation
 import SwiftData
 
 /// Export and import of backup files. See `docs/BACKUP_FORMAT.md`.
-@MainActor
-enum BackupService {
+/// The functions use the context that the caller gives. Call them with a background `ModelContext`
+/// in a detached task, because a backup of years of games takes seconds.
+nonisolated enum BackupService {
     enum ImportMode {
         /// Adds players and games whose IDs are not in the store. Keeps all existing data.
         case merge
@@ -38,7 +39,9 @@ enum BackupService {
     /// Makes a backup of all players, games and darts.
     static func makeBackup(context: ModelContext, now: Date = .now) throws -> BackupFile {
         let players = try context.fetch(FetchDescriptor<Player>(sortBy: [SortDescriptor(\.createdAt)]))
-        let games = try context.fetch(FetchDescriptor<Game>(sortBy: [SortDescriptor(\.createdAt)]))
+        var gamesDescriptor = FetchDescriptor<Game>(sortBy: [SortDescriptor(\.createdAt)])
+        gamesDescriptor.relationshipKeyPathsForPrefetching = [\Game.darts]
+        let games = try context.fetch(gamesDescriptor)
         return BackupFile(
             exportedAt: now,
             appVersion: appVersion,

@@ -4,78 +4,99 @@ import Observation
 import SwiftData
 
 /// The analyses of all completed games, shared by the Stats tab and the player statistics.
-/// The store loads again only when the completed games changed. The load runs off the main thread.
+///
+/// The first load reads all completed games. Later loads read only the games that are new or changed
+/// (`updatedAt`), and drop the games that are gone. All reading and analysis runs off the main thread.
 @Observable
 final class StatsStore {
     private(set) var analyses: [GameAnalysis] = []
     private(set) var isLoading = false
-    /// Increases after each load, so that views recompute their reports.
+    /// Increases after each load that changed the analyses, so that views recompute their reports.
     private(set) var version = 0
     private(set) var errorMessage: String?
-    private var signature: Signature?
-
-    private struct Signature: Equatable, Sendable {
-        var completedGames: Int
-        var lastUpdate: Date?
-        var totalGames: Int
-    }
+    /// The loaded games: ID -> the `updatedAt` at load time.
+    private var loaded: [UUID: Date] = [:]
+    private var byID: [UUID: GameAnalysis] = [:]
 
     private nonisolated static let completedRaw = GameStatus.completed.rawValue
 
-    /// Forgets the last load, so that the next refresh loads again. Call it after changes that the
-    /// signature can miss (for example a Replace All import).
+    /// Forgets all loaded games, so that the next refresh reads all of them again
+    /// (for example after a Replace All import).
     func invalidate() {
-        signature = nil
+        loaded = [:]
     }
 
-    /// Loads the analyses if the completed games changed since the last load.
-    /// A change during a load starts one more load at the end.
+    /// Loads the games that changed since the last load. A change during a load is found by the next check.
     func refreshIfNeeded(container: ModelContainer) async {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
-        while true {
-            let current = Self.signature(container.mainContext)
-            guard current != signature else { return }
-            do {
-                // Fetch, replay and analyse in a background task with its own context.
-                analyses = try await Task.detached(priority: .userInitiated) {
-                    try Self.loadAnalyses(container: container)
-                }.value
-                signature = current
-                errorMessage = nil
-                version += 1
-            } catch {
-                errorMessage = error.localizedDescription
-                return
+        let known = loaded
+        do {
+            let delta = try await Task.detached(priority: .userInitiated) {
+                try Self.loadChanges(container: container, known: known)
+            }.value
+            guard !delta.isEmpty else { return }
+            for id in delta.removed {
+                loaded[id] = nil
+                byID[id] = nil
             }
+            for (id, updatedAt) in delta.versions { loaded[id] = updatedAt }
+            for analysis in delta.analyses { byID[analysis.gameID] = analysis }
+            // Games that could not be analysed stay known, so that they are not read again and again.
+            analyses = byID.values.sorted { $0.date < $1.date }
+            errorMessage = nil
+            version += 1
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
-    private static func signature(_ context: ModelContext) -> Signature {
-        let completed = completedRaw
-        var latest = FetchDescriptor<Game>(predicate: #Predicate { $0.statusRaw == completed },
-                                           sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
-        latest.fetchLimit = 1
-        return Signature(
-            completedGames: (try? context.fetchCount(FetchDescriptor<Game>(predicate: #Predicate { $0.statusRaw == completed }))) ?? 0,
-            lastUpdate: (try? context.fetch(latest))?.first?.updatedAt,
-            totalGames: (try? context.fetchCount(FetchDescriptor<Game>())) ?? 0)
+    struct Delta: Sendable {
+        var versions: [UUID: Date] = [:]
+        var analyses: [GameAnalysis] = []
+        var removed: [UUID] = []
+        var isEmpty: Bool { versions.isEmpty && removed.isEmpty }
     }
 
-    /// Reads the completed games in a new context and analyses them. Runs off the main thread.
-    nonisolated static func loadAnalyses(container: ModelContainer) throws -> [GameAnalysis] {
+    /// Compares the completed games with `known` and analyses the new and changed ones. Runs off the main thread.
+    nonisolated static func loadChanges(container: ModelContainer, known: [UUID: Date]) throws -> Delta {
         let context = ModelContext(container)
         let completed = completedRaw
-        let games = try context.fetch(FetchDescriptor<Game>(predicate: #Predicate { $0.statusRaw == completed }))
-        let inputs: [StatsGameInput] = games.compactMap { game in
-            let darts = game.darts.sorted { $0.sequence < $1.sequence }
-            let segments = darts.compactMap { Segment(code: $0.segmentCode) }
-            guard segments.count == darts.count else { return nil }
-            return StatsGameInput(id: game.id, modeID: game.modeRaw, configData: game.configData,
-                                  playerIDs: game.playerIDs, date: game.completedAt ?? game.updatedAt, darts: segments)
+        var versionsDescriptor = FetchDescriptor<Game>(predicate: #Predicate { $0.statusRaw == completed })
+        versionsDescriptor.propertiesToFetch = [\.id, \.updatedAt]
+        let current = try context.fetch(versionsDescriptor)
+        var delta = Delta()
+        let currentIDs = Set(current.map(\.id))
+        delta.removed = known.keys.filter { !currentIDs.contains($0) }
+        let changed = current.filter { known[$0.id] != $0.updatedAt }.map(\.id)
+        guard !changed.isEmpty else { return delta }
+
+        // Read the changed games with their darts prefetched: all at once for the first load, else in batches.
+        func read(_ descriptor: FetchDescriptor<Game>) throws {
+            var descriptor = descriptor
+            descriptor.relationshipKeyPathsForPrefetching = [\Game.darts]
+            for game in try context.fetch(descriptor) {
+                delta.versions[game.id] = game.updatedAt
+                // Read each dart's values one time, then sort plain values (property reads are slow).
+                let darts = game.darts.map { ($0.sequence, $0.segmentCode) }.sorted { $0.0 < $1.0 }
+                let segments = darts.compactMap { Segment(code: $0.1) }
+                guard segments.count == darts.count else { continue }
+                let input = StatsGameInput(id: game.id, modeID: game.modeRaw, configData: game.configData,
+                                           playerIDs: game.playerIDs, date: game.completedAt ?? game.updatedAt,
+                                           darts: segments)
+                if let analysis = GameAnalysis.analyze(input) { delta.analyses.append(analysis) }
+            }
         }
-        return StatsEngine.analyze(inputs)
+        if known.isEmpty {
+            try read(FetchDescriptor<Game>(predicate: #Predicate { $0.statusRaw == completed }))
+        } else {
+            for start in stride(from: 0, to: changed.count, by: 500) {
+                let batch = Array(changed[start..<min(start + 500, changed.count)])
+                try read(FetchDescriptor<Game>(predicate: #Predicate { batch.contains($0.id) }))
+            }
+        }
+        return delta
     }
 }
 

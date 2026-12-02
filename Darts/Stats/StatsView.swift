@@ -55,6 +55,7 @@ struct StatsView: View {
     @State private var selectedIDs: [UUID] = []
     @State private var didSelectDefault = false
     @State private var granularity = StatsEngine.Granularity.game
+    @State private var granularityChosen = false
     @State private var model = StatsReportModel()
 
     private var filter: StatsFilter { values.filter(playerIDs: selectedIDs) }
@@ -69,7 +70,8 @@ struct StatsView: View {
                         LabeledContent("Players", value: playersSummary)
                     }
                 }
-                StatsDashboard(filter: filter, report: model.currentReport, granularity: $granularity)
+                StatsDashboard(filter: filter, report: model.currentReport,
+                               granularity: chosenGranularity($granularity, chosen: $granularityChosen))
             }
             .navigationTitle("Stats")
             .overlay(alignment: .top) {
@@ -81,6 +83,9 @@ struct StatsView: View {
         .onAppear(perform: selectDefaultPlayers)
         .onChange(of: reportKey, initial: true) { _, key in
             model.update(analyses: store.analyses, key: key)
+        }
+        .onChange(of: store.version, initial: true) {
+            if !granularityChosen { granularity = defaultGranularity(gameCount: store.analyses.count) }
         }
     }
 
@@ -159,6 +164,7 @@ struct PlayerStatsView: View {
     @Environment(StatsStore.self) private var store
     @State private var values = StatsFilterValues()
     @State private var granularity = StatsEngine.Granularity.game
+    @State private var granularityChosen = false
     @State private var model = StatsReportModel()
     @State private var showEditor = false
 
@@ -177,7 +183,8 @@ struct PlayerStatsView: View {
                 .listRowBackground(Color.clear)
             }
             StatsFilterSection(values: $values, x01StartScores: store.x01StartScores) { EmptyView() }
-            StatsDashboard(filter: filter, report: model.currentReport, granularity: $granularity,
+            StatsDashboard(filter: filter, report: model.currentReport,
+                           granularity: chosenGranularity($granularity, chosen: $granularityChosen),
                            showsLeaderboard: false)
         }
         .navigationTitle(player.name)
@@ -193,6 +200,25 @@ struct PlayerStatsView: View {
                   initial: true) { _, key in
             model.update(analyses: store.analyses, key: key)
         }
+        .onChange(of: store.version, initial: true) {
+            if !granularityChosen { granularity = defaultGranularity(gameCount: store.analyses.count) }
+        }
+    }
+}
+
+/// The default grouping of the timeline: by game for few games, by week for many (a chart with
+/// thousands of points is slow and hard to read).
+func defaultGranularity(gameCount: Int) -> StatsEngine.Granularity {
+    gameCount > 150 ? .week : .game
+}
+
+/// A binding that remembers that the user chose a grouping, so that the default does not change it again.
+func chosenGranularity(_ value: Binding<StatsEngine.Granularity>, chosen: Binding<Bool>) -> Binding<StatsEngine.Granularity> {
+    Binding {
+        value.wrappedValue
+    } set: {
+        value.wrappedValue = $0
+        chosen.wrappedValue = true
     }
 }
 

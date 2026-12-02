@@ -102,8 +102,11 @@ extension Game {
         }
     }
 
-    /// The dart log in throw order.
-    var sortedDarts: [DartThrow] { darts.sorted { $0.sequence < $1.sequence } }
+    /// The dart log in throw order. Each `sequence` is read one time, because a property read on a
+    /// SwiftData object is slow and a sort compares many times.
+    var sortedDarts: [DartThrow] {
+        darts.map { ($0.sequence, $0) }.sorted { $0.0 < $1.0 }.map(\.1)
+    }
 
     /// The segments of the dart log in throw order. Throws for an unknown segment code.
     func segments(of sortedDarts: [DartThrow]) throws -> [Segment] {

@@ -5,7 +5,7 @@ This document describes the backup file of the Darts app. The format version is 
 ## File
 
 - The app writes one JSON file: `darts-backup-YYYY-MM-DD.json`. The date is the local date of the export.
-- The encoding is UTF-8. The keys are sorted.
+- The encoding is UTF-8. The JSON is compact (no line breaks). The keys are sorted.
 - The code is in `Packages/DartsCore/Sources/DartsCore/Backup/` (`BackupFile`, `BackupValidator`) and `Darts/Persistence/BackupService.swift`.
 
 ## Dates
