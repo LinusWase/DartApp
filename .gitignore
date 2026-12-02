@@ -33,8 +33,10 @@ playground.xcworkspace
 .env
 .env.*
 
-# Darts backups contain player names and game data
+# Darts backups and old-app stats contain player names and game data
 darts-backup-*.json
+legacy-stats*.json
+LEGACY_STATS_PROMPT.md
 
 # Editors (IntelliJ IDEA, Vim)
 .idea/

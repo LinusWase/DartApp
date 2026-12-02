@@ -14,23 +14,33 @@ public enum StatsEngine {
     }
 
     /// The statistics of each player of the filter, in the order of the filter.
-    public static func playerStats(_ analyses: [GameAnalysis], filter: StatsFilter) -> [PlayerStats] {
+    /// `legacy` (imported old-app stats by player) is added only when the filter allows it (SPEC §7.4).
+    public static func playerStats(_ analyses: [GameAnalysis], filter: StatsFilter,
+                                   legacy: [UUID: LegacyStats] = [:]) -> [PlayerStats] {
         let games = filtered(analyses, by: filter)
         return filter.playerIDs.map { id in
             var stats = PlayerStats(playerID: id)
             for game in games {
                 if let player = game.player(id) { stats.add(player) }
             }
+            if filter.allowsLegacy, let baseline = legacy[id] { stats.add(legacy: baseline) }
             return stats
         }
     }
 
-    /// The statistics of all players who played a game of the filter (the player list of the filter is not used).
-    public static func allPlayerStats(_ analyses: [GameAnalysis], filter: StatsFilter) -> [PlayerStats] {
+    /// The statistics of all players who played a game of the filter or have legacy stats that apply
+    /// (the player list of the filter is not used).
+    public static func allPlayerStats(_ analyses: [GameAnalysis], filter: StatsFilter,
+                                      legacy: [UUID: LegacyStats] = [:]) -> [PlayerStats] {
         var byID: [UUID: PlayerStats] = [:]
         for game in filtered(analyses, by: filter) {
             for player in game.players {
                 byID[player.playerID, default: PlayerStats(playerID: player.playerID)].add(player)
+            }
+        }
+        if filter.allowsLegacy {
+            for (id, baseline) in legacy {
+                byID[id, default: PlayerStats(playerID: id)].add(legacy: baseline)
             }
         }
         return Array(byID.values)

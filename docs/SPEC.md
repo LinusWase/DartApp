@@ -154,8 +154,11 @@ Statistics only use **completed** games. All formulas live in `DartsCore`, each 
 - **First-9 average** = average of the first 9 darts of each leg (or fewer if the leg was shorter).
 - **Checkout %** = legs finished ÷ darts thrown at a finish. A "dart at a finish" is a dart thrown when the remaining score can be finished with one dart under the out rule (Double Out: 2–40 even, or 50). Shown only for Double/Master Out games.
 - **Highest checkout**, **best leg** (fewest darts), **average darts per leg**.
-- **Visit counts:** 60+, 100+, 140+, 180, and highest visit (busted visits excluded).
-- **Busts** count, **legs won / win %**, **matches won / win %**.
+- **Visit counts:** 60+, 100+, 140+, 180, and highest visit (busted visits excluded). The counts are **exclusive ranges**: "60+" = 60–99, "100+" = 100–139, "140+" = 140–179, "180" = 180. Only complete 3-dart visits that did not bust count.
+- **Busts** count, **legs played / won / win %** (legs the player took part in), **matches played / won / win %** (completed X01 matches).
+- **Darts per match** = darts thrown ÷ matches played.
+- **Double %** = darts that hit any double (Bull 50 included) ÷ all darts thrown × 100.
+- **Triple %** = darts that hit any triple ÷ all darts thrown × 100.
 - **Double hit rate per double** (D1–D20, Bull) when shooting at a finish.
 
 **Cricket:** MPR (marks per round = marks ÷ darts × 3), 5/6/7/8/9-mark rounds, hit % on cricket targets, marks per target, win %.
@@ -186,6 +189,25 @@ Statistics only use **completed** games. All formulas live in `DartsCore`, each 
 - Use `chartXSelection` / `chartOverlay` for selection. Animate changes when filters change. Charts must stay smooth with years of data (pre-aggregate in `DartsCore` off the main thread).
 
 ---
+
+### 7.4 Legacy stats (old app)
+
+The old app ("Dart räknare – Score Counter App") cannot export its data. The owner reads each player's X01 statistics from screenshots into a JSON file (`docs/LEGACY_STATS_FORMAT.md`). The app imports these numbers as a **per-player baseline** and combines them with its own statistics.
+
+- **Storage:** the model `LegacyPlayerStats` (schema version 2, with a migration). At most one record for each player; a new import replaces the record of that player. The app never makes games or darts from legacy data.
+- **Import:** Settings → "Import Old App Stats". The app validates the complete file first (kind, format version, numbers not negative, percentages 0–100, won ≤ played, segment keys). Segment counts that do not sum to the total darts ±2 % give a warning, but the import is permitted. On an error, nothing changes. A preview matches each player of the file to an existing player (same name, case-insensitive) or to a new player.
+- **Removal:** Settings → "Remove Old App Stats", for one player or all, with a confirmation.
+- **Backup:** the backup file contains the legacy records (optional list `legacyStats`).
+- **Deletion of players:** a player with legacy stats cannot be deleted, only archived (as with games).
+- **When legacy stats apply:** only with game type "X01 combined" or "All modes" and period "All time", and only if the toggle "Include old app stats" (default on) is on. A footnote shows when they are included.
+- **Combination** (pure functions in `DartsCore`):
+  - Counts add: matches and legs played and won, darts, visit ranges, 180s, segment counts, doubles hit, triples hit.
+  - Derived legacy counts: doubles hit = round(darts × double % ÷ 100); triples hit = round(darts × triple % ÷ 100); points = round(3-dart average ÷ 3 × darts); checkout attempts = round(legs won ÷ (checkout % ÷ 100)); first-9 darts = 9 × legs played, first-9 points = round(first-9 average ÷ 3 × first-9 darts).
+  - Rates and averages come from the combined counts. The app never averages two percentages.
+  - Highest visit and highest checkout: the maximum. Best leg: the minimum.
+  - Not available from legacy data: combinations, head-to-head, charts over time, double hit rate per double, darts per leg, busts, bounce-outs (the legacy "miss" includes bounce-outs). These use new games only.
+- **Segment chart:** the legacy part shows in a lighter tint of the same colour. The selection shows "old + new = total".
+- **Leaderboard:** for X01, one table for each category (Matches, Legs, Darts, Averages, Visits, Checkout), with players as rows. Tap a column header to sort by that column.
 
 ## 8. Screens & navigation
 

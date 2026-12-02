@@ -32,7 +32,7 @@ private func stats(_ inputs: [StatsGameInput], type: StatsGameType = .all, playe
         #expect(a.doubleHitRate(20) == 100)
         #expect(a.x01.highestCheckout == 101)
         #expect(a.bestLeg == 3)
-        #expect(a.x01.visits60 == 1 && a.x01.visits100 == 1 && a.x01.visits140 == 0)
+        #expect(a.x01.visits60to99 == 0 && a.x01.visits100to139 == 1 && a.x01.visits140to179 == 0, "101 is in 100–139")
         #expect(a.x01.highestVisit == 101)
         #expect(a.wins == 1 && a.gamesPlayed == 1)
         #expect(a.legWinPercentage == 100)
@@ -63,7 +63,7 @@ private func stats(_ inputs: [StatsGameInput], type: StatsGameType = .all, playe
         let a = stats([input("x01", X01Config(), players: [anna], darts)], players: [anna])[0]
         #expect(a.first9Average == 60)
         #expect(a.threeDartAverage == 90)
-        #expect(a.x01.visits180 == 1 && a.x01.visits140 == 1 && a.x01.visits60 == 4)
+        #expect(a.x01.visits180 == 1 && a.x01.visits140to179 == 0 && a.x01.visits60to99 == 3, "Exclusive ranges")
     }
 
     @Test func dartsBeforeOpeningScoreZero() {

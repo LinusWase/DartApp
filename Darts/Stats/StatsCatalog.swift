@@ -98,16 +98,22 @@ enum StatsCatalog {
         StatItem(id: "highOut", title: "Highest Checkout", format: .integer, higherIsBetter: true) { nonZero($0.x01.highestCheckout) },
         StatItem(id: "bestLeg", title: "Best Leg (darts)", format: .integer, higherIsBetter: false) { $0.bestLeg.map(Double.init) },
         StatItem(id: "dartsPerLeg", title: "Darts per Leg", format: .decimal, higherIsBetter: false) { $0.averageDartsPerLeg },
-        StatItem(id: "v60", title: "60+", format: .integer, higherIsBetter: true) { int($0.x01.visits60) },
-        StatItem(id: "v100", title: "100+", format: .integer, higherIsBetter: true) { int($0.x01.visits100) },
-        StatItem(id: "v140", title: "140+", format: .integer, higherIsBetter: true) { int($0.x01.visits140) },
-        StatItem(id: "v180", title: "180s", format: .integer, higherIsBetter: true) { int($0.x01.visits180) },
+        // Exclusive ranges: 60–99, 100–139, 140–179, 180 (the titles stay as in the old app).
+        StatItem(id: "v60", title: "60+", format: .integer, higherIsBetter: true) { int($0.x01.visits60to99) },
+        StatItem(id: "v100", title: "100+", format: .integer, higherIsBetter: true) { int($0.x01.visits100to139) },
+        StatItem(id: "v140", title: "140+", format: .integer, higherIsBetter: true) { int($0.x01.visits140to179) },
+        StatItem(id: "v180", title: "180", format: .integer, higherIsBetter: true) { int($0.x01.visits180) },
         StatItem(id: "highVisit", title: "Highest Visit", format: .integer, higherIsBetter: true) { nonZero($0.x01.highestVisit) },
         StatItem(id: "busts", title: "Busts", format: .integer, higherIsBetter: false) { int($0.x01.busts) },
+        StatItem(id: "legsPlayed", title: "Legs Played", format: .integer, higherIsBetter: true) { int($0.x01.legsPlayed) },
         StatItem(id: "legsWon", title: "Legs Won", format: .integer, higherIsBetter: true) { int($0.x01.legsWon) },
         StatItem(id: "legWinPct", title: "Leg Win %", format: .percent, higherIsBetter: true) { $0.legWinPercentage },
+        StatItem(id: "matchesPlayed", title: "Matches Played", format: .integer, higherIsBetter: true) { int($0.gamesPlayed) },
         StatItem(id: "matchesWon", title: "Matches Won", format: .integer, higherIsBetter: true) { int($0.wins) },
         StatItem(id: "matchWinPct", title: "Match Win %", format: .percent, higherIsBetter: true) { $0.winPercentage },
+        StatItem(id: "dartsPerMatch", title: "Darts per Match", format: .decimal, higherIsBetter: false) { $0.dartsPerMatch },
+        StatItem(id: "doublePct", title: "Double %", format: .percent, higherIsBetter: true) { $0.doublePercentage },
+        StatItem(id: "triplePct", title: "Triple %", format: .percent, higherIsBetter: true) { $0.triplePercentage },
     ]
 
     static let cricket: [StatItem] = [

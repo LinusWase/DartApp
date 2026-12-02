@@ -9,9 +9,17 @@ public struct PlayerStats: Hashable, Sendable {
     /// Games in which the player took 1st place (a shared 1st place counts).
     public var wins = 0
     public var darts = 0
-    /// The count of each segment, indexed by `Segment.statsIndex`.
+    /// The count of each segment, indexed by `Segment.statsIndex`. Includes the legacy counts.
     public var segmentCounts = [Int](repeating: 0, count: 64)
+    /// The part of `segmentCounts` that comes from imported old-app stats (estimates).
+    public var legacySegmentCounts = [Int](repeating: 0, count: 64)
+    /// Darts that hit any double (Bull 50 included).
+    public var doublesHit = 0
+    /// Darts that hit any triple.
+    public var triplesHit = 0
     public var visits = 0
+    /// True if the statistics include imported old-app stats.
+    public var includesLegacy = false
     public var x01 = X01Counters()
     public var cricket = CricketCounters()
     public var shanghai = ShanghaiCounters()
@@ -27,6 +35,11 @@ public struct PlayerStats: Hashable, Sendable {
         darts += game.darts
         visits += game.visits.count
         for i in segmentCounts.indices { segmentCounts[i] += game.segmentCounts[i] }
+        for segment in Segment.allScoring {
+            let count = game.segmentCounts[segment.statsIndex]
+            if segment.isDouble { doublesHit += count }
+            if segment.isTriple { triplesHit += count }
+        }
         if let counters = game.x01 { x01.add(counters) }
         if let counters = game.cricket { cricket.add(counters) }
         if let counters = game.shanghai { shanghai.add(counters) }
@@ -51,6 +64,15 @@ public struct PlayerStats: Hashable, Sendable {
             : count(of: .single(number)) + count(of: .double(number)) + count(of: .triple(number))
     }
 
+    /// Double % = darts that hit any double (Bull 50 included) ÷ all darts × 100.
+    public var doublePercentage: Double? { Self.ratio(doublesHit, darts, times: 100) }
+
+    /// Triple % = darts that hit any triple ÷ all darts × 100.
+    public var triplePercentage: Double? { Self.ratio(triplesHit, darts, times: 100) }
+
+    /// Darts per match = darts ÷ matches (games) played.
+    public var dartsPerMatch: Double? { Self.ratio(darts, gamesPlayed) }
+
     /// Bounce-out % = bounce-outs ÷ darts × 100.
     public var bounceOutPercentage: Double? { Self.ratio(count(of: .bounceOut), darts, times: 100) }
 
@@ -67,8 +89,8 @@ public struct PlayerStats: Hashable, Sendable {
     /// A dart at a finish is a dart thrown when one dart could finish (Double Out: 2–40 even, or 50).
     public var checkoutPercentage: Double? { Self.ratio(x01.checkoutLegs, x01.finishDarts, times: 100) }
 
-    /// Best leg = the fewest darts in a won leg.
-    public var bestLeg: Int? { x01.wonLegDarts.min() }
+    /// Best leg = the fewest darts in a won leg (also from imported old-app stats).
+    public var bestLeg: Int? { (x01.wonLegDarts + [x01.legacyBestLeg].compactMap { $0 }).min() }
 
     /// Average darts per leg = darts of the won legs ÷ won legs.
     public var averageDartsPerLeg: Double? {

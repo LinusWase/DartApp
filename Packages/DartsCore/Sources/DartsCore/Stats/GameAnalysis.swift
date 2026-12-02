@@ -22,10 +22,12 @@ public struct X01Counters: Hashable, Sendable {
     public var highestCheckout = 0
     /// The darts of each won leg.
     public var wonLegDarts: [Int] = []
-    /// Completed visits that did not bust, with at least 60, 100 and 140 points, and with 180.
-    public var visits60 = 0
-    public var visits100 = 0
-    public var visits140 = 0
+    /// The best leg from imported old-app stats, or `nil`.
+    public var legacyBestLeg: Int?
+    /// Complete 3-dart visits that did not bust, in exclusive ranges: 60–99, 100–139, 140–179 and 180.
+    public var visits60to99 = 0
+    public var visits100to139 = 0
+    public var visits140to179 = 0
     public var visits180 = 0
     /// The highest visit that did not bust.
     public var highestVisit = 0
@@ -48,9 +50,10 @@ public struct X01Counters: Hashable, Sendable {
         legsPlayed += other.legsPlayed
         highestCheckout = max(highestCheckout, other.highestCheckout)
         wonLegDarts += other.wonLegDarts
-        visits60 += other.visits60
-        visits100 += other.visits100
-        visits140 += other.visits140
+        legacyBestLeg = [legacyBestLeg, other.legacyBestLeg].compactMap { $0 }.min()
+        visits60to99 += other.visits60to99
+        visits100to139 += other.visits100to139
+        visits140to179 += other.visits140to179
         visits180 += other.visits180
         highestVisit = max(highestVisit, other.highestVisit)
         busts += other.busts
@@ -298,10 +301,13 @@ extension GameAnalysis {
                     counters.points += visitPoints
                     counters.first9Points += first9Pending.reduce(0) { $0 + $1.points }
                     if visitDarts.count == 3 {
-                        if visitPoints >= 60 { counters.visits60 += 1 }
-                        if visitPoints >= 100 { counters.visits100 += 1 }
-                        if visitPoints >= 140 { counters.visits140 += 1 }
-                        if visitPoints == 180 { counters.visits180 += 1 }
+                        switch visitPoints {
+                        case 60...99: counters.visits60to99 += 1
+                        case 100...139: counters.visits100to139 += 1
+                        case 140...179: counters.visits140to179 += 1
+                        case 180: counters.visits180 += 1
+                        default: break
+                        }
                     }
                     counters.highestVisit = max(counters.highestVisit, visitPoints)
                 }

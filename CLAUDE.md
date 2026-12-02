@@ -5,7 +5,7 @@ Personal iOS darts scoring app for one iPhone. The full specification is in `doc
 ## Non-negotiables
 
 1. Never change the bundle identifier (`com.linuswase.Darts`). Data survives a reinstall only with the same bundle identifier.
-2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`.
+2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`. The current version is `SchemaV2`; `SchemaV1` stays frozen.
 3. Game rules and statistics live in `DartsCore` and have tests. `swift test` must pass before each commit and each phase handover.
 4. The app must build without warnings for the iOS Simulator.
 5. No third-party dependencies. No network code.
@@ -56,6 +56,7 @@ The repository has the remote `origin` on the owner's public GitHub. These rules
 - Accessibility: the input pad keys have a fixed size, so the pad caps Dynamic Type at `.xxxLarge`. All other screens scale. List rows with an icon use an HStack (a `Label` wraps under the icon at accessibility sizes).
 - `-uiTestingSampleData` (debug builds, only with `-uiTestingInMemoryStore`) fills the store with `SampleDataLoader` games for screenshots.
 - Players tab: a tap opens the player statistics. Edit is a toolbar button there and a leading swipe action in the list.
+- Legacy stats (SPEC §7.4): `LegacyStatsFile` and `LegacyStatsCombiner` in DartsCore; model `LegacyPlayerStats` in `SchemaV2` (stores `playerID`, like `DartThrow`, not a relationship). Legacy data applies only to "X01 combined" or "All modes" with "All time" and the toggle on. Visit counts are exclusive ranges (60–99, 100–139, 140–179, 180). The real `legacy-stats.json` is personal data and is not committed; the tests use an anonymized copy with the same numbers.
 - App icon: `Darts/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (1024 px, no alpha), made from the owner's "Elegant dartboard with red bullseye.png". The same file is used for light and dark. The tinted slot is empty (iOS derives it).
 - `@Attribute(.unique)` upserts silently. Code that inserts with a known ID must check for existing IDs first (see `BackupService` merge).
 - `DartThrow` stores `playerID` (UUID), not a relationship to `Player`. `Game.playerIDs` keeps the throw order.
