@@ -25,8 +25,8 @@ extension ProfilePeriod {
     var comparisonTitle: String? {
         switch self {
         case .today: "vs last session"
-        case .lastTenSessions: "vs the 10 before"
-        case .last30Days: "vs the 30 days before"
+        case .lastTenSessions: "vs previous 10 sessions"
+        case .last30Days: "vs previous 30 days"
         case .allTime: nil
         }
     }
@@ -94,7 +94,7 @@ struct PlayerProfileSections: View {
             }
         }
         if let report {
-            if report.games == 0 {
+            if report.games == 0 && !report.x01.includesLegacy {
                 Section {
                     ContentUnavailableView {
                         Label("No Games", systemImage: "chart.bar")
@@ -113,7 +113,7 @@ struct PlayerProfileSections: View {
             }
         } else {
             Section {
-                keyGrid(cards: Self.keyItems.map { ($0.title, "00.0", nil) })
+                keyGrid(cards: Self.keyItems.map { ($0.title, "00.0", nil) } + [("X01 Darts", "000", nil)])
                     .redacted(reason: .placeholder)
                     .accessibilityLabel("Loading the profile")
             }
@@ -139,16 +139,19 @@ struct PlayerProfileSections: View {
         var cards = zip(Self.keyItems, trends).map { item, trend in
             (item.title, item.text(for: report.x01), change(trend, format: item.format))
         }
-        cards.append(("Games", report.games.formatted(), nil))
+        cards.append(("X01 Darts", (report.x01.darts - report.x01.legacyDarts).formatted(), nil))
         return Section {
             keyGrid(cards: cards)
+        } header: {
+            Text("X01 · \(period.longTitle)")
         } footer: {
             Text(keyFooter(report))
         }
     }
 
     private func keyGrid(cards: [(String, String, StatCard.Change?)]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10, alignment: .top),
+                            GridItem(.flexible(), spacing: 10, alignment: .top)], spacing: 10) {
             ForEach(cards, id: \.0) { card in
                 StatCard(title: card.0, value: card.1, change: card.2)
             }
@@ -167,16 +170,18 @@ struct PlayerProfileSections: View {
     /// The sample of the key numbers, and why a change does not show.
     private func keyFooter(_ report: PlayerProfileReport) -> String {
         let darts = report.x01.darts - report.x01.legacyDarts
-        var text = darts == 0 ? "No X01 darts in this period." : "From \(darts.formatted()) X01 darts."
-        if report.x01.includesLegacy { text += " Includes the old app stats." }
-        if period != .allTime, report.averageTrend == nil {
+        guard period != .allTime else { return darts == 0 ? "No X01 darts in this period." : "" }
+        guard let previous = report.previousX01 else { return "There is no period before to compare with." }
+        if report.averageTrend == nil {
             let gate = Gate.trendX01Darts
-            if let previous = report.previousX01 {
-                text += " A change shows when this period and the period before each have \(gate.minimum) X01 darts"
-                    + " (now \(gate.progress(darts)) and \(gate.progress(previous.darts)))."
-            } else {
-                text += " There is no period before to compare with."
-            }
+            return "A change shows when this period and the period before each have \(gate.minimum) X01 darts"
+                + " (now \(gate.progress(darts)) and \(gate.progress(previous.darts)))."
+        }
+        var text = "The change compares \(darts.formatted()) X01 darts with \(previous.darts.formatted()) darts before."
+        if report.checkoutTrend == nil {
+            let gate = Gate.checkoutTrendAttempts
+            text += " Checkout % needs \(gate.minimum) darts at a finish in each period"
+                + " (now \(gate.progress(report.x01.x01.finishDarts)) and \(gate.progress(previous.x01.finishDarts)))."
         }
         return text
     }
@@ -197,9 +202,10 @@ struct PlayerProfileSections: View {
             } label: {
                 row(icon: "target", title: "Your Board",
                     detail: report.board.boardHits == 0 ? "No darts on the board"
-                        : "\(report.board.boardHits.formatted()) darts on the board", value: "")
+                        : "\(report.board.boardHits.formatted()) darts on the board, all modes", value: "")
             }
             .accessibilityIdentifier("profileBoard")
+            row(icon: "scope", title: "Most Hit in X01", detail: scoringText(report.zones), value: "")
             NavigationLink {
                 RecordsView(records: report.records)
             } label: {
@@ -234,9 +240,9 @@ struct PlayerProfileSections: View {
 
     private func consistencyDetail(_ consistency: Consistency) -> String {
         guard let low = consistency.lowerQuartile, let high = consistency.upperQuartile else {
-            return "Not enough data yet (\(Consistency.gate.progress(consistency.visits)) visits)"
+            return "Not enough data yet (\(Consistency.gate.progress(consistency.visits)) visits with more than 170 left)"
         }
-        return "Most visits between \(low) and \(high)"
+        return "Most visits between \(low) and \(high) · \(consistency.visits.formatted()) visits"
     }
 
     private func recordsDetail(_ records: [RecordEvent]) -> String {
@@ -255,13 +261,10 @@ struct PlayerProfileSections: View {
             + zones.knownDoubles.map { ($0, "\($0.label) when it is the target") }
             + zones.checkoutRanges.map { ($0, "Checkout from \($0.label)") }
         return Section {
-            if !zones.scoringNumbers.isEmpty {
-                Text(scoringText(zones))
-            }
             ForEach(lists, id: \.1) { zone, title in
                 zoneRow(zone, title: title)
             }
-            if lists.isEmpty && zones.scoringNumbers.isEmpty {
+            if lists.isEmpty {
                 Text("No clear strengths or weaknesses yet.").foregroundStyle(.secondary)
             }
         } header: {
@@ -290,27 +293,27 @@ struct PlayerProfileSections: View {
         (proportion.rate ?? 0).formatted(.percent.precision(.fractionLength(0)))
     }
 
-    /// For example "You hit 20s most often (31 %), then 5s (9 %) and 1s (8 %)."
+    /// For example "20 · 31 %, 5 · 9 %, 1 · 8 % of 312 scoring darts". Frequency only (`HC-SCORE`).
     private func scoringText(_ zones: HotColdZones) -> String {
-        let parts = zones.scoringNumbers.map { share in
-            (share.number == 25 ? "bulls" : "\(share.number)s") + " ("
-                + share.share.formatted(.percent.precision(.fractionLength(0))) + ")"
+        guard !zones.scoringNumbers.isEmpty else {
+            return "Not enough data yet (\(Gate.scoringDarts.progress(zones.scoringDarts)) darts with more than 170 left)"
         }
-        guard let first = parts.first else { return "" }
-        let rest = parts.dropFirst()
-        return "In X01 scoring visits you hit \(first) most often"
-            + (rest.isEmpty ? "." : ", then " + rest.formatted(.list(type: .and)) + ".")
+        let parts = zones.scoringNumbers.map { share in
+            (share.number == 25 ? "Bull" : "\(share.number)") + " · "
+                + share.share.formatted(.percent.precision(.fractionLength(0)))
+        }
+        return parts.joined(separator: ", ") + " of \(zones.scoringDarts.formatted()) scoring darts"
     }
 
     private func strengthsFooter(_ zones: HotColdZones, empty: Bool) -> String {
         var parts: [String] = []
-        if empty {
-            parts.append("A strength or weakness needs \(Gate.strengthWeakness.minimum) darts and a clear difference "
-                         + "to the others (most darts at one double: \(zones.largestDoubleSample)).")
+        if !(zones.doubles.isEmpty && zones.checkoutRanges.isEmpty) {
+            parts.append("Doubles at a finish and checkouts count the darts when you follow the suggested route.")
         }
-        if zones.scoringNumbers.isEmpty {
-            parts.append("The most hit numbers show after \(Gate.scoringDarts.minimum) X01 scoring darts "
-                         + "(now \(Gate.scoringDarts.progress(zones.scoringDarts))).")
+        if empty {
+            parts.append("A strength or weakness needs \(Gate.strengthWeakness.minimum) attempts at one double or "
+                         + "checkout range, and a clear difference to the others. Your most darts at one double: "
+                         + "\(zones.largestDoubleSample).")
         }
         return parts.joined(separator: " ")
     }
@@ -331,18 +334,20 @@ struct ConsistencySheet: View {
                         Text("Most of your scoring visits are between \(low) and \(high) points.")
                         if let mean = consistency.mean, let deviation = consistency.standardDeviation {
                             LabeledContent("Average Visit", value: mean.formatted(.number.precision(.fractionLength(1))))
-                            LabeledContent("Spread", value: deviation.formatted(.number.precision(.fractionLength(1))))
+                            LabeledContent("Spread", value: deviation.formatted(.number.precision(.fractionLength(1)))
+                                           + " (" + (deviation / mean).formatted(.percent.precision(.fractionLength(0)))
+                                           + " of the average)")
                         }
                         LabeledContent("Visits", value: consistency.visits.formatted())
                     } else {
-                        Text("Not enough data yet: \(consistency.visits) of \(Consistency.gate.minimum) visits. "
-                             + "Play more X01 games.")
+                        Text("Not enough data yet: \(consistency.visits) of \(Consistency.gate.minimum) visits "
+                             + "with more than 170 left. Play more 501 or 301 games.")
                     }
                 }
                 Section("What It Means") {
                     Text("The app uses your complete 3-dart X01 visits when you have more than 170 left. "
                          + "Busts do not count.")
-                    Text("The spread is the standard deviation of the points. It shows how much your visits change.")
+                    Text("The spread shows how far a usual visit is from your average visit.")
                     Text("Steady: the spread is less than 35 % of your average visit. Variable: 35 % to 50 %. "
                          + "Streaky: 50 % or more.")
                     Text("A steady player scores about the same each visit. A streaky player has big and small visits.")
@@ -403,7 +408,7 @@ struct RecordsView: View {
                 Section {
                     ForEach(best, id: \.self) { row($0) }
                 } footer: {
-                    Text("Records come from completed X01 games. The old app stats do not count.")
+                    Text("Records come from completed X01 games.")
                 }
             }
             if !firsts.isEmpty {

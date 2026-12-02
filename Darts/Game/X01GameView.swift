@@ -32,16 +32,19 @@ struct X01GameView: View {
                           onContinue: session.continuePlaying, onUndo: session.undo, onDone: onClose)
         }
         // The records of this game against all earlier completed games. Undo or more darts calculate again.
-        .task(id: session.showsResult ? session.dartCount : -1) {
-            guard session.showsResult else {
+        // Without the loaded history every value looks new: wait for the first load.
+        .task(id: [session.showsResult ? session.dartCount : -1, stats.hasLoaded ? stats.version : -1]) {
+            guard session.showsResult, stats.hasLoaded else {
                 newRecords = [:]
                 return
             }
             let input = session.statsInput()
             let history = stats.analyses
-            newRecords = await Task.detached(priority: .userInitiated) {
+            let result = await Task.detached(priority: .userInitiated) {
                 GameAnalysis.analyze(input).map { PersonalRecords.newRecords(in: $0, history: history) } ?? [:]
             }.value
+            guard !Task.isCancelled else { return }
+            newRecords = result
         }
         // The learned profiles change when the statistics load. A planner builds its tables off the main thread.
         .task(id: stats.version) {

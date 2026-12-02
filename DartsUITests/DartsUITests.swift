@@ -442,8 +442,10 @@ final class DartsUITests: XCTestCase {
 
         app.tabBars.buttons["Players"].tap()
         app.staticTexts["Anna"].firstMatch.tap()
-        let board = app.buttons["profileBoard"]
-        XCTAssertTrue(board.waitForExistence(timeout: 20), "The profile loads")
+        // The value of the "X01 Darts" card shows only after the load (the placeholder value is "000"). At large text
+        // the rows below the screen do not exist yet, so the test does not wait for them here.
+        let games = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'X01 Darts, ' AND NOT label CONTAINS '000'")).firstMatch
+        XCTAssertTrue(games.waitForExistence(timeout: 20), "The profile loads")
         screenshot(app, "\(prefix)-1-profile")
         app.swipeUp()
         screenshot(app, "\(prefix)-2-profile-more")
@@ -453,18 +455,18 @@ final class DartsUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
 
-        app.buttons["profileConsistency"].tap()
+        tapWhenReachable(app, app.buttons["profileConsistency"])
         XCTAssertTrue(app.staticTexts["What It Means"].firstMatch.waitForExistence(timeout: 5), "The consistency sheet opens")
         screenshot(app, "\(prefix)-3-consistency")
         app.buttons["Done"].tap()
 
-        app.buttons["profileRecords"].tap()
+        tapWhenReachable(app, app.buttons["profileRecords"])
         XCTAssertTrue(app.navigationBars["Records"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Highest Visit"].exists, "The first values show as records")
         screenshot(app, "\(prefix)-4-records")
         app.navigationBars.buttons.firstMatch.tap()
 
-        app.buttons["profileBoard"].tap()
+        tapWhenReachable(app, app.buttons["profileBoard"])
         let dartboard = app.descendants(matching: .any)["dartboard"]
         XCTAssertTrue(dartboard.waitForExistence(timeout: 3))
         // Points that do not depend on the exact board size: the centre, and 60 pt up and right of it
@@ -478,7 +480,11 @@ final class DartsUITests: XCTestCase {
         }
         screenshot(app, "\(prefix)-5-board-hits")
         for mode in ["Doubles", "Triples", "Accuracy"] {
-            app.buttons[mode].tap()
+            // At accessibility sizes the mode picker is a menu: open it first.
+            if !app.buttons[mode].exists {
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show'")).firstMatch.tap()
+            }
+            app.buttons[mode].firstMatch.tap()
             screenshot(app, "\(prefix)-6-board-\(mode.lowercased())")
         }
         app.navigationBars.buttons.firstMatch.tap()

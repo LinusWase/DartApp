@@ -125,11 +125,10 @@ final class StatsStore {
                     .sorted { $0.0 < $1.0 }
                 let segments = darts.compactMap { Segment(code: $0.1) }
                 guard segments.count == darts.count else { continue }
-                let suggestions = darts.map { $0.2.flatMap(Segment.init(code:)) }
                 let input = StatsGameInput(id: game.id, modeID: modeID, configData: game.configData,
                                            playerIDs: game.playerIDs, date: game.completedAt ?? game.updatedAt,
                                            darts: segments,
-                                           suggestedTargets: suggestions.contains { $0 != nil } ? suggestions : nil)
+                                           storedSuggestions: darts.map { $0.2.flatMap(Segment.init(code:)) })
                 if let analysis = GameAnalysis.analyze(input) { delta.analyses.append(analysis) }
             }
         }
@@ -142,6 +141,16 @@ final class StatsStore {
             }
         }
         return delta
+    }
+}
+
+extension StatsGameInput {
+    /// The input of a stored game. `storedSuggestions` has one entry for each dart; without any suggestion
+    /// the input has none (old games and other modes).
+    nonisolated init(id: UUID, modeID: String, configData: Data, playerIDs: [UUID], date: Date, darts: [Segment],
+                     storedSuggestions: [Segment?]) {
+        self.init(id: id, modeID: modeID, configData: configData, playerIDs: playerIDs, date: date, darts: darts,
+                  suggestedTargets: storedSuggestions.contains { $0 != nil } ? storedSuggestions : nil)
     }
 }
 

@@ -49,12 +49,14 @@ struct DartboardView: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
+        // The numbers around the board must fit the ring.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
     /// The colour of a segment without data: the board's alternating sectors, lighter than the data colours.
     private static func boardColour(_ segment: Segment) -> Color {
-        guard let number = segment.number, number != 25 else { return Color(.systemGray4) }
-        return DartboardLayout.position(of: number) % 2 == 0 ? Color(.systemGray5) : Color(.systemGray6)
+        guard let number = segment.number, number != 25 else { return Color(.systemGray3) }
+        return DartboardLayout.position(of: number) % 2 == 0 ? Color(.systemGray4) : Color(.systemGray5)
     }
 
     /// A point at `radius` (fraction of the board radius) and `angle` (degrees clockwise from the top).
@@ -104,14 +106,17 @@ struct HeatmapView: View {
 
     @State private var mode = HeatmapMode.hits
     @State private var selected: Segment?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         List {
             Section {
-                Picker("Show", selection: $mode) {
-                    ForEach(HeatmapMode.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
+                // A segmented control truncates the titles at accessibility sizes: a menu then.
+                if dynamicTypeSize.isAccessibilitySize {
+                    modePicker.pickerStyle(.menu)
+                } else {
+                    modePicker.pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
                 DartboardView(fills: fills, selected: selected) { selected = $0 }
                     .padding(.vertical, 4)
                     .accessibilityElement()
@@ -149,6 +154,12 @@ struct HeatmapView: View {
         .sensoryFeedback(.selection, trigger: selected)
     }
 
+    private var modePicker: some View {
+        Picker("Show", selection: $mode) {
+            ForEach(HeatmapMode.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
+        }
+    }
+
     static func title(_ mode: HeatmapMode) -> String {
         switch mode {
         case .hits: "Hits"
@@ -161,12 +172,13 @@ struct HeatmapView: View {
     private var explanation: String {
         switch mode {
         case .hits:
-            "All darts that hit the board. A darker segment has more darts. "
+            "All darts that hit the board. A stronger colour means more darts. "
                 + "Misses: \(board.count(.miss).formatted()) · Bounce-outs: \(board.count(.bounceOut).formatted())."
         case .doubles: "Only doubles and the bull. The share is of all the doubles that you hit."
         case .triples: "Only triples. The share is of all the triples that you hit."
         case .accuracy:
-            "Only darts with a known target: the number of the round in Shanghai and the target in Klockan. "
+            (values.isEmpty ? "Play Shanghai or Klockan to fill this view. " : "")
+                + "Only darts with a known target: the number of the round in Shanghai and the target in Klockan. "
                 + "A hit is any ring of the number. Grey: fewer than \(Gate.accuracy.minimum) darts at the number."
         }
     }
@@ -186,7 +198,7 @@ struct HeatmapView: View {
         for segment in segments {
             if mode == .accuracy {
                 if let number = segment.number, let accuracy = board.numberAccuracy[number],
-                   Gate.accuracy.passes(accuracy.attempts), let rate = accuracy.rate, rate > 0 {
+                   Gate.accuracy.passes(accuracy.attempts), let rate = accuracy.rate {
                     values[segment] = rate
                 }
             } else if let share = board.share(of: segment, mode: mode), share > 0 {
@@ -198,9 +210,10 @@ struct HeatmapView: View {
 
     private var fills: [Int: Color] {
         let values = values
-        let top = values.values.max() ?? 1
+        let top = max(values.values.max() ?? 1, .leastNonzeroMagnitude)
+        // A square-root scale: the segments with few darts stay apart, not only the top one. 0 % still shows.
         return Dictionary(uniqueKeysWithValues: values.map {
-            ($0.key.statsIndex, Color.orange.opacity(0.2 + 0.8 * $0.value / top))
+            ($0.key.statsIndex, Color.orange.opacity(0.15 + 0.85 * ($0.value / top).squareRoot()))
         })
     }
 
@@ -249,8 +262,12 @@ struct HeatmapView: View {
     private var rows: [Row] {
         if mode == .accuracy {
             let numbers = board.numberAccuracy.filter { $0.value.attempts > 0 }
+            // Numbers above the gate first: a rate from a few darts is no ranking.
+            func rank(_ accuracy: Proportion) -> (Int, Double) {
+                (Gate.accuracy.passes(accuracy.attempts) ? 1 : 0, accuracy.rate ?? 0)
+            }
             return numbers.sorted {
-                ($0.value.rate ?? 0, $0.key) > ($1.value.rate ?? 0, $1.key)
+                (rank($0.value).0, rank($0.value).1, $0.key) > (rank($1.value).0, rank($1.value).1, $1.key)
             }.map { number, accuracy in
                 let hits = "\(accuracy.successes)/\(accuracy.attempts)"
                 let value = Gate.accuracy.passes(accuracy.attempts)

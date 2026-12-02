@@ -39,6 +39,8 @@ final class GameSession<State: DartGame>: Identifiable {
     private let context: ModelContext
     private var darts: [DartThrow]
     private var segments: [Segment]
+    /// The stored suggestion of each dart, as plain values (a SwiftData property read is slow).
+    private var suggestions: [Segment?]
 
     var id: UUID { game.id }
 
@@ -59,6 +61,7 @@ final class GameSession<State: DartGame>: Identifiable {
         let loaded = try game.segments(of: sorted)
         darts = sorted
         segments = loaded
+        suggestions = sorted.map { $0.suggestedTargetCode.flatMap(Segment.init(code:)) }
         state = State.replay(config: config, playerCount: game.playerIDs.count, darts: loaded)
     }
 
@@ -74,10 +77,8 @@ final class GameSession<State: DartGame>: Identifiable {
 
     /// The dart log as the input of the statistics, for the new records on the result screen.
     func statsInput() -> StatsGameInput {
-        let suggestions = darts.map { $0.suggestedTargetCode.flatMap(Segment.init(code:)) }
-        return StatsGameInput(id: game.id, modeID: State.modeID, configData: game.configData,
-                              playerIDs: game.playerIDs, date: game.completedAt ?? .now, darts: segments,
-                              suggestedTargets: suggestions.contains { $0 != nil } ? suggestions : nil)
+        StatsGameInput(id: game.id, modeID: State.modeID, configData: game.configData, playerIDs: game.playerIDs,
+                       date: game.completedAt ?? game.updatedAt, darts: segments, storedSuggestions: suggestions)
     }
 
     /// The number of darts in the log.
@@ -104,6 +105,7 @@ final class GameSession<State: DartGame>: Identifiable {
         dart.game = game
         darts.append(dart)
         segments.append(segment)
+        suggestions.append(suggestedNextTarget)
         game.updatedAt = now
         if next.isFinished, game.status != .completed {
             game.status = .completed
@@ -120,6 +122,7 @@ final class GameSession<State: DartGame>: Identifiable {
     func undo() {
         guard let last = darts.popLast() else { return }
         let removed = segments.removeLast()
+        suggestions.removeLast()
         let removedPlayer = players.firstIndex { $0.id == last.playerID } ?? 0
         context.delete(last)
         game.updatedAt = .now

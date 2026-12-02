@@ -279,7 +279,7 @@ struct StatCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             Text(value).font(.title2.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
             if let change {
@@ -287,7 +287,7 @@ struct StatCard: View {
                 Text(change.text)
                     .font(.caption2.weight(.semibold)).monospacedDigit()
                     .foregroundStyle(change.isBetter.map { $0 ? Color.green : Color.red } ?? Color.secondary)
-                    .lineLimit(2)
+                    .lineLimit(3)
                     .minimumScaleFactor(0.8)
             }
         }

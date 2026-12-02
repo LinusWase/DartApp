@@ -151,6 +151,8 @@ struct PlayerEditorView: View {
         }
     }
 
+    private static let standardTargets = Set((1...20).map { "T\($0)" } + [Segment.bull.code])
+
     /// The usual X01 scoring target: the heatmap assumes that the player aims at it (`TargetLevel.assumed`).
     private var scoringTargetSection: some View {
         Section {
@@ -160,6 +162,11 @@ struct PlayerEditorView: View {
                 Divider()
                 ForEach(Array((1...17).reversed()), id: \.self) { Text("T\($0)").tag(String?.some("T\($0)")) }
                 Text("Bull").tag(String?.some(Segment.bull.code))
+                // A backup can hold another scoring segment: keep it selectable.
+                if let usualTarget, !Self.standardTargets.contains(usualTarget),
+                   let segment = Segment(code: usualTarget) {
+                    Text(segment.label).tag(String?.some(usualTarget))
+                }
             }
         } header: {
             Text("X01 Scoring")
