@@ -1,0 +1,393 @@
+import Foundation
+
+/// The X01 counters of one player. The statistics add these counters over games.
+public struct X01Counters: Hashable, Sendable {
+    /// Points scored. Busted visits and darts before the opening score 0.
+    public var points = 0
+    /// Darts thrown, busted darts and darts before the opening included.
+    public var darts = 0
+    /// Points of the first 9 darts of each leg (fewer if the leg was shorter).
+    public var first9Points = 0
+    /// Darts counted for the first-9 average.
+    public var first9Darts = 0
+    /// Darts at a finish in Double Out and Master Out games: thrown when one dart could finish.
+    public var finishDarts = 0
+    /// Legs finished in Double Out and Master Out games.
+    public var checkoutLegs = 0
+    /// Legs that the player finished (all out rules).
+    public var legsWon = 0
+    /// Legs in which the player threw at least one dart.
+    public var legsPlayed = 0
+    /// The highest checkout (points of the finishing visit). 0 if none.
+    public var highestCheckout = 0
+    /// The darts of each won leg.
+    public var wonLegDarts: [Int] = []
+    /// Completed visits that did not bust, with at least 60, 100 and 140 points, and with 180.
+    public var visits60 = 0
+    public var visits100 = 0
+    public var visits140 = 0
+    public var visits180 = 0
+    /// The highest visit that did not bust.
+    public var highestVisit = 0
+    public var busts = 0
+    /// Darts at a finish that aimed at each double: index 1...20 for D1...D20, 25 for the bull.
+    public var doubleAttempts = [Int](repeating: 0, count: 26)
+    /// Hits of the double that the dart aimed at.
+    public var doubleHits = [Int](repeating: 0, count: 26)
+
+    public init() {}
+
+    public mutating func add(_ other: X01Counters) {
+        points += other.points
+        darts += other.darts
+        first9Points += other.first9Points
+        first9Darts += other.first9Darts
+        finishDarts += other.finishDarts
+        checkoutLegs += other.checkoutLegs
+        legsWon += other.legsWon
+        legsPlayed += other.legsPlayed
+        highestCheckout = max(highestCheckout, other.highestCheckout)
+        wonLegDarts += other.wonLegDarts
+        visits60 += other.visits60
+        visits100 += other.visits100
+        visits140 += other.visits140
+        visits180 += other.visits180
+        highestVisit = max(highestVisit, other.highestVisit)
+        busts += other.busts
+        for i in doubleAttempts.indices {
+            doubleAttempts[i] += other.doubleAttempts[i]
+            doubleHits[i] += other.doubleHits[i]
+        }
+    }
+}
+
+/// The Cricket counters of one player.
+public struct CricketCounters: Hashable, Sendable {
+    /// All marks on targets, extra marks included.
+    public var marks = 0
+    public var darts = 0
+    /// Darts that hit a Cricket target.
+    public var targetHits = 0
+    /// Visits with exactly 5, 6, 7, 8 and 9 marks (index 5...9).
+    public var markRounds = [Int](repeating: 0, count: 10)
+    /// Marks on each target, in the order of `CricketTarget.numbers`.
+    public var marksPerTarget = [Int](repeating: 0, count: 7)
+
+    public init() {}
+
+    public mutating func add(_ other: CricketCounters) {
+        marks += other.marks
+        darts += other.darts
+        targetHits += other.targetHits
+        for i in markRounds.indices { markRounds[i] += other.markRounds[i] }
+        for i in marksPerTarget.indices { marksPerTarget[i] += other.marksPerTarget[i] }
+    }
+}
+
+/// The Shanghai counters of one player.
+public struct ShanghaiCounters: Hashable, Sendable {
+    /// The sum of the game totals.
+    public var totalScore = 0
+    public var games = 0
+    public var bestScore = 0
+    /// The number of Shanghais.
+    public var shanghais = 0
+    /// Darts thrown in the round of each number (index 1...20).
+    public var attempts = [Int](repeating: 0, count: 21)
+    /// Darts that hit the round's number (index 1...20).
+    public var hits = [Int](repeating: 0, count: 21)
+
+    public init() {}
+
+    public mutating func add(_ other: ShanghaiCounters) {
+        totalScore += other.totalScore
+        games += other.games
+        bestScore = max(bestScore, other.bestScore)
+        shanghais += other.shanghais
+        for i in attempts.indices {
+            attempts[i] += other.attempts[i]
+            hits[i] += other.hits[i]
+        }
+    }
+}
+
+/// The Klockan counters of one player.
+public struct KlockanCounters: Hashable, Sendable {
+    /// The darts used for each finish.
+    public var finishDarts: [Int] = []
+    /// Darts thrown at each target (index 1...20, 21 for the bull).
+    public var attempts = [Int](repeating: 0, count: 22)
+    /// Darts that hit the target (index 1...20, 21 for the bull).
+    public var hits = [Int](repeating: 0, count: 22)
+
+    public init() {}
+
+    public mutating func add(_ other: KlockanCounters) {
+        finishDarts += other.finishDarts
+        for i in attempts.indices {
+            attempts[i] += other.attempts[i]
+            hits[i] += other.hits[i]
+        }
+    }
+}
+
+/// The analysis of one player in one game.
+public struct PlayerGameAnalysis: Hashable, Sendable {
+    public var playerID: UUID
+    /// The place (1 for 1st), or `nil` if the game ended before the player got a place.
+    public var place: Int?
+    public var darts = 0
+    /// The count of each segment, indexed by `Segment.statsIndex`.
+    public var segmentCounts = [Int](repeating: 0, count: 64)
+    /// The visits of the player in throw order (1 to 3 darts each).
+    public var visits: [[Segment]] = []
+    public var x01: X01Counters?
+    public var cricket: CricketCounters?
+    public var shanghai: ShanghaiCounters?
+    public var klockan: KlockanCounters?
+
+    public var isWinner: Bool { place == 1 }
+}
+
+/// The analysis of one completed game. The statistics add the analyses of the filtered games.
+public struct GameAnalysis: Hashable, Sendable {
+    public var gameID: UUID
+    public var modeID: String
+    public var date: Date
+    /// The start score of an X01 game, else `nil`.
+    public var x01StartScore: Int?
+    /// The players in throw order.
+    public var players: [PlayerGameAnalysis]
+
+    /// The analysis of one player, or `nil` if the player did not play.
+    public func player(_ id: UUID) -> PlayerGameAnalysis? { players.first { $0.playerID == id } }
+}
+
+extension GameAnalysis {
+    /// Analyses a completed game: the app replays the dart log with the engine of the mode.
+    /// Returns `nil` for an unknown mode or a configuration that is not valid.
+    public static func analyze(_ input: StatsGameInput) -> GameAnalysis? {
+        let decoder = JSONDecoder()
+        switch input.modeID {
+        case X01State.modeID:
+            guard let config = try? decoder.decode(X01Config.self, from: input.configData) else { return nil }
+            return analyzeX01(input, config: config)
+        case CricketState.modeID:
+            guard let config = try? decoder.decode(CricketConfig.self, from: input.configData) else { return nil }
+            return analyzeCricket(input, config: config)
+        case ShanghaiState.modeID:
+            guard let config = try? decoder.decode(ShanghaiConfig.self, from: input.configData) else { return nil }
+            return analyzeShanghai(input, config: config)
+        case KlockanState.modeID:
+            guard let config = try? decoder.decode(KlockanConfig.self, from: input.configData) else { return nil }
+            return analyzeKlockan(input, config: config)
+        default:
+            return nil
+        }
+    }
+
+    /// The common part: places, darts, segment counts and visits. `perDart` adds the mode counters.
+    private static func analyzeCommon<G: DartGame>(_ input: StatsGameInput, config: G.Config, as _: G.Type,
+                                                   x01StartScore: Int? = nil,
+                                                   perDart: (inout [PlayerGameAnalysis], G, Segment, GameDartOutcome) -> Void,
+                                                   finish: (inout [PlayerGameAnalysis], G) -> Void) -> GameAnalysis? {
+        guard config.isValid, G.playerCountRange.contains(input.playerIDs.count) else { return nil }
+        var state = G(config: config, playerCount: input.playerIDs.count)
+        var players = input.playerIDs.map { PlayerGameAnalysis(playerID: $0) }
+        var lastVisitKey: DartPosition?
+        for segment in input.darts {
+            let before = state
+            guard let outcome = state.play(segment) else { break }
+            let p = outcome.position.playerIndex
+            players[p].darts += 1
+            players[p].segmentCounts[segment.statsIndex] += 1
+            var key = outcome.position
+            key.dartInVisit = 0
+            if key == lastVisitKey, !players[p].visits.isEmpty {
+                players[p].visits[players[p].visits.count - 1].append(segment)
+            } else {
+                players[p].visits.append([segment])
+            }
+            lastVisitKey = key
+            perDart(&players, before, segment, outcome)
+        }
+        for i in players.indices { players[i].place = state.place(of: i) }
+        finish(&players, state)
+        return GameAnalysis(gameID: input.id, modeID: input.modeID, date: input.date,
+                            x01StartScore: x01StartScore, players: players)
+    }
+
+    // MARK: - X01
+
+    private static func analyzeX01(_ input: StatsGameInput, config: X01Config) -> GameAnalysis? {
+        let checkoutGame = config.outRule != .straight
+        // The darts of the current visit and of the current leg, for busts and the first 9 darts.
+        struct VisitDart { var points: Int }
+        var visitDarts: [VisitDart] = []
+        var legDarts: [Int: Int] = [:] // player index -> darts counted for first 9 in this leg
+        var legKey: (set: Int, leg: Int)?
+        var playedLegs = Set<String>()
+        var first9Pending: [(player: Int, points: Int)] = [] // darts of the current visit within the first 9
+        var openVisitPlayer: Int? // the player of a visit that did not end yet
+
+        return analyzeCommon(input, config: config, as: X01State.self, x01StartScore: config.startScore,
+                             perDart: { players, before, segment, outcome in
+            let p = outcome.position.playerIndex
+            if players[p].x01 == nil { players[p].x01 = X01Counters() }
+            let position = outcome.position
+            if legKey.map({ $0.set != position.setIndex || $0.leg != position.legIndex }) ?? true {
+                legKey = (position.setIndex, position.legIndex)
+                legDarts = [:]
+            }
+            playedLegs.insert("\(p)-\(position.setIndex)-\(position.legIndex)")
+            if position.dartInVisit == 0 {
+                visitDarts = []
+                first9Pending = []
+            }
+
+            let remaining = before.players[p].remaining
+            let opened = before.players[p].hasOpened
+            var counters = players[p].x01!
+            counters.darts += 1
+
+            // A dart at a finish: one dart could finish under the out rule (and open, if needed).
+            if checkoutGame {
+                let canFinish = Segment.allScoring.contains {
+                    $0.score == remaining && config.outRule.finishes(with: $0) && (opened || config.inRule.opens(with: $0))
+                }
+                if canFinish {
+                    counters.finishDarts += 1
+                    let target: Segment? = remaining == 50 ? .bull
+                        : (remaining <= 40 && remaining % 2 == 0 ? .double(remaining / 2) : nil)
+                    if let target {
+                        let index = target == .bull ? 25 : remaining / 2
+                        counters.doubleAttempts[index] += 1
+                        if segment == target { counters.doubleHits[index] += 1 }
+                    }
+                }
+            }
+
+            // The first 9 darts of the leg.
+            let counted = legDarts[p, default: 0]
+            if counted < 9 {
+                legDarts[p] = counted + 1
+                counters.first9Darts += 1
+                first9Pending.append((p, outcome.points))
+            }
+
+            visitDarts.append(VisitDart(points: outcome.points))
+            openVisitPlayer = p
+            let visitEnded: Bool
+            switch outcome.event {
+            case .bust:
+                counters.busts += 1
+                visitEnded = true
+                first9Pending = [] // A busted visit scores 0, also in the first 9 darts.
+            case .legWon, .setWon, .gameWon, .placed:
+                visitEnded = true
+            case .scored, .playerFinished:
+                visitEnded = position.dartInVisit == 2
+            }
+            if visitEnded {
+                if outcome.event != .bust {
+                    let visitPoints = visitDarts.reduce(0) { $0 + $1.points }
+                    counters.points += visitPoints
+                    counters.first9Points += first9Pending.reduce(0) { $0 + $1.points }
+                    if visitDarts.count == 3 {
+                        if visitPoints >= 60 { counters.visits60 += 1 }
+                        if visitPoints >= 100 { counters.visits100 += 1 }
+                        if visitPoints >= 140 { counters.visits140 += 1 }
+                        if visitPoints == 180 { counters.visits180 += 1 }
+                    }
+                    counters.highestVisit = max(counters.highestVisit, visitPoints)
+                }
+                first9Pending = []
+                openVisitPlayer = nil
+            }
+            players[p].x01 = counters
+        }, finish: { players, state in
+            // A visit that did not end (the game ended during play on): its points count.
+            if let p = openVisitPlayer {
+                players[p].x01?.points += visitDarts.reduce(0) { $0 + $1.points }
+                players[p].x01?.first9Points += first9Pending.reduce(0) { $0 + $1.points }
+            }
+            for result in state.legResults {
+                var counters = players[result.winnerIndex].x01 ?? X01Counters()
+                counters.legsWon += 1
+                counters.wonLegDarts.append(result.winnerDarts)
+                counters.highestCheckout = max(counters.highestCheckout, result.checkout)
+                if checkoutGame { counters.checkoutLegs += 1 }
+                players[result.winnerIndex].x01 = counters
+            }
+            for key in playedLegs {
+                let p = Int(key.split(separator: "-")[0])!
+                players[p].x01?.legsPlayed += 1
+            }
+        })
+    }
+
+    // MARK: - Cricket
+
+    private static func analyzeCricket(_ input: StatsGameInput, config: CricketConfig) -> GameAnalysis? {
+        var visitMarks = 0
+        return analyzeCommon(input, config: config, as: CricketState.self, perDart: { players, _, segment, outcome in
+            let p = outcome.position.playerIndex
+            var counters = players[p].cricket ?? CricketCounters()
+            if outcome.position.dartInVisit == 0 { visitMarks = 0 }
+            let marks = CricketTarget.marks(of: segment)
+            counters.darts += 1
+            counters.marks += marks
+            visitMarks += marks
+            if let target = CricketTarget.index(of: segment) {
+                counters.targetHits += 1
+                counters.marksPerTarget[target] += marks
+            }
+            let ended = outcome.position.dartInVisit == 2 || outcome.event == .gameWon || outcome.event == .placed
+            if ended, (5...9).contains(visitMarks) { counters.markRounds[visitMarks] += 1 }
+            players[p].cricket = counters
+        }, finish: { _, _ in })
+    }
+
+    // MARK: - Shanghai
+
+    private static func analyzeShanghai(_ input: StatsGameInput, config: ShanghaiConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: ShanghaiState.self, perDart: { players, _, segment, outcome in
+            let p = outcome.position.playerIndex
+            var counters = players[p].shanghai ?? ShanghaiCounters()
+            let number = outcome.position.visitIndex + 1
+            counters.attempts[number] += 1
+            if segment.number == number { counters.hits[number] += 1 }
+            players[p].shanghai = counters
+        }, finish: { players, state in
+            for i in players.indices {
+                var counters = players[i].shanghai ?? ShanghaiCounters()
+                counters.games = 1
+                counters.totalScore = state.players[i].total
+                counters.bestScore = state.players[i].total
+                counters.shanghais = state.shanghaiPlayerIndices.filter { $0 == i }.count
+                players[i].shanghai = counters
+            }
+        })
+    }
+
+    // MARK: - Klockan
+
+    private static func analyzeKlockan(_ input: StatsGameInput, config: KlockanConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: KlockanState.self, perDart: { players, before, _, outcome in
+            let p = outcome.position.playerIndex
+            var counters = players[p].klockan ?? KlockanCounters()
+            let target = before.players[p].target
+            if target <= KlockanState.bullTarget {
+                counters.attempts[target] += 1
+                if outcome.points > 0 { counters.hits[target] += 1 }
+            }
+            players[p].klockan = counters
+        }, finish: { players, state in
+            for i in players.indices {
+                var counters = players[i].klockan ?? KlockanCounters()
+                if let darts = state.players[i].finishedAfterDarts { counters.finishDarts.append(darts) }
+                players[i].klockan = counters
+            }
+        })
+    }
+}

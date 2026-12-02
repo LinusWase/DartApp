@@ -1,0 +1,132 @@
+import Foundation
+
+/// The statistics of one player over the filtered games. All values come from the counters of
+/// `GameAnalysis`; the formulas are the computed properties below.
+public struct PlayerStats: Hashable, Sendable {
+    public var playerID: UUID
+    /// Completed games that the player played.
+    public var gamesPlayed = 0
+    /// Games in which the player took 1st place (a shared 1st place counts).
+    public var wins = 0
+    public var darts = 0
+    /// The count of each segment, indexed by `Segment.statsIndex`.
+    public var segmentCounts = [Int](repeating: 0, count: 64)
+    public var visits = 0
+    public var x01 = X01Counters()
+    public var cricket = CricketCounters()
+    public var shanghai = ShanghaiCounters()
+    public var klockan = KlockanCounters()
+
+    public init(playerID: UUID) {
+        self.playerID = playerID
+    }
+
+    mutating func add(_ game: PlayerGameAnalysis) {
+        gamesPlayed += 1
+        if game.isWinner { wins += 1 }
+        darts += game.darts
+        visits += game.visits.count
+        for i in segmentCounts.indices { segmentCounts[i] += game.segmentCounts[i] }
+        if let counters = game.x01 { x01.add(counters) }
+        if let counters = game.cricket { cricket.add(counters) }
+        if let counters = game.shanghai { shanghai.add(counters) }
+        if let counters = game.klockan { klockan.add(counters) }
+    }
+
+    private static func ratio(_ part: Int, _ whole: Int, times factor: Double = 1) -> Double? {
+        whole == 0 ? nil : Double(part) / Double(whole) * factor
+    }
+
+    // MARK: - All modes
+
+    /// Win % = games won (1st place) ÷ games played × 100.
+    public var winPercentage: Double? { Self.ratio(wins, gamesPlayed, times: 100) }
+
+    /// The count of one segment.
+    public func count(of segment: Segment) -> Int { segmentCounts[segment.statsIndex] }
+
+    /// All hits of a number: single + double + triple (for 25: outer bull + bull).
+    public func total(ofNumber number: Int) -> Int {
+        number == 25 ? count(of: .outerBull) + count(of: .bull)
+            : count(of: .single(number)) + count(of: .double(number)) + count(of: .triple(number))
+    }
+
+    /// Bounce-out % = bounce-outs ÷ darts × 100.
+    public var bounceOutPercentage: Double? { Self.ratio(count(of: .bounceOut), darts, times: 100) }
+
+    // MARK: - X01
+
+    /// 3-dart average = points ÷ darts × 3. Busted visits score 0 and their darts count.
+    /// Darts before the opening (Double In, Master In) score 0 and count.
+    public var threeDartAverage: Double? { Self.ratio(x01.points, x01.darts, times: 3) }
+
+    /// First-9 average = points of the first 9 darts of each leg ÷ those darts × 3.
+    public var first9Average: Double? { Self.ratio(x01.first9Points, x01.first9Darts, times: 3) }
+
+    /// Checkout % = legs finished ÷ darts at a finish × 100, in Double Out and Master Out games.
+    /// A dart at a finish is a dart thrown when one dart could finish (Double Out: 2–40 even, or 50).
+    public var checkoutPercentage: Double? { Self.ratio(x01.checkoutLegs, x01.finishDarts, times: 100) }
+
+    /// Best leg = the fewest darts in a won leg.
+    public var bestLeg: Int? { x01.wonLegDarts.min() }
+
+    /// Average darts per leg = darts of the won legs ÷ won legs.
+    public var averageDartsPerLeg: Double? {
+        Self.ratio(x01.wonLegDarts.reduce(0, +), x01.wonLegDarts.count)
+    }
+
+    /// Leg win % = legs won ÷ legs played × 100.
+    public var legWinPercentage: Double? { Self.ratio(x01.legsWon, x01.legsPlayed, times: 100) }
+
+    /// Double hit rate = hits ÷ darts at a finish that aimed at the double × 100.
+    /// `number` is 1...20, or 25 for the bull.
+    public func doubleHitRate(_ number: Int) -> Double? {
+        Self.ratio(x01.doubleHits[number], x01.doubleAttempts[number], times: 100)
+    }
+
+    // MARK: - Cricket
+
+    /// MPR (marks per round) = marks ÷ darts × 3. Extra marks count.
+    public var marksPerRound: Double? { Self.ratio(cricket.marks, cricket.darts, times: 3) }
+
+    /// Cricket hit % = darts that hit a Cricket target ÷ darts × 100.
+    public var cricketHitPercentage: Double? { Self.ratio(cricket.targetHits, cricket.darts, times: 100) }
+
+    // MARK: - Shanghai
+
+    /// Shanghai average score = the sum of game totals ÷ games.
+    public var shanghaiAverageScore: Double? { Self.ratio(shanghai.totalScore, shanghai.games) }
+
+    /// Shanghai hit % of a number = darts that hit the round's number ÷ darts in that round × 100.
+    public func shanghaiHitPercentage(_ number: Int) -> Double? {
+        Self.ratio(shanghai.hits[number], shanghai.attempts[number], times: 100)
+    }
+
+    // MARK: - Klockan
+
+    /// Klockan average darts to finish = darts of all finishes ÷ finishes.
+    public var klockanAverageDarts: Double? {
+        Self.ratio(klockan.finishDarts.reduce(0, +), klockan.finishDarts.count)
+    }
+
+    /// Klockan best = the fewest darts to finish.
+    public var klockanBestDarts: Int? { klockan.finishDarts.min() }
+
+    /// Klockan hit % of a target = hits ÷ darts at the target × 100. `target` is 1...20, 21 for the bull.
+    public func klockanHitPercentage(_ target: Int) -> Double? {
+        Self.ratio(klockan.hits[target], klockan.attempts[target], times: 100)
+    }
+}
+
+/// The head-to-head record of a player against one opponent.
+public struct HeadToHead: Hashable, Sendable {
+    public var opponentID: UUID
+    /// Completed games that both played.
+    public var games = 0
+    /// Games where the player had the better place.
+    public var wins = 0
+    /// Games where the opponent had the better place.
+    public var losses = 0
+    /// Games with the same place, or with no place for both.
+    public var draws = 0
+}

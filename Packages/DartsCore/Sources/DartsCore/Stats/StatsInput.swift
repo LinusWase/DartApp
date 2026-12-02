@@ -1,0 +1,97 @@
+import Foundation
+
+/// One completed game, as input for the statistics. The app makes it from the stored game.
+public struct StatsGameInput: Sendable, Hashable {
+    public var id: UUID
+    /// The stored mode ID (`x01`, `cricket`, `shanghai`, `klockan`).
+    public var modeID: String
+    /// The JSON-encoded configuration of the mode.
+    public var configData: Data
+    /// The players in throw order.
+    public var playerIDs: [UUID]
+    /// The date of the game for filters and charts: the completion time.
+    public var date: Date
+    /// The dart log in throw order.
+    public var darts: [Segment]
+
+    public init(id: UUID, modeID: String, configData: Data, playerIDs: [UUID], date: Date, darts: [Segment]) {
+        self.id = id
+        self.modeID = modeID
+        self.configData = configData
+        self.playerIDs = playerIDs
+        self.date = date
+        self.darts = darts
+    }
+}
+
+/// The game type filter of the statistics.
+public enum StatsGameType: Hashable, Sendable {
+    /// All modes together. Only the statistics that apply to all modes show
+    /// (games, wins, segment distribution, combinations, bounce-outs).
+    case all
+    /// X01 games with all start scores together.
+    case x01Combined
+    /// X01 games with one start score.
+    case x01(startScore: Int)
+    case cricket
+    case shanghai
+    case klockan
+
+    /// True if a game of `analysis` belongs to the type.
+    public func includes(_ analysis: GameAnalysis) -> Bool {
+        switch self {
+        case .all: true
+        case .x01Combined: analysis.modeID == X01State.modeID
+        case .x01(let score): analysis.modeID == X01State.modeID && analysis.x01StartScore == score
+        case .cricket: analysis.modeID == CricketState.modeID
+        case .shanghai: analysis.modeID == ShanghaiState.modeID
+        case .klockan: analysis.modeID == KlockanState.modeID
+        }
+    }
+
+    /// The mode ID of the type, or `nil` for all modes.
+    public var modeID: String? {
+        switch self {
+        case .all: nil
+        case .x01Combined, .x01: X01State.modeID
+        case .cricket: CricketState.modeID
+        case .shanghai: ShanghaiState.modeID
+        case .klockan: KlockanState.modeID
+        }
+    }
+}
+
+/// The filter of the statistics: game type, period and players.
+public struct StatsFilter: Hashable, Sendable {
+    public var gameType: StatsGameType
+    /// The period, or `nil` for all time. The bounds are included.
+    public var period: ClosedRange<Date>?
+    /// The players to show. Empty means: no player.
+    public var playerIDs: [UUID]
+
+    public init(gameType: StatsGameType = .all, period: ClosedRange<Date>? = nil, playerIDs: [UUID] = []) {
+        self.gameType = gameType
+        self.period = period
+        self.playerIDs = playerIDs
+    }
+
+    /// True if the game of `analysis` matches the game type and the period. The players are not checked.
+    public func includes(_ analysis: GameAnalysis) -> Bool {
+        gameType.includes(analysis) && (period?.contains(analysis.date) ?? true)
+    }
+}
+
+extension Segment {
+    /// The index of the segment in `Segment.all` (0...63), for fast counting.
+    public var statsIndex: Int {
+        switch self {
+        case .miss: 0
+        case .bounceOut: 1
+        case .single(let n): 1 + n
+        case .double(let n): 21 + n
+        case .triple(let n): 41 + n
+        case .outerBull: 62
+        case .bull: 63
+        }
+    }
+}
