@@ -4,6 +4,8 @@ import SwiftUI
 /// The keys of the values in `UserDefaults`. Do not change the key strings.
 enum SettingsKeys {
     static let hapticsEnabled = "settings.hapticsEnabled"
+    /// The remembered filter of the statistics (game type, period, old-app switch).
+    static let statsFilter = "stats.filter"
 
     /// The key of a remembered setup value, for example "setup.x01.lastConfig".
     static func setup(_ modeID: String, _ name: String) -> String { "setup.\(modeID).\(name)" }

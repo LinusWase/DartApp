@@ -13,6 +13,8 @@ final class StatsStore {
     /// The imported old-app stats by player (SPEC §7.4).
     private(set) var legacy: [UUID: LegacyStats] = [:]
     private(set) var isLoading = false
+    /// False until the first load ends. Before it, the screens show placeholders, not "No Games".
+    private(set) var hasLoaded = false
     /// Increases after each load that changed the analyses, so that views recompute their reports.
     private(set) var version = 0
     private(set) var errorMessage: String?
@@ -40,7 +42,10 @@ final class StatsStore {
             return
         }
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            hasLoaded = true
+        }
         repeat {
             refreshAgain = false
             await loadOnce(container: container)
@@ -148,6 +153,8 @@ final class StatsReportModel {
         var granularity: StatsEngine.Granularity
         /// The toggle "Include old app stats".
         var includeLegacy = true
+        /// The period before the filter period, for the change of the key numbers. `nil` for all time.
+        var previous: StatsFilter?
     }
 
     func update(analyses: [GameAnalysis], legacy: [UUID: LegacyStats] = [:], key: Key) {
@@ -157,7 +164,7 @@ final class StatsReportModel {
         task = Task {
             let result = await Task.detached(priority: .userInitiated) {
                 StatsReport.calculate(analyses, filter: key.filter, granularity: key.granularity,
-                                      legacy: key.includeLegacy ? legacy : [:])
+                                      legacy: key.includeLegacy ? legacy : [:], previous: key.previous)
             }.value
             guard !Task.isCancelled, self.key == key else { return }
             report = result

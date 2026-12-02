@@ -217,10 +217,7 @@ final class DartsUITests: XCTestCase {
         app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["Segment Distribution"].waitForExistence(timeout: 5))
         screenshot(app, "st-1-all")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Game'")).firstMatch.tap()
-        let x01 = app.buttons["X01 (all)"].firstMatch
-        XCTAssertTrue(x01.waitForExistence(timeout: 3))
-        x01.tap()
+        selectStatsGameType(app, "X01 (all)")
         XCTAssertTrue(app.staticTexts["3-Dart Average"].waitForExistence(timeout: 5))
         screenshot(app, "st-2-x01")
         app.swipeUp()
@@ -331,11 +328,8 @@ final class DartsUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData"]
         app.launch()
         app.tabBars.buttons["Stats"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Game'")).firstMatch.tap()
-        let x01 = app.buttons["X01 (all)"].firstMatch
-        XCTAssertTrue(x01.waitForExistence(timeout: 3))
-        x01.tap()
-        XCTAssertTrue(app.switches["Include old app stats"].waitForExistence(timeout: 5))
+        selectStatsGameType(app, "X01 (all)")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Old App Stats'")).firstMatch.waitForExistence(timeout: 5))
         sleep(2)
         screenshot(app, "lg-1-stats")
         app.swipeUp()
@@ -472,8 +466,11 @@ final class DartsUITests: XCTestCase {
         app.tabBars.buttons["Stats"].tap()
         sleep(3)
         shot("25-stats-all")
+        tapWhenReachable(app, app.buttons["Filters"])
+        shot("25b-stats-filters")
         tapWhenReachable(app, app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Game'")).firstMatch)
         tapWhenReachable(app, app.buttons["X01 (all)"].firstMatch)
+        tapWhenReachable(app, app.buttons["Done"])
         sleep(2)
         shot("26-stats-x01")
         app.swipeUp()
@@ -489,15 +486,30 @@ final class DartsUITests: XCTestCase {
         }
         app.swipeDown()
         app.swipeDown()
+        tapWhenReachable(app, app.buttons["Filters"])
         tapWhenReachable(app, app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Players'")).firstMatch)
         shot("34-stats-player-selection")
         back()
+        tapWhenReachable(app, app.buttons["Done"])
 
         // Settings.
         app.tabBars.buttons["Settings"].tap()
         shot("35-settings")
         app.swipeUp()
         shot("36-settings-bottom")
+    }
+
+    /// Opens the filter sheet of the Stats tab, selects a game type and closes the sheet.
+    @MainActor
+    private func selectStatsGameType(_ app: XCUIApplication, _ title: String) {
+        let filters = app.buttons["Filters"]
+        XCTAssertTrue(filters.waitForExistence(timeout: 5))
+        filters.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Game'")).firstMatch.tap()
+        let option = app.buttons[title].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 3))
+        option.tap()
+        app.buttons["Done"].tap()
     }
 
     /// Taps the element when it exists. Before the tap, it swipes (at most 15 times) until the element is

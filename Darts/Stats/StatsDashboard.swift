@@ -14,21 +14,28 @@ nonisolated struct StatsReport: Sendable {
     var timeline: [StatsEngine.TimelinePoint]
     /// The head-to-head records, only for exactly one selected player.
     var headToHead: [HeadToHead]
+    /// The statistics of each selected player in the previous period, or empty for all time.
+    var previousPlayers: [PlayerStats] = []
 
     /// True if the numbers of the selected players include old-app stats.
     var includesLegacy: Bool { players.contains(where: \.includesLegacy) }
 
     nonisolated static func calculate(_ analyses: [GameAnalysis], filter: StatsFilter,
                                       granularity: StatsEngine.Granularity,
-                                      legacy: [UUID: LegacyStats] = [:]) -> StatsReport {
+                                      legacy: [UUID: LegacyStats] = [:], previous: StatsFilter? = nil) -> StatsReport {
         let games = StatsEngine.filtered(analyses, by: filter)
+        // The previous period never includes old-app stats: they apply only to all time.
+        let previousPlayers = previous.map {
+            StatsEngine.playerStats(StatsEngine.filtered(analyses, by: $0), filter: $0)
+        } ?? []
         return StatsReport(
             filter: filter, games: games,
             players: StatsEngine.playerStats(games, filter: filter, legacy: legacy),
             everyone: StatsEngine.allPlayerStats(games, filter: filter, legacy: legacy),
             timeline: StatsEngine.timeline(games, filter: filter, granularity: granularity),
             headToHead: filter.playerIDs.count == 1
-                ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [])
+                ? StatsEngine.headToHead(games, playerID: filter.playerIDs[0], filter: filter) : [],
+            previousPlayers: previousPlayers)
     }
 }
 
@@ -62,16 +69,35 @@ struct StatsDashboard: View {
     let report: StatsReport?
     @Binding var granularity: StatsEngine.Granularity
     var showsLeaderboard = true
+    /// True while the statistics load for the first time: the dashboard shows placeholders.
+    var isLoading = false
+    /// For example "vs last week", or `nil` for all time.
+    var comparisonTitle: String?
 
     @Query private var allPlayers: [Player]
 
     private var names: StatsPlayers { StatsPlayers(allPlayers) }
 
     var body: some View {
-        if let report {
+        if let report, !isLoading {
             content(report)
         } else {
-            Section { ProgressView().frame(maxWidth: .infinity) }
+            placeholder
+        }
+    }
+
+    /// The layout of the key numbers with placeholder values, while the statistics load.
+    private var placeholder: some View {
+        Section {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(StatsCatalog.keyItems(for: filter.gameType)) { item in
+                    StatCard(title: item.title, value: "00.0")
+                }
+            }
+            .redacted(reason: .placeholder)
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+            .listRowBackground(Color.clear)
+            .accessibilityLabel("Loading the statistics")
         }
     }
 
@@ -144,7 +170,8 @@ struct StatsDashboard: View {
             Section {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     ForEach(items) { item in
-                        StatCard(title: item.title, value: item.text(for: stats))
+                        StatCard(title: item.title, value: item.text(for: stats),
+                                 change: change(of: item, for: stats, in: report))
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
@@ -155,6 +182,17 @@ struct StatsDashboard: View {
                 ComparisonTable(items: items, players: report.players, names: names)
             }
         }
+    }
+
+    /// The change of a statistic against the previous period, or `nil` without a previous value.
+    private func change(of item: StatItem, for stats: PlayerStats, in report: StatsReport) -> StatCard.Change? {
+        guard let comparisonTitle,
+              let previous = report.previousPlayers.first(where: { $0.playerID == stats.playerID }),
+              let now = item.value(stats), let before = item.value(previous) else { return nil }
+        let difference = now - before
+        let text = difference == 0 ? "No change" : (difference > 0 ? "▲ " : "▼ ") + StatItem.format(abs(difference), item.format)
+        let isBetter: Bool? = difference == 0 ? nil : (difference > 0) == item.higherIsBetter
+        return StatCard.Change(text: text + " " + comparisonTitle, isBetter: isBetter)
     }
 
     private var timelineTitle: String {
@@ -180,14 +218,30 @@ struct StatsDashboard: View {
 
 /// A card with one key number.
 struct StatCard: View {
+    /// The change against the previous period, for example "▲ 2.10 vs last week".
+    struct Change {
+        var text: String
+        /// True if the change is an improvement, `nil` for no change.
+        var isBetter: Bool?
+    }
+
     let title: String
     let value: String
+    var change: Change?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Text(value).font(.title2.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
+            if let change {
+                // The arrow and the words carry the meaning. The colour only supports them.
+                Text(change.text)
+                    .font(.caption2.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(change.isBetter.map { $0 ? Color.green : Color.red } ?? Color.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)

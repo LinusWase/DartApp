@@ -55,6 +55,64 @@ import Testing
         let custom = try #require(StatsPeriod.custom.range(custom: start...now, now: now, calendar: calendar))
         #expect(custom.contains(now.addingTimeInterval(3_600)), "The end day is included")
     }
+
+    @Test func previousPeriods() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Stockholm"))
+        calendar.firstWeekday = 2
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-02T10:00:00Z"))
+        let month = try #require(StatsPeriod.thisMonth.range(custom: now...now, now: now, calendar: calendar))
+        let lastMonth = try #require(StatsPeriod.thisMonth.previousRange(custom: now...now, now: now, calendar: calendar))
+        #expect(lastMonth.upperBound == month.lowerBound, "Last month ends where this month starts")
+        #expect(calendar.component(.month, from: lastMonth.lowerBound) == 11)
+        let week = try #require(StatsPeriod.thisWeek.range(custom: now...now, now: now, calendar: calendar))
+        let lastWeek = try #require(StatsPeriod.thisWeek.previousRange(custom: now...now, now: now, calendar: calendar))
+        #expect(lastWeek.upperBound == week.lowerBound)
+        #expect(lastWeek.upperBound.timeIntervalSince(lastWeek.lowerBound) == 7 * 86_400)
+        #expect(StatsPeriod.allTime.previousRange(custom: now...now) == nil)
+        let start = now.addingTimeInterval(-2 * 86_400)
+        let custom = try #require(StatsPeriod.custom.range(custom: start...now, now: now, calendar: calendar))
+        let before = try #require(StatsPeriod.custom.previousRange(custom: start...now, now: now, calendar: calendar))
+        #expect(before.upperBound == custom.lowerBound)
+        #expect(before.upperBound.timeIntervalSince(before.lowerBound) == custom.upperBound.timeIntervalSince(custom.lowerBound))
+    }
+
+    @Test func rememberedFilterRoundTrip() {
+        for type in [StatsGameType.all, .x01Combined, .x01(startScore: 301), .cricket, .shanghai, .klockan] {
+            var values = StatsFilterValues()
+            values.gameType = type
+            values.period = .thisMonth
+            values.includeLegacy = false
+            var restored = StatsFilterValues()
+            restored.restore(values.storageValue)
+            #expect(restored.gameType == type)
+            #expect(restored.period == .thisMonth)
+            #expect(restored.includeLegacy == false)
+        }
+        var broken = StatsFilterValues()
+        broken.restore("nonsense")
+        #expect(broken.gameType == .all, "An unknown value keeps the defaults")
+    }
+
+    @Test func reportHasThePreviousPeriod() {
+        let id = UUID()
+        let now = Date.now
+        func game(daysAgo: Double) -> GameAnalysis {
+            GameAnalysis.analyze(StatsGameInput(id: UUID(), modeID: X01State.modeID,
+                                                configData: try! JSONEncoder().encode(X01Config(startScore: 101)),
+                                                playerIDs: [id], date: now.addingTimeInterval(-daysAgo * 86_400),
+                                                darts: [.triple(20), .single(1), .double(20)]))!
+        }
+        let current = StatsFilter(gameType: .x01Combined, period: now.addingTimeInterval(-7 * 86_400)..<now.addingTimeInterval(1),
+                                  playerIDs: [id])
+        let previous = StatsFilter(gameType: .x01Combined,
+                                   period: now.addingTimeInterval(-14 * 86_400)..<now.addingTimeInterval(-7 * 86_400),
+                                   playerIDs: [id])
+        let report = StatsReport.calculate([game(daysAgo: 1), game(daysAgo: 10), game(daysAgo: 11)], filter: current,
+                                           granularity: .game, previous: previous)
+        #expect(report.players.first?.gamesPlayed == 1)
+        #expect(report.previousPlayers.first?.gamesPlayed == 2)
+    }
 }
 
 /// The incremental loading of the statistics store.

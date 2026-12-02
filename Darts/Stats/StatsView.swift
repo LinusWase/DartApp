@@ -12,8 +12,117 @@ struct StatsFilterValues: Equatable {
     var customEnd = Date.now
 
     func filter(playerIDs: [UUID]) -> StatsFilter {
-        StatsFilter(gameType: gameType, period: period.range(custom: customStart...max(customStart, customEnd)),
-                    playerIDs: playerIDs)
+        StatsFilter(gameType: gameType, period: period.range(custom: customRange), playerIDs: playerIDs)
+    }
+
+    /// The filter of the previous period, for the change of the key numbers. `nil` for all time.
+    func previousFilter(playerIDs: [UUID]) -> StatsFilter? {
+        period.previousRange(custom: customRange).map {
+            StatsFilter(gameType: gameType, period: $0, playerIDs: playerIDs)
+        }
+    }
+
+    private var customRange: ClosedRange<Date> { customStart...max(customStart, customEnd) }
+
+    /// True if the old-app stats apply to this filter (SPEC §7.4).
+    var legacyApplies: Bool {
+        includeLegacy && period == .allTime && (gameType == .all || gameType == .x01Combined)
+    }
+
+    /// For example "X01 (all) · All Time".
+    var summary: String {
+        let periodText = period == .custom
+            ? (customStart.formatted(date: .abbreviated, time: .omitted) + " – "
+               + customEnd.formatted(date: .abbreviated, time: .omitted))
+            : period.title
+        let type = if case .x01(let score) = gameType { "X01 · \(score)" } else { gameType.title }
+        return "\(type) · \(periodText)"
+    }
+
+    // MARK: Remembered values
+
+    /// The game type, the period and the old-app switch as one string, for `@AppStorage`.
+    /// A custom range is not remembered: it starts again at the last month.
+    var storageValue: String {
+        let type = switch gameType {
+        case .all: "all"
+        case .x01Combined: "x01"
+        case .x01(let score): "x01-\(score)"
+        case .cricket: "cricket"
+        case .shanghai: "shanghai"
+        case .klockan: "klockan"
+        }
+        return [type, period.rawValue, includeLegacy ? "1" : "0"].joined(separator: "|")
+    }
+
+    /// Reads a value of `storageValue`. Unknown parts keep their default.
+    mutating func restore(_ value: String) {
+        let parts = value.split(separator: "|").map(String.init)
+        guard parts.count == 3 else { return }
+        switch parts[0] {
+        case "all": gameType = .all
+        case "x01": gameType = .x01Combined
+        case "cricket": gameType = .cricket
+        case "shanghai": gameType = .shanghai
+        case "klockan": gameType = .klockan
+        case let text where text.hasPrefix("x01-"):
+            if let score = Int(text.dropFirst(4)) { gameType = .x01(startScore: score) }
+        default: break
+        }
+        if let stored = StatsPeriod(rawValue: parts[1]) { period = stored }
+        includeLegacy = parts[2] != "0"
+    }
+}
+
+/// One row with the filter summary. A tap opens the filter sheet (UX audit S1).
+struct StatsFilterSummaryRow: View {
+    let text: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                    .font(.title2).foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Filters").font(.caption).foregroundStyle(.secondary)
+                    Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityLabel("Filters: \(text)")
+        .accessibilityIdentifier("Filters")
+    }
+}
+
+/// The filter controls in a sheet, with Done.
+struct StatsFilterSheet<Extra: View>: View {
+    @Binding var values: StatsFilterValues
+    let x01StartScores: [Int]
+    var hasLegacy = false
+    @ViewBuilder var extra: () -> Extra
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                StatsFilterSection(values: $values, x01StartScores: x01StartScores, hasLegacy: hasLegacy, extra: extra)
+            }
+            .navigationTitle("Filters")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -45,7 +154,7 @@ struct StatsFilterSection<Extra: View>: View {
                 DatePicker("To", selection: $values.customEnd, in: values.customStart..., displayedComponents: .date)
             }
             if hasLegacy {
-                Toggle("Include old app stats", isOn: $values.includeLegacy)
+                Toggle("Include Old App Stats", isOn: $values.includeLegacy)
             }
             extra()
         } footer: {
@@ -69,30 +178,43 @@ struct StatsView: View {
     @State private var granularity = StatsEngine.Granularity.game
     @State private var granularityChosen = false
     @State private var model = StatsReportModel()
+    @State private var showFilters = false
+    @AppStorage(SettingsKeys.statsFilter) private var storedFilter = ""
+    @State private var didRestore = false
 
     private var filter: StatsFilter { values.filter(playerIDs: selectedIDs) }
 
     var body: some View {
         NavigationStack {
             List {
-                StatsFilterSection(values: $values, x01StartScores: store.x01StartScores, hasLegacy: !store.legacy.isEmpty) {
+                Section {
+                    StatsFilterSummaryRow(text: filterSummary) { showFilters = true }
+                }
+                StatsDashboard(filter: filter, report: model.currentReport,
+                               granularity: chosenGranularity($granularity, chosen: $granularityChosen),
+                               isLoading: !store.hasLoaded, comparisonTitle: values.period.comparisonTitle)
+            }
+            .navigationTitle("Stats")
+            .refreshable { await store.refreshIfNeeded(container: context.container) }
+            .sheet(isPresented: $showFilters) {
+                StatsFilterSheet(values: $values, x01StartScores: store.x01StartScores, hasLegacy: !store.legacy.isEmpty) {
                     NavigationLink {
                         PlayerSelectionView(players: players, selectedIDs: $selectedIDs)
                     } label: {
                         LabeledContent("Players", value: playersSummary)
                     }
                 }
-                StatsDashboard(filter: filter, report: model.currentReport,
-                               granularity: chosenGranularity($granularity, chosen: $granularityChosen))
             }
-            .navigationTitle("Stats")
-            .overlay(alignment: .top) {
-                if store.isLoading { ProgressView().padding(.top, 4) }
-            }
-            .refreshable { await store.refreshIfNeeded(container: context.container) }
         }
         .task { await store.refreshIfNeeded(container: context.container) }
-        .onAppear(perform: selectDefaultPlayers)
+        .onAppear {
+            selectDefaultPlayers()
+            if !didRestore {
+                didRestore = true
+                values.restore(storedFilter)
+            }
+        }
+        .onChange(of: values) { storedFilter = values.storageValue }
         .onChange(of: reportKey, initial: true) { _, key in
             model.update(analyses: store.analyses, legacy: store.legacy, key: key)
         }
@@ -103,7 +225,15 @@ struct StatsView: View {
 
     private var reportKey: StatsReportModel.Key {
         StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity,
-                             includeLegacy: values.includeLegacy)
+                             includeLegacy: values.includeLegacy, previous: values.previousFilter(playerIDs: selectedIDs))
+    }
+
+    /// For example "X01 (all) · All Time · 4 Players · Old App Stats".
+    private var filterSummary: String {
+        let count = selectedIDs.count
+        let players = count == 0 ? "No Players" : (count <= 2 ? playersSummary : "\(count) Players")
+        return values.summary + " · " + players
+            + (!store.legacy.isEmpty && values.legacyApplies ? " · Old App Stats" : "")
     }
 
     private var playersSummary: String {
@@ -180,6 +310,9 @@ struct PlayerStatsView: View {
     @State private var granularityChosen = false
     @State private var model = StatsReportModel()
     @State private var showEditor = false
+    @State private var showFilters = false
+    @AppStorage(SettingsKeys.statsFilter) private var storedFilter = ""
+    @State private var didRestore = false
 
     private var filter: StatsFilter { values.filter(playerIDs: [player.id]) }
 
@@ -195,12 +328,29 @@ struct PlayerStatsView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-            StatsFilterSection(values: $values, x01StartScores: store.x01StartScores,
-                               hasLegacy: store.legacy[player.id] != nil) { EmptyView() }
+            Section {
+                StatsFilterSummaryRow(text: values.summary
+                                      + (store.legacy[player.id] != nil && values.legacyApplies ? " · Old App Stats" : "")) {
+                    showFilters = true
+                }
+            }
             StatsDashboard(filter: filter, report: model.currentReport,
                            granularity: chosenGranularity($granularity, chosen: $granularityChosen),
-                           showsLeaderboard: false)
+                           showsLeaderboard: false, isLoading: !store.hasLoaded,
+                           comparisonTitle: values.period.comparisonTitle)
         }
+        .sheet(isPresented: $showFilters) {
+            StatsFilterSheet(values: $values, x01StartScores: store.x01StartScores,
+                             hasLegacy: store.legacy[player.id] != nil) { EmptyView() }
+        }
+        .onAppear {
+            // The player statistics use the same remembered filter as the Stats tab.
+            if !didRestore {
+                didRestore = true
+                values.restore(storedFilter)
+            }
+        }
+        .onChange(of: values) { storedFilter = values.storageValue }
         .navigationTitle(player.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -211,7 +361,8 @@ struct PlayerStatsView: View {
         .sheet(isPresented: $showEditor) { PlayerEditorView(player: player) }
         .task { await store.refreshIfNeeded(container: context.container) }
         .onChange(of: StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity,
-                                           includeLegacy: values.includeLegacy),
+                                           includeLegacy: values.includeLegacy,
+                                           previous: values.previousFilter(playerIDs: [player.id])),
                   initial: true) { _, key in
             model.update(analyses: store.analyses, legacy: store.legacy, key: key)
         }

@@ -18,6 +18,33 @@ enum StatsPeriod: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// For example "vs last week": the title of the previous period, or `nil` for all time.
+    var comparisonTitle: String? {
+        switch self {
+        case .today: "vs yesterday"
+        case .thisWeek: "vs last week"
+        case .thisMonth: "vs last month"
+        case .thisYear: "vs last year"
+        case .allTime: nil
+        case .custom: "vs the range before"
+        }
+    }
+
+    /// The period before the period: yesterday, last week, last month, last year, or the range
+    /// of the same length before a custom range. `nil` for all time.
+    func previousRange(custom: ClosedRange<Date>, now: Date = .now, calendar: Calendar = .current) -> Range<Date>? {
+        guard let current = range(custom: custom, now: now, calendar: calendar) else { return nil }
+        switch self {
+        case .allTime: return nil
+        case .custom:
+            let length = current.upperBound.timeIntervalSince(current.lowerBound)
+            return current.lowerBound.addingTimeInterval(-length)..<current.lowerBound
+        case .today, .thisWeek, .thisMonth, .thisYear:
+            // The calendar period that contains the moment before the current one starts.
+            return range(custom: custom, now: current.lowerBound.addingTimeInterval(-1), calendar: calendar)
+        }
+    }
+
     /// The date range of the period (end not included), or `nil` for all time.
     func range(custom: ClosedRange<Date>, now: Date = .now, calendar: Calendar = .current) -> Range<Date>? {
         func interval(_ component: Calendar.Component) -> Range<Date>? {
@@ -156,14 +183,14 @@ enum StatsCatalog {
         return mode + common.filter { !modeIDs.contains($0.id) }
     }
 
-    /// The most important statistics for the cards at the top.
+    /// The 4 most important statistics for the cards at the top.
     static func keyItems(for type: StatsGameType) -> [StatItem] {
         let ids: [String] = switch type {
-        case .all: ["games", "wins", "winPct", "darts", "doublePct", "triplePct", "bounce", "bouncePct"]
-        case .x01Combined, .x01: ["avg", "first9", "checkout", "doublePct", "triplePct", "highOut", "bestLeg", "v180",
-                                  "matchWinPct", "games"]
-        case .cricket: ["mpr", "cricketHit", "mark9", "winPct", "games"]
-        case .shanghai: ["shAvg", "shBest", "shanghais", "winPct", "games"]
+        // Four key numbers for each type (UX audit S2). "All Statistics" shows the others.
+        case .all: ["games", "winPct", "doublePct", "triplePct"]
+        case .x01Combined, .x01: ["avg", "checkout", "matchWinPct", "dartsPerMatch"]
+        case .cricket: ["mpr", "cricketHit", "winPct", "games"]
+        case .shanghai: ["shAvg", "shBest", "shanghais", "winPct"]
         case .klockan: ["klAvg", "klBest", "winPct", "games"]
         }
         let all = items(for: type)
