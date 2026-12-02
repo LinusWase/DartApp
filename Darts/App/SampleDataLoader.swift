@@ -13,7 +13,9 @@ enum SampleDataLoader {
         let players = names.map { Player(name: $0.0, colorName: $0.1, emoji: $0.2) }
         players.forEach(context.insert)
         let start = Calendar.current.date(byAdding: .day, value: -days - days / 2, to: .now) ?? .now
-        let games = SampleGames.generate(days: days, gamesPerDay: gamesPerDay, playerCount: players.count, start: start)
+        // Anna, Erik, Sara and Johan get the tendencies of `SamplePlayerProfile.personas` (same order).
+        let games = SampleGames.generate(days: days, gamesPerDay: gamesPerDay, playerCount: players.count, start: start,
+                                         profiles: SamplePlayerProfile.personas)
         // Made-up old-app stats for two players, so that the legacy parts of the screens show.
         let counts: [String: Int] = ["miss": 120, "S20": 420, "S1": 150, "S5": 140, "T20": 60, "D20": 12, "D16": 8, "S25": 30, "D25": 5]
         for (index, average) in [(0, 38.5), (1, 34.2)] {

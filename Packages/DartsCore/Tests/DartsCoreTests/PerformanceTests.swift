@@ -56,3 +56,68 @@ import Testing
         #expect(report.allSatisfy { $0.gamesPlayed > 0 })
     }
 }
+
+/// The sample personas must show their tendencies in the analysed data (`SamplePlayerProfile.personas`).
+@Suite struct SamplePersonaTests {
+    static let analyses: [GameAnalysis] = {
+        let games = SampleGames.generate(days: 130, gamesPerDay: 6, playerCount: 5,
+                                         start: Date(timeIntervalSinceReferenceDate: 790_000_000),
+                                         profiles: SamplePlayerProfile.personas)
+        return StatsEngine.analyze(games.map {
+            StatsGameInput(id: UUID(), modeID: $0.modeID, configData: $0.configData,
+                           playerIDs: $0.playerIndices.map { ids[$0] }, date: $0.date, darts: $0.darts)
+        })
+    }()
+    static let ids = (0..<5).map { _ in UUID() }
+
+    private func x01(_ player: Int) -> PlayerStats {
+        StatsEngine.playerStats(Self.analyses, filter: StatsFilter(gameType: .x01Combined, playerIDs: [Self.ids[player]]))[0]
+    }
+
+    private func scoringVisits(_ player: Int) -> [X01VisitSummary] {
+        Self.analyses.compactMap { $0.player(Self.ids[player]) }.flatMap(\.x01Visits)
+            .filter { $0.phase == .scoring && $0.isComplete && !$0.isBust }
+    }
+
+    @Test func erikIsStrongOnD16AndSaraWeakOnD10() throws {
+        let erik = x01(1), sara = x01(2)
+        let erikD16 = Proportion(successes: erik.x01.doubleHits[16], attempts: erik.x01.doubleAttempts[16])
+        let saraD10 = Proportion(successes: sara.x01.doubleHits[10], attempts: sara.x01.doubleAttempts[10])
+        let saraOthers = (1...20).filter { $0 != 10 }.reduce(Proportion()) {
+            $0 + Proportion(successes: sara.x01.doubleHits[$1], attempts: sara.x01.doubleAttempts[$1])
+        }
+        let erikOthers = (1...20).filter { $0 != 16 }.reduce(Proportion()) {
+            $0 + Proportion(successes: erik.x01.doubleHits[$1], attempts: erik.x01.doubleAttempts[$1])
+        }
+        #expect(erikD16.attempts >= 50 && saraD10.attempts >= 20)
+        #expect(Difference(erikD16, erikOthers) == .higher)
+        #expect(Difference(saraD10, saraOthers) == .lower)
+    }
+
+    @Test func saraScoresOn19() {
+        let triples = x01(2).x01.scoringTriples
+        #expect(triples[19] > triples[20] * 3)
+        let anna = x01(0).x01.scoringTriples
+        #expect(anna[20] > anna[19] * 3)
+    }
+
+    @Test func annaDriftsToOne() {
+        let darts = scoringVisits(0).flatMap(\.darts.segments)
+        let ones = darts.filter { $0.number == 1 }.count
+        let fives = darts.filter { $0.number == 5 }.count
+        #expect(ones > fives * 3, "ones \(ones), fives \(fives)")
+    }
+
+    @Test func johanIsSteadierThanAnna() throws {
+        let anna = try #require(MeanEstimate(scoringVisits(0).map { Double($0.points) }))
+        let johan = try #require(MeanEstimate(scoringVisits(3).map { Double($0.points) }))
+        #expect(johan.standardDeviation / johan.mean < anna.standardDeviation / anna.mean)
+    }
+
+    @Test func theGeneratorIsDeterministic() {
+        let start = Date(timeIntervalSinceReferenceDate: 790_000_000)
+        let a = SampleGames.generate(days: 5, gamesPerDay: 4, start: start)
+        let b = SampleGames.generate(days: 5, gamesPerDay: 4, start: start)
+        #expect(a.map(\.darts) == b.map(\.darts))
+    }
+}
