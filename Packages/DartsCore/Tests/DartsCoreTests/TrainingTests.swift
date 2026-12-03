@@ -465,6 +465,9 @@ private func input<C: Encodable>(_ modeID: String, _ config: C, darts: [Segment]
         let summary = SessionSummary.calculate(day: drill.date, analyses: [drill])
         #expect(summary.first?.games == 0)
         #expect(summary.first?.trainingGames == 1)
+        #expect(stats.trainingDarts == 30)
+        #expect(stats.dartsPerMatch == nil, "Training darts are not darts of a game")
+        #expect(Sessions.sessions(of: anna, in: [drill]).isEmpty, "A day with only training is no session")
     }
 
     @Test func targetPracticeTotals() {

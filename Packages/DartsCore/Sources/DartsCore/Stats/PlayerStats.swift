@@ -22,6 +22,8 @@ public struct PlayerStats: Hashable, Sendable {
     public var includesLegacy = false
     /// The part of `darts` that comes from imported old-app stats.
     public var legacyDarts = 0
+    /// The part of `darts` that comes from training games (no game played).
+    public var trainingDarts = 0
     public var x01 = X01Counters()
     public var cricket = CricketCounters()
     public var shanghai = ShanghaiCounters()
@@ -40,6 +42,7 @@ public struct PlayerStats: Hashable, Sendable {
             if game.isWinner { wins += 1 }
         }
         darts += game.darts
+        if game.training != nil { trainingDarts += game.darts }
         visits += game.visits.count
         for i in segmentCounts.indices { segmentCounts[i] += game.segmentCounts[i] }
         for segment in Segment.allScoring {
@@ -78,8 +81,9 @@ public struct PlayerStats: Hashable, Sendable {
     /// Triple % = darts that hit any triple ÷ all darts × 100.
     public var triplePercentage: Double? { Self.ratio(triplesHit, darts, times: 100) }
 
-    /// Darts per match = darts ÷ matches (games) played.
-    public var dartsPerMatch: Double? { Self.ratio(darts, gamesPlayed) }
+    /// Darts per match = darts ÷ matches (games) played. Training darts do not count, because a training
+    /// game is no game played.
+    public var dartsPerMatch: Double? { Self.ratio(darts - trainingDarts, gamesPlayed) }
 
     /// Bounce-out % = bounce-outs ÷ darts × 100, with the darts of this app only
     /// (the old app counted bounce-outs as misses).
