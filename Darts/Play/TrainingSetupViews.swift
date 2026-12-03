@@ -267,14 +267,14 @@ struct TargetPracticeSetupView: View {
                     Picker("Ring", selection: $randomRing) {
                         Text("Singles").tag(TargetPractice.Ring.singles.rawValue)
                         Text("Doubles").tag(TargetPractice.Ring.doubles.rawValue)
-                        Text("Trebles").tag(TargetPractice.Ring.triples.rawValue)
+                        Text("Triples").tag(TargetPractice.Ring.triples.rawValue)
                         Text("Mixed").tag(TargetPractice.Ring.mixed.rawValue)
                     }
                 case .specific:
                     Picker("Ring", selection: $specificRing.animation()) {
                         Text("Single").tag(Ring.single)
                         Text("Double").tag(Ring.double)
-                        Text("Treble").tag(Ring.triple)
+                        Text("Triple").tag(Ring.triple)
                     }
                     Picker("Number", selection: $specificNumber) {
                         ForEach(Array(1...20) + (specificRing == .triple ? [] : [25]), id: \.self) { number in
@@ -291,7 +291,7 @@ struct TargetPracticeSetupView: View {
                 })
             }
         }
-        // There is no treble bull: go back to 20.
+        // There is no triple bull: go back to 20.
         .onChange(of: specificRing, initial: true) { _, ring in
             if ring == .triple, specificNumber == 25 { specificNumber = 20 }
         }
@@ -530,8 +530,8 @@ struct ThreeDartSetupView: View {
     private var footer: String {
         switch difficulty {
         case .easy: "Singles 1–20 and 25. A new random order each time."
-        case .medium: "Singles, doubles and trebles of 15–20, 25 and the bull."
-        case .hard: "All doubles and trebles, and the bull."
+        case .medium: "Singles, doubles and triples of 15–20, 25 and the bull."
+        case .hard: "All doubles and triples, and the bull."
         }
     }
 }

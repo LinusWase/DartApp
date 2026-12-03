@@ -24,7 +24,7 @@ struct DrillGameView: View {
             VisitStrip(player: session.players[0], visit: state.currentVisit,
                        resultText: state.currentVisit.count == 0 ? "" : "+\(state.currentVisit.points)")
         } result: {
-            TrainingResultView(title: "Drill Complete", subtitle: session.config.summary, player: session.players[0],
+            TrainingResultView(title: "Training Complete", subtitle: session.config.summary, player: session.players[0],
                                value: "\(state.score)", unit: state.score == 1 ? "point" : "points",
                                best: previousBest?.text(for: Double(state.score)),
                                onUndo: session.undo, onDone: onClose) {
@@ -54,6 +54,12 @@ struct DrillGameView: View {
 struct DrillBoard: View {
     let state: DrillState
 
+    /// The name under the target. A single has the same label and name ("18"), so the caption says the ring.
+    private func caption(for target: Segment) -> String {
+        if case .single(let number) = target { return "Single \(number)" }
+        return target.spokenName
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -65,7 +71,7 @@ struct DrillBoard: View {
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .foregroundStyle(Color.accentColor)
                             .contentTransition(.opacity)
-                        Text(target.spokenName).font(.headline).foregroundStyle(.secondary)
+                        Text(caption(for: target)).font(.headline).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -126,7 +132,7 @@ struct CheckoutTrainerGameView: View {
         } accessory: {
             CheckoutTrainerPanel(player: session.players[0], state: state, route: route)
         } result: {
-            TrainingResultView(title: "Session Complete", subtitle: session.config.summary, player: session.players[0],
+            TrainingResultView(title: "Training Complete", subtitle: session.config.summary, player: session.players[0],
                                value: "\(state.finishedCount) of \(state.attempts.count)", unit: "finished",
                                best: previousBest?.text(for: Double(state.finishedCount)),
                                onUndo: session.undo, onDone: onClose) {
@@ -135,7 +141,7 @@ struct CheckoutTrainerGameView: View {
                 LabeledContent("Darts per finish", value: counters.dartsPerFinish.map(TrainingText.decimal) ?? "–")
                 ForEach(Array(state.attempts.enumerated()), id: \.offset) { _, attempt in
                     LabeledContent("\(attempt.number)", value: attempt.finished
-                                   ? "Finished · \(attempt.darts) darts" : "Not finished")
+                                   ? "Finished · \(attempt.darts) darts" : "Not finished · \(attempt.darts) darts")
                 }
             }
         }
@@ -208,7 +214,7 @@ struct CheckoutTrainerBoard: View {
                                     .accessibilityHidden(true)
                                 Text("\(attempt.number)").font(.headline.monospacedDigit())
                                 Spacer()
-                                Text(attempt.finished ? "\(attempt.darts) darts" : "Not finished")
+                                Text(attempt.finished ? "\(attempt.darts) darts" : "Not finished · \(attempt.darts) darts")
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .combine)
@@ -374,7 +380,7 @@ nonisolated struct TrainingBest: Equatable, Sendable {
 
     /// "New personal best", "Personal best: 54" or "First result", for the result screen.
     func text(for current: Double, decimals: Bool = false) -> String {
-        guard let value else { return "First result" }
+        guard let value else { return "No personal best yet" }
         let format = { (v: Double) in decimals ? TrainingText.decimal(v) : "\(Int(v))" }
         return current > value ? "New personal best (before: \(format(value)))" : "Personal best: \(format(value))"
     }
@@ -520,7 +526,7 @@ nonisolated enum TrainingText {
 }
 
 #Preview("Result") {
-    TrainingResultView(title: "Session Complete", subtitle: "Beat Your Average · 10 visits", player: PreviewData.snapshots(1)[0],
+    TrainingResultView(title: "Training Complete", subtitle: "Beat Your Average · 10 visits", player: PreviewData.snapshots(1)[0],
                        value: "57.3", unit: "average", best: "Best 61.0", success: true, onUndo: {}, onDone: {}) {
         LabeledContent("Target", value: "55.0")
         LabeledContent("Darts", value: "30")

@@ -557,6 +557,8 @@ final class DartsUITests: XCTestCase {
         func shot(_ name: String) { screenshot(app, "\(prefix)-\(name)") }
         func open(_ title: String) {
             XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 5))
+            // The list can stay scrolled down (for example after Training History): scroll up to the row.
+            for _ in 0..<8 where !app.staticTexts[title].firstMatch.waitForExistence(timeout: 0.5) { app.swipeDown() }
             for _ in 0..<2 where !app.navigationBars[title].exists {
                 tapWhenReachable(app, app.staticTexts[title].firstMatch)
                 _ = app.navigationBars[title].waitForExistence(timeout: 3)
@@ -603,7 +605,7 @@ final class DartsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
         for key in ["Double", "Double 1", "Miss", "2"] { app.buttons[key].tap() }
         shot("3-daily-play")
-        throwUntil("Miss", result: "Drill Complete", limit: 30)
+        throwUntil("Miss", result: "Training Complete", limit: 30)
         XCTAssertTrue(app.buttons["Again"].exists)
         sleep(1)
         shot("4-daily-result")
@@ -630,7 +632,7 @@ final class DartsUITests: XCTestCase {
         for _ in 0..<9 { app.buttons["Miss"].tap() }
         app.buttons["Miss"].tap()
         shot("8-checkout-play")
-        throwUntil("Miss", result: "Session Complete", limit: 90)
+        throwUntil("Miss", result: "Training Complete", limit: 90)
         shot("9-checkout-result")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 5))
@@ -667,7 +669,8 @@ final class DartsUITests: XCTestCase {
 
         // The history with the daily challenge and the bests.
         open("Training History")
-        XCTAssertTrue(app.staticTexts["Daily Challenges"].waitForExistence(timeout: 20))
+        // At large text, the daily challenges can be below the screen: wait for the first section.
+        XCTAssertTrue(app.staticTexts["Personal Bests"].waitForExistence(timeout: 20))
         sleep(1)
         shot("15-history")
 
