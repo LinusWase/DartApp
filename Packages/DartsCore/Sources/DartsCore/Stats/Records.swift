@@ -196,7 +196,7 @@ public struct PersonalRecords: Hashable, Sendable {
             if highest == 180 { achievement(.first180, 180, game: game) }
             if x01.highestCheckout >= 100 { achievement(.first100Checkout, Double(x01.highestCheckout), game: game) }
             if x01.highestCheckout == 170 { achievement(.first170Checkout, 170, game: game) }
-            if let bull = player.x01Visits.first(where: { $0.isCheckout && $0.darts.segments.last == .bull }) {
+            if let bull = player.x01Visits.first(where: { $0.winsLeg && $0.darts.segments.last == .bull }) {
                 achievement(.firstBullCheckout, Double(bull.points), game: game)
             }
             // `wonLegDarts` has no handicap legs, so the base start score is the start score of the legs.

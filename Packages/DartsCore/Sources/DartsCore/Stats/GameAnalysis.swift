@@ -238,10 +238,13 @@ public struct X01VisitSummary: Hashable, Sendable {
     /// The points of the visit under the X01 rules: 0 for a bust and for darts before the opening.
     public var points: Int
     public var isBust: Bool
-    /// True if the visit finished the leg.
+    /// True if the visit finished the leg, also a finish for a later place in play on.
     public var isCheckout: Bool
     /// True if, at the start of the visit, another player without a place was in the finish phase.
     public var opponentOnFinish: Bool
+
+    /// True if the visit won the leg (the first finish of the leg, not a finish for a later place).
+    public var winsLeg = false
 
     /// True for a visit with 3 darts.
     public var isComplete: Bool { darts.count == 3 }
@@ -501,7 +504,15 @@ extension GameAnalysis {
                     players[p].x01Visits.append(visit)
                 }
             }
+            // The first result of a set and leg is its winner; a later result of the same leg is a play-on finish.
+            var decidedLegs = Set<PlayedLeg>()
             for result in state.legResults {
+                if decidedLegs.insert(PlayedLeg(player: 0, set: result.setIndex, leg: result.legIndex)).inserted,
+                   let index = players[result.winnerIndex].x01Visits.lastIndex(where: {
+                    $0.isCheckout && $0.setIndex == result.setIndex && $0.legIndex == result.legIndex
+                }) {
+                    players[result.winnerIndex].x01Visits[index].winsLeg = true
+                }
                 var counters = players[result.winnerIndex].x01 ?? X01Counters()
                 counters.legsWon += 1
                 // A handicap leg has another length: it stays out of the leg-length values.

@@ -4,8 +4,8 @@ import Foundation
 ///
 /// For each aimed segment the model has five outcome classes: a hit, the same number in another ring
 /// (for the bull: the other bull ring), the left neighbour, the right neighbour, and a miss (any other segment).
-/// The estimate uses the darts with a known ring of the target (levels known, suggested and assumed),
-/// shrunk to the standard model: p = (count + w × standard) ÷ (darts + w), with `w = priorWeight`.
+/// The estimate uses the darts with a known ring of the target (levels known and suggested; the analysis has no
+/// assumed darts), with equal weight, shrunk to the standard model: p = (count + w × standard) ÷ (darts + w), with `w = priorWeight`.
 public struct SegmentModel: Hashable, Sendable {
     /// The probabilities of the five outcome classes of one aimed segment, and the darts of the estimate.
     public struct Spread: Hashable, Sendable {
@@ -90,6 +90,14 @@ public struct SegmentModel: Hashable, Sendable {
         return result.filter { $0.probability > 0 }
     }
 
+    /// The hits at a segment in the data (not shrunk), for the screens: the hit estimate × (darts + w) − w × standard.
+    public func hits(at segment: Segment) -> Int {
+        let darts = darts(at: segment)
+        guard darts > 0 else { return 0 }
+        let w = Self.priorWeight
+        return Int((spread(aiming: segment).hit * (Double(darts) + w) - w * Self.standard(aiming: segment).hit).rounded())
+    }
+
     /// The model of a player from the darts with a known ring of the target, in all completed games.
     public static func learned(playerID: UUID, analyses: [GameAnalysis]) -> SegmentModel {
         var counts: [Segment: [Int]] = [:]
@@ -114,6 +122,10 @@ public struct SegmentModel: Hashable, Sendable {
     }
 
     /// 0 hit, 1 same number (other ring), 2 left neighbour, 3 right neighbour, 4 miss.
+    ///
+    /// Known simplification: `outcomes` scores a neighbour as its single and the miss class as 0 points, also when
+    /// the dart hit a far segment that scores or a neighbour double or triple. From 40, a hit on 5 leaves 35 in a
+    /// game but 40 in the model. The effect on the finish probability is small.
     static func outcomeClass(of segment: Segment, aiming aimed: Segment) -> Int {
         if segment == aimed { return 0 }
         guard let number = segment.number, let target = aimed.number else { return 4 }

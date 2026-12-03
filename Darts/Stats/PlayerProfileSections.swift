@@ -276,7 +276,7 @@ struct PlayerProfileSections: View {
             }
             .accessibilityIdentifier("profileRecords")
             NavigationLink {
-                StrategyView(playerID: report.playerID, playerName: playerName)
+                StrategyView(playerID: report.playerID)
             } label: {
                 row(icon: "signpost.right", title: "Strategy",
                     detail: "Best scoring target and your checkout routes, all time", value: "")

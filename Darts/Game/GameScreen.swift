@@ -210,13 +210,13 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             // More actions. A menu needs 2 taps, so that a slip does not undo a visit.
             Menu {
                 Button("Undo Last Visit", systemImage: "arrow.uturn.backward.circle", action: session.undoVisit)
-                    .disabled(!session.canUndo || session.showsResult)
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.headline)
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
+            .disabled(!session.canUndo || session.showsResult)
             .accessibilityLabel("More")
         }
         .padding(.horizontal, 8)

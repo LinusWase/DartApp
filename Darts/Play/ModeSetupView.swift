@@ -36,10 +36,12 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
     @State private var didLoad = false
     @State private var showNewPlayer = false
     @State private var showRules = false
-    @State private var presetStore: SetupPresetStore
+    /// Made on the first appearance (a View init runs often).
+    @State private var presetStore: SetupPresetStore?
     @State private var showSavePreset = false
     @State private var presetName = ""
     @State private var presetsFull = false
+    @State private var presetToDelete: SetupPreset?
     /// The number of games of each player in the last 30 days, for the order of "Add Players".
     @State private var recentGameCounts: [UUID: Int] = [:]
 
@@ -67,7 +69,6 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
         _storedPlayers = AppStorage(wrappedValue: Data(), SettingsKeys.setup(modeID, "lastPlayers"))
         _randomOrder = AppStorage(wrappedValue: false, SettingsKeys.setup(modeID, "randomOrder"))
         self.modeID = modeID
-        _presetStore = State(initialValue: SetupPresetStore(modeID: modeID))
     }
 
     private var selectedPlayers: [Player] {
@@ -170,11 +171,13 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
             }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                SetupPresetMenu(store: presetStore, canSave: config.isValid, onSave: {
-                    presetName = summary(config)
-                    showSavePreset = true
-                }, apply: apply)
+            if let presetStore {
+                ToolbarItem(placement: .primaryAction) {
+                    SetupPresetMenu(store: presetStore, canSave: config.isValid, onSave: {
+                        presetName = summary(config)
+                        showSavePreset = true
+                    }, apply: apply, onDelete: { presetToDelete = $0 })
+                }
             }
             if mode != nil || rules != nil {
                 ToolbarItem(placement: .primaryAction) {
@@ -192,6 +195,13 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
         .sheet(isPresented: $showSavePreset) {
             PresetNameSheet(name: presetName, onSave: savePreset)
         }
+        .confirmationDialog("Delete the preset \"\(presetToDelete?.name ?? "")\"?",
+                            isPresented: Binding(get: { presetToDelete != nil }, set: { if !$0 { presetToDelete = nil } }),
+                            titleVisibility: .visible, presenting: presetToDelete) { preset in
+            Button("Delete Preset", role: .destructive) { presetStore?.delete(preset) }
+        } message: { _ in
+            Text("The options and players of the preset are removed. Games do not change.")
+        }
         .alert("Too Many Presets", isPresented: $presetsFull) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -206,7 +216,7 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
     private func savePreset(_ newName: String) {
         guard let name = SetupPresets.cleanName(newName), let data = try? JSONEncoder().encode(config) else { return }
         let preset = SetupPreset(name: name, config: data, playerIDs: selectedIDs, randomOrder: randomOrder)
-        if !presetStore.save(preset) { presetsFull = true }
+        if presetStore?.save(preset) == false { presetsFull = true }
     }
 
     /// Applies a preset. Players who are archived or deleted drop out.
@@ -247,6 +257,7 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
     private func loadLastSettings() {
         guard !didLoad else { return }
         didLoad = true
+        presetStore = SetupPresetStore(modeID: modeID)
         if let saved = try? JSONDecoder().decode(Config.self, from: storedConfig), saved.isValid {
             config = saved
         }

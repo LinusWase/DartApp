@@ -656,8 +656,11 @@ final class DartsUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         // Tap the end of the field, so that the delete keys clear the suggested name.
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 60) + "Office 501")
-        app.navigationBars["Save as Preset"].buttons["Save"].tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 60) + "Office 501\n")
+        // Return saves. Wait until the sheet has closed: a tap during the animation does not open the menu.
+        let sheetGone = expectation(for: NSPredicate(format: "exists == false"),
+                                    evaluatedWith: app.navigationBars["Save as Preset"])
+        wait(for: [sheetGone], timeout: 5)
         app.buttons["Presets"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Office 501"].waitForExistence(timeout: 3), "The preset is in the menu")
         screenshot(app, "\(prefix)-4-presets")
@@ -683,6 +686,9 @@ final class DartsUITests: XCTestCase {
         app.buttons["Presets"].firstMatch.tap()
         app.buttons["Delete Preset"].tap()
         app.buttons["Office 501"].tap()
+        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Delete Preset'")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 3), "The delete asks first")
+        confirm.tap()
 
         app.tabBars.buttons["Settings"].tap()
         tapWhenReachable(app, app.buttons["Export CSV Tables"])

@@ -105,6 +105,7 @@ public struct CheckoutPlanner: Hashable, Sendable {
     public let finish: FinishPlanner?
     /// `[dartsLeft - 1][remaining]`, only with a profile.
     private let tables: [[[Segment]?]]
+    private let personalRoutes: [[[Segment]?]]
 
     static let dartCost = 20
     static let margin = 10
@@ -118,13 +119,28 @@ public struct CheckoutPlanner: Hashable, Sendable {
         self.profile = profile
         self.finish = finish
         tables = profile.map { Self.makeTables(outRule: outRule, profile: $0) } ?? []
+        personalRoutes = finish.map { Self.makePersonalRoutes(finish: $0, outRule: outRule) } ?? []
+    }
+
+    /// The model routes that pass the gate and the margin, `[dartsLeft - 1][remaining]`. Empty when no segment of
+    /// the model has `SegmentModel.minimumDarts` darts: then no route can pass the gate. The planner makes the table
+    /// one time (off the main thread), so that `route` is a lookup.
+    static func makePersonalRoutes(finish: FinishPlanner, outRule: OutRule) -> [[[Segment]?]] {
+        guard finish.model.spreads.values.contains(where: { $0.darts >= SegmentModel.minimumDarts }) else { return [] }
+        return (1...3).map { d in
+            (0...CheckoutCalculator.maximumScore).map { r in
+                r == 0 ? nil : personalRoute(finish, outRule: outRule, remaining: r, dartsLeft: d,
+                                             standard: CheckoutCalculator.route(remaining: r, dartsLeft: d, outRule: outRule))
+            }
+        }
     }
 
     /// The route to finish `remaining` with at most `dartsLeft` darts, or `nil` if no route exists.
     public func route(remaining: Int, dartsLeft: Int) -> [Segment]? {
         let standard = CheckoutCalculator.route(remaining: remaining, dartsLeft: dartsLeft, outRule: outRule)
         // The model first; without a clear personal route the profile costs decide as before.
-        if let finish, let personal = personalRoute(finish, remaining: remaining, dartsLeft: dartsLeft, standard: standard) {
+        if !personalRoutes.isEmpty, (1...3).contains(dartsLeft), (1...CheckoutCalculator.maximumScore).contains(remaining),
+           let personal = personalRoutes[dartsLeft - 1][remaining] {
             return personal
         }
         guard let profile, (1...3).contains(dartsLeft), (1...CheckoutCalculator.maximumScore).contains(remaining),
@@ -139,13 +155,20 @@ public struct CheckoutPlanner: Hashable, Sendable {
     /// The route of the model when it passes the data gate and the margin, else `nil`.
     /// The standard 3-dart setups of 50 and 101 (Double Out) stay.
     func personalRoute(_ finish: FinishPlanner, remaining: Int, dartsLeft: Int, standard: [Segment]?) -> [Segment]? {
+        Self.personalRoute(finish, outRule: outRule, remaining: remaining, dartsLeft: dartsLeft, standard: standard)
+    }
+
+    static func personalRoute(_ finish: FinishPlanner, outRule: OutRule, remaining: Int, dartsLeft: Int,
+                              standard: [Segment]?) -> [Segment]? {
         guard !(outRule == .double && dartsLeft == 3 && DoubleOutChart.threeDartSetups[remaining] != nil),
               let personal = finish.route(remaining: remaining, dartsLeft: dartsLeft), personal != standard,
               personal.allSatisfy({ finish.model.darts(at: $0) >= SegmentModel.minimumDarts }) else { return nil }
         guard let standard, let first = standard.first else { return personal }
-        let mine = finish.value(aiming: personal[0], remaining: remaining, dartsLeft: dartsLeft)
-        let theirs = finish.value(aiming: first, remaining: remaining, dartsLeft: dartsLeft)
-        return mine >= theirs + Self.probabilityMargin ? personal : nil
+        // The margin uses the finish probability of the visit: the number that the Strategy screen shows.
+        // The leave value only orders the routes of the dynamic program.
+        let mine = finish.value(aiming: personal[0], remaining: remaining, dartsLeft: dartsLeft, includeLeave: false)
+        let theirs = finish.value(aiming: first, remaining: remaining, dartsLeft: dartsLeft, includeLeave: false)
+        return mine >= theirs + probabilityMargin ? personal : nil
     }
 
     // MARK: - Costs

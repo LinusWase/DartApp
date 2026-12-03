@@ -8,7 +8,9 @@ import Foundation
 /// - A row of a player uses the player name. The IDs connect the tables.
 /// - X01 visits have the points under the X01 rules (0 for a bust) and the bust flag. The other modes have
 ///   no rule points in the visit table: the face total is there for all modes.
-/// - The legs table has X01 legs only: one row for each player and leg.
+/// - The legs table has X01 legs only: one row for each player and leg with darts of the player. `won` is 1 for
+///   the leg winner (a finish for a later place in play on is 0).
+/// - A name that starts with `=`, `+`, `-` or `@` gets a `'` first, so that a spreadsheet does not read a formula.
 public enum CSVExport {
     public struct Table: Hashable, Sendable {
         /// The file name, for example `darts.csv`.
@@ -66,7 +68,12 @@ public enum CSVExport {
         }
 
         func date(_ date: Date?) -> String { date.map(dateFormatter.string(from:)) ?? "" }
-        func name(_ id: UUID) -> String { names[id] ?? "" }
+        /// The player name. A name that a spreadsheet would read as a formula (`=`, `+`, `-`, `@`) gets a `'` first.
+        func name(_ id: UUID) -> String {
+            let name = names[id] ?? ""
+            guard let first = name.first, "=+-@".contains(first) else { return name }
+            return "'" + name
+        }
 
         mutating func run() {
             for game in file.games.sorted(by: { $0.createdAt < $1.createdAt }) { add(game) }
@@ -105,7 +112,11 @@ public enum CSVExport {
                let config = try? JSONDecoder().decode(X01Config.self, from: (try? JSONEncoder().encode(game.config)) ?? Data()) {
                 for player in analysis.players { x01Visits[player.playerID] = player.x01Visits }
                 for (index, playerID) in game.playerIDs.enumerated() {
-                    startScores[playerID] = config.startScores?[index] ?? config.startScore
+                    if let scores = config.startScores, scores.indices.contains(index) {
+                        startScores[playerID] = scores[index]
+                    } else {
+                        startScores[playerID] = config.startScore
+                    }
                 }
             }
             var visitIndex: [UUID: Int] = [:]
@@ -126,7 +137,7 @@ public enum CSVExport {
                     var leg = legRows[key] ?? (0, 0, false)
                     leg.darts += group.count
                     leg.points += summary.points
-                    leg.won = leg.won || summary.isCheckout
+                    leg.won = leg.won || summary.winsLeg
                     legRows[key] = leg
                 }
                 visits.add([id, gameDate, game.mode, name(first.playerID), "\(first.setIndex + 1)", "\(first.legIndex + 1)",

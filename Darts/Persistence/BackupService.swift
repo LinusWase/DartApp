@@ -93,6 +93,13 @@ nonisolated enum BackupService {
         return url
     }
 
+    /// Deletes the temporary folder of a CSV export (it contains player names) after the share sheet closes.
+    static func removeExport(_ urls: [URL]) {
+        for folder in Set(urls.map { $0.deletingLastPathComponent() }) where folder.lastPathComponent.hasPrefix("darts-csv-") {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
     /// Writes the CSV tables (G8) to a new temporary folder `darts-csv-YYYY-MM-DD` and returns the file URLs.
     static func exportCSV(context: ModelContext, now: Date = .now, calendar: Calendar = .current) throws -> [URL] {
         let tables = CSVExport.tables(from: try makeBackup(context: context, now: now), timeZone: calendar.timeZone)
@@ -104,7 +111,8 @@ nonisolated enum BackupService {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return try tables.map { table in
             let url = folder.appendingPathComponent(table.fileName)
-            try Data(table.text.utf8).write(to: url, options: .atomic)
+            // A UTF-8 byte order mark, so that Excel shows å, ä and ö in names correctly.
+            try (Data([0xEF, 0xBB, 0xBF]) + Data(table.text.utf8)).write(to: url, options: .atomic)
             return url
         }
     }

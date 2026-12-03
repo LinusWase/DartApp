@@ -130,5 +130,6 @@ import Testing
         // (1 hit + 15 × 0.25) ÷ (5 + 15) = 0.2375.
         #expect(abs(spread.hit - 0.2375) < 1e-9)
         #expect(model.darts(at: .double(2)) == 1, "The dart after the hit aims at D2")
+        #expect(model.hits(at: .double(1)) == 1 && model.hits(at: .double(2)) == 0 && model.hits(at: .double(3)) == 0)
     }
 }

@@ -62,6 +62,28 @@ import Testing
         #expect(lines(tables[3]).count == 4)
     }
 
+    @Test func playOnFinishIsNoWin() throws {
+        // 3 players at 50: Anna wins with the bull, then Erik finishes for 2nd place with the bull.
+        let sara = BackupPlayer(id: UUID(), name: "=Sara", colorName: "blue", emoji: nil, createdAt: .now, isArchived: false)
+        let game = try makeBackupGame(config: X01Config(startScore: 50), playerIDs: [anna.id, erik.id, sara.id],
+                                      darts: [.bull, .bull])
+        let file = BackupFile(exportedAt: .now, appVersion: "1.0", players: [anna, erik, sara], games: [game])
+        let legs = lines(CSVExport.tables(from: file)[1])
+        #expect(legs.count == 3)
+        #expect(legs[1].contains(",Anna,1,50,") && legs[1].hasSuffix(",1"))
+        #expect(legs[2].contains("the Fox") && legs[2].hasSuffix(",0"), "A finish for 2nd place is no won leg")
+        #expect(lines(CSVExport.tables(from: file)[0])[1].contains("'=Sara"), "No formula in a spreadsheet")
+
+        // The bull finish achievement is for the leg winner only.
+        let input = StatsGameInput(id: game.id, modeID: "x01", configData: try JSONEncoder().encode(game.config),
+                                   playerIDs: game.playerIDs, date: .now, darts: [.bull, .bull])
+        let analysis = try #require(GameAnalysis.analyze(input))
+        let annaRecords = PersonalRecords.detect(playerID: anna.id, analyses: [analysis])
+        let erikRecords = PersonalRecords.detect(playerID: erik.id, analyses: [analysis])
+        #expect(annaRecords.events.contains { $0.kind == .firstBullCheckout })
+        #expect(!erikRecords.events.contains { $0.kind == .firstBullCheckout })
+    }
+
     @Test func emptyFileHasHeaders() {
         let tables = CSVExport.tables(from: BackupFile(exportedAt: .now, appVersion: "1.0", players: [], games: []))
         #expect(tables.allSatisfy { lines($0).count == 1 })

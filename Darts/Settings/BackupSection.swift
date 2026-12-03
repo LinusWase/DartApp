@@ -50,6 +50,14 @@ final class BackupController {
         }
     }
 
+    /// The CSV folder of the last export, deleted when the share sheet closes.
+    private var csvURLs: [URL] = []
+
+    func exportDismissed() {
+        BackupService.removeExport(csvURLs)
+        csvURLs = []
+    }
+
     /// Writes the CSV tables in a background context, then opens the share sheet with the 4 files.
     func exportCSV(container: ModelContainer) {
         guard workingText == nil else { return }
@@ -60,6 +68,7 @@ final class BackupController {
                 let urls = try await Task.detached(priority: .userInitiated) {
                     try BackupService.exportCSV(context: ModelContext(container))
                 }.value
+                csvURLs = urls
                 exportItem = ExportItem(urls: urls)
             } catch {
                 message = Message(title: "Export Failed", text: error.localizedDescription)
@@ -156,7 +165,7 @@ private struct BackupPresenters: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $controller.exportItem) { item in
+            .sheet(item: $controller.exportItem, onDismiss: controller.exportDismissed) { item in
                 ActivityView(items: item.urls).ignoresSafeArea()
             }
             .fileImporter(isPresented: $controller.showImporter, allowedContentTypes: [.json]) { result in

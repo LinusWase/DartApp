@@ -3,7 +3,8 @@ import Foundation
 /// E1: the expected points per dart at each scoring target (`E1-EPD`, `docs/STATS_DEFINITIONS.md` §3.6).
 ///
 /// The darts are the darts aimed at a target with a known ring: known (a mode or a drill defines the target)
-/// or assumed (the usual scoring target in the X01 scoring phase; the screen labels these).
+/// or assumed (the darts of complete X01 scoring-phase visits at the usual scoring target, as `AssumedAccuracy`;
+/// the screen labels these).
 /// A target needs `gate` darts. "Higher" needs a clear difference: the 95 % intervals do not overlap.
 public struct ScoringTargets: Hashable, Sendable {
     public struct Entry: Hashable, Sendable {
@@ -29,20 +30,29 @@ public struct ScoringTargets: Hashable, Sendable {
     public var best: Segment?
 
     /// The scoring targets of a player: the triples, the singles and the bull area.
-    public static func calculate(playerID: UUID, analyses: [GameAnalysis]) -> ScoringTargets {
+    public static func calculate(playerID: UUID, analyses: [GameAnalysis], usualTarget: Segment? = nil) -> ScoringTargets {
         var points: [Segment: (n: Int, assumed: Int, sum: Double, squares: Double)] = [:]
+        // Doubles are finishing targets, not scoring targets.
+        func isScoringTarget(_ segment: Segment) -> Bool { !segment.isDouble || segment == .bull }
+        func add(_ dart: Segment, at aimed: Segment, assumed: Bool) {
+            let value = Double(dart.score)
+            var entry = points[aimed] ?? (0, 0, 0, 0)
+            entry.n += 1
+            if assumed { entry.assumed += 1 }
+            entry.sum += value
+            entry.squares += value * value
+            points[aimed] = entry
+        }
+        let assumedTarget = usualTarget.flatMap { $0.isHit && isScoringTarget($0) ? $0 : nil }
         for analysis in analyses {
             guard let player = analysis.player(playerID) else { continue }
-            for dart in player.targetedDarts where dart.level == .known || dart.level == .assumed {
-                // Doubles are finishing targets, not scoring targets.
-                guard let aimed = dart.target.segment, !aimed.isDouble || aimed == .bull else { continue }
-                let value = Double(dart.segment.score)
-                var entry = points[aimed] ?? (0, 0, 0, 0)
-                entry.n += 1
-                if dart.level == .assumed { entry.assumed += 1 }
-                entry.sum += value
-                entry.squares += value * value
-                points[aimed] = entry
+            for dart in player.targetedDarts where dart.level == .known {
+                guard let aimed = dart.target.segment, isScoringTarget(aimed) else { continue }
+                add(dart.segment, at: aimed, assumed: false)
+            }
+            guard let assumedTarget else { continue }
+            for visit in player.x01Visits where visit.phase == .scoring && visit.isComplete {
+                for dart in visit.darts.segments { add(dart, at: assumedTarget, assumed: true) }
             }
         }
         let entries = points.map { target, p in
@@ -57,7 +67,8 @@ public struct ScoringTargets: Hashable, Sendable {
 
         let compared = entries.filter(\.passesGate).sorted { $0.mean > $1.mean }
         var best: Segment?
-        if compared.count >= 2, compared[0].interval.lowerBound > compared[1].interval.upperBound {
+        if compared.count >= 2, let others = compared.dropFirst().map(\.interval.upperBound).max(),
+           compared[0].interval.lowerBound > others {
             best = compared[0].target
         }
         return ScoringTargets(entries: entries, best: best)

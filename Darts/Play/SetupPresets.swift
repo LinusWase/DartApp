@@ -73,12 +73,15 @@ final class SetupPresetStore {
 }
 
 /// The Presets menu of the setup screen: apply a preset, "Save as Preset…" and "Delete Preset".
-/// The setup screen asks for the name in `PresetNameSheet`.
+/// The setup screen asks for the name in `PresetNameSheet` and confirms a delete: dialogs of a toolbar item
+/// do not run their actions reliably.
 struct SetupPresetMenu: View {
     let store: SetupPresetStore
     let canSave: Bool
     let onSave: () -> Void
     let apply: (SetupPreset) -> Void
+    /// Asks to delete a preset. The setup screen confirms it.
+    let onDelete: (SetupPreset) -> Void
 
     var body: some View {
         let presets = store.presets
@@ -87,12 +90,18 @@ struct SetupPresetMenu: View {
                 Button(preset.name) { apply(preset) }
             }
             if !presets.isEmpty { Divider() }
-            Button("Save as Preset…", systemImage: "plus", action: onSave)
-                .disabled(!canSave)
+            if presets.count >= SetupPresets.maximum {
+                // A full list: the button explains why it cannot save.
+                Button("\(SetupPresets.maximum) Presets: Delete One to Save", systemImage: "plus") {}
+                    .disabled(true)
+            } else {
+                Button("Save as Preset…", systemImage: "plus", action: onSave)
+                    .disabled(!canSave)
+            }
             if !presets.isEmpty {
                 Menu("Delete Preset", systemImage: "trash") {
                     ForEach(presets) { preset in
-                        Button(preset.name, role: .destructive) { store.delete(preset) }
+                        Button(preset.name, role: .destructive) { onDelete(preset) }
                     }
                 }
             }

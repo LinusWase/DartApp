@@ -73,7 +73,12 @@ struct InputPadView: View {
                     }
                 }
                 .accessibilityActions {
-                    if let onUndoVisit, canUndo { Button("Undo Last Visit", action: onUndoVisit) }
+                    if let onUndoVisit, canUndo {
+                        Button("Undo Last Visit") {
+                            modifier = .single
+                            onUndoVisit()
+                        }
+                    }
                 }
                 .padding(.leading, 6)
             }

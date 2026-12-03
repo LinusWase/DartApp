@@ -6,11 +6,12 @@ import SwiftUI
 /// from all completed games. The screen calculates both off the main thread.
 struct StrategyView: View {
     let playerID: UUID
-    let playerName: String
 
     @Environment(StatsStore.self) private var stats
     @Environment(\.modelContext) private var context
     @State private var result: (targets: ScoringTargets, checkouts: CheckoutComparison)?
+    @State private var usualTarget: Segment?
+    @State private var style = CheckoutStyle.learned
 
     var body: some View {
         List {
@@ -26,13 +27,21 @@ struct StrategyView: View {
         .navigationTitle("Strategy")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: stats.version) {
+            let id = playerID
+            if let player = try? context.fetch(FetchDescriptor<Player>(predicate: #Predicate { $0.id == id })).first {
+                usualTarget = player.usualScoringTargetCode.flatMap(Segment.init(code:))
+                style = player.checkoutStyle
+            }
             await stats.refreshIfNeeded(container: context.container)
             let analyses = stats.analyses
-            let id = playerID
-            result = await Task.detached(priority: .userInitiated) {
-                (ScoringTargets.calculate(playerID: id, analyses: analyses),
+            let target = usualTarget
+            let calculated = await Task.detached(priority: .userInitiated) {
+                (ScoringTargets.calculate(playerID: id, analyses: analyses, usualTarget: target),
                  CheckoutComparison.calculate(playerID: id, analyses: analyses))
             }.value
+            // An older calculation never replaces a newer one.
+            guard !Task.isCancelled else { return }
+            result = calculated
         }
     }
 
@@ -41,8 +50,10 @@ struct StrategyView: View {
     private func scoringSection(_ targets: ScoringTargets) -> some View {
         Section {
             if targets.entries.isEmpty {
-                Text("No darts at a known scoring target yet. Set your usual scoring target in the player editor, "
-                     + "or train with Target Practice.")
+                Text(usualTarget == nil
+                     ? "No darts at a known scoring target yet. Set your usual scoring target in the player editor, "
+                        + "or train with Target Practice."
+                     : "No darts at a known scoring target yet. Play X01 or train with Target Practice.")
                     .foregroundStyle(.secondary)
             }
             ForEach(targets.entries.prefix(6), id: \.target) { entry in
@@ -73,7 +84,10 @@ struct StrategyView: View {
         let low = entry.interval.lowerBound.formatted(.number.precision(.fractionLength(1)))
         let high = entry.interval.upperBound.formatted(.number.precision(.fractionLength(1)))
         var text = "Points per dart, \(low)–\(high) · \(entry.darts.formatted()) darts"
-        if entry.assumedDarts > 0 { text += " · \(entry.assumedDarts.formatted()) assumed" }
+        if entry.assumedDarts > 0 {
+            text += entry.assumedDarts == entry.darts ? " · assuming you aim at \(entry.target.label)"
+                : " · \(entry.assumedDarts.formatted()) assumed"
+        }
         return text
     }
 
@@ -91,7 +105,8 @@ struct StrategyView: View {
     private func checkoutSection(_ comparison: CheckoutComparison) -> some View {
         Section {
             if comparison.entries.isEmpty {
-                Text("Your routes are the standard routes.").foregroundStyle(.secondary)
+                Text("No personal routes from your darts yet. A route needs more darts at its doubles and setups.")
+                    .foregroundStyle(.secondary)
             }
             ForEach(comparison.entries, id: \.remaining) { entry in
                 DisclosureGroup {
@@ -112,7 +127,8 @@ struct StrategyView: View {
             Text("The chance to finish in one visit of 3 darts, from where your darts land. A personal route needs "
                  + "\(SegmentModel.minimumDarts) darts at each segment of the route and a value "
                  + "\(Int(CheckoutPlanner.probabilityMargin * 100)) points better than the standard route. "
-                 + "Games use these routes with the checkout style \"Learned\".")
+                 + "Games use these routes with the checkout style \"Learned\"."
+                 + (style == .learned ? "" : " Your checkout style is \"\(style.title)\"."))
         }
     }
 
@@ -122,10 +138,13 @@ struct StrategyView: View {
         let segments = (entry.personal + entry.standard).filter { seen.insert($0).inserted }
         let rates = segments.map { segment in
             let darts = model.darts(at: segment)
-            let rate = percent(model.spread(aiming: segment).hit)
-            return darts == 0 ? "\(segment.label): \(rate) (standard, no darts)" : "\(segment.label): \(rate) of \(darts.formatted()) darts"
+            let estimate = percent(model.spread(aiming: segment).hit)
+            guard darts > 0 else { return "\(segment.label): no darts (standard estimate \(estimate))" }
+            let hits = model.hits(at: segment)
+            let observed = percent(Double(hits) / Double(darts))
+            return "\(segment.label): \(hits) of \(darts.formatted()) hit (\(observed), estimate \(estimate))"
         }
-        var text = "Your hit rates: " + rates.joined(separator: ", ") + "."
+        var text = "Your darts: " + rates.joined(separator: "; ") + "."
         if entry.personalProbability < entry.standardProbability {
             text += " Your route leaves a better finish after a miss."
         }
@@ -139,7 +158,7 @@ struct StrategyView: View {
 
 #Preview {
     NavigationStack {
-        StrategyView(playerID: UUID(), playerName: "Anna")
+        StrategyView(playerID: UUID())
     }
     .modelContainer(PreviewData.container)
     .environment(StatsStore())

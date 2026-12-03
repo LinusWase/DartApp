@@ -66,5 +66,43 @@ import Testing
         #expect(forty?.personal.last == .double(16))
         #expect((forty?.personalProbability ?? 0) > (forty?.standardProbability ?? 1))
         #expect(comparison.entries.allSatisfy { $0.personal != $0.standard })
+        // The shown probabilities are the numbers that decide: each personal route is clearly better.
+        #expect(comparison.entries.allSatisfy {
+            $0.personalProbability >= $0.standardProbability + CheckoutPlanner.probabilityMargin - 1e-9
+        })
+    }
+
+    @Test func bestMustBeClearOfEveryOtherTarget() {
+        // T20: mean 40 with 400 darts (range about 38.0–42.0). T19 at D19 each time: mean 38, no spread.
+        // T18: mean 36 with a wide range up to about 41: it overlaps T20, so no target is clearly best.
+        let t20 = drills(.triple(20), darts: 420, pattern: [.triple(20), .single(20)])
+        let t19 = drills(.triple(19), darts: 120, pattern: [.double(19)])
+        let t18 = drills(.triple(18), darts: 120, pattern: [.triple(18), .triple(18), .miss])
+        let result = ScoringTargets.calculate(playerID: anna, analyses: t20 + t19 + t18)
+        #expect(result.entries.allSatisfy { $0.passesGate })
+        #expect(result.best == nil)
+        #expect(ScoringTargets.calculate(playerID: anna, analyses: t20 + t19).best == .triple(20))
+    }
+
+    @Test func assumedDartsAtTheUsualTarget() {
+        // Two complete scoring visits in X01 (T20 20 1): 6 assumed darts at T20.
+        let config = X01Config(startScore: 501)
+        let input = StatsGameInput(id: UUID(), modeID: X01State.modeID, configData: try! JSONEncoder().encode(config),
+                                   playerIDs: [anna], date: .now,
+                                   darts: [.triple(20), .single(20), .single(1), .triple(20), .single(20), .single(1)])
+        let game = GameAnalysis.analyze(input)!
+        #expect(ScoringTargets.calculate(playerID: anna, analyses: [game]).entries.isEmpty, "No usual target")
+        let result = ScoringTargets.calculate(playerID: anna, analyses: [game], usualTarget: .triple(20))
+        #expect(result.entries.count == 1)
+        let entry = result.entries[0]
+        #expect(entry.target == .triple(20) && entry.darts == 6 && entry.assumedDarts == 6)
+        #expect(abs(entry.mean - 27) < 1e-9)
+        #expect(ScoringTargets.calculate(playerID: anna, analyses: [game], usualTarget: .double(20)).entries.isEmpty,
+                "A double is no scoring target")
+    }
+
+    @Test func noDataGivesNoEntries() {
+        let result = ScoringTargets.calculate(playerID: anna, analyses: [], usualTarget: .triple(20))
+        #expect(result.entries.isEmpty && result.best == nil)
     }
 }

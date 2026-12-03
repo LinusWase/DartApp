@@ -97,6 +97,35 @@ import Testing
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<DartThrow>()) == 0)
     }
 
+    @Test func undoVisitReopensACompletedGame() throws {
+        let model = try start(X01Config(startScore: 60))
+        for dart: Segment in [.single(20), .double(20)] { model.throwDart(dart) }
+        #expect(model.game.status == .completed && model.showsResult)
+        model.undoVisit()
+        #expect(model.dartCount == 0 && model.game.status == .inProgress && model.game.winnerIDs.isEmpty)
+        #expect(model.game.completedAt == nil)
+    }
+
+    @Test func undoVisitOfThreeDartsGivesTheReloadedState() throws {
+        let model = try start(X01Config())
+        for dart: Segment in [.triple(20), .triple(19), .single(5), .single(1), .single(1), .single(1)] { model.throwDart(dart) }
+        model.undoVisit()
+        #expect(model.dartCount == 3 && model.state.currentPlayerIndex == 1)
+        #expect(try reload(model).state == model.state)
+    }
+
+    @Test func undoVisitInCricket() throws {
+        let cricket = try GameSession<CricketState>.start(config: CricketConfig(), playerIDs: players.map(\.id),
+                                                          context: context)
+        for dart: Segment in [.triple(20), .single(20), .miss, .single(19)] { cricket.throwDart(dart) }
+        #expect(cricket.lastVisitDartCount == 1)
+        cricket.undoVisit()
+        #expect(cricket.dartCount == 3 && cricket.state.currentPlayerIndex == 1)
+        #expect(cricket.lastVisitDartCount == 3)
+        cricket.undoVisit()
+        #expect(cricket.dartCount == 0 && cricket.state.currentPlayerIndex == 0)
+    }
+
     @Test func undoVisitStopsAtTheLegStart() throws {
         // A won leg, then 1 dart of the next leg: the visit is only that dart.
         let model = try start(X01Config(startScore: 40, format: MatchFormat(legs: .firstTo(2))))
