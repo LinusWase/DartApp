@@ -186,6 +186,15 @@ import Testing
         _ = try BackupService.read(try Data(contentsOf: url))
     }
 
+    @Test func exportRefusesDataThatIsNotAValidBackup() throws {
+        let store = try Self.makeStore()
+        let dart = try #require(try store.mainContext.fetch(FetchDescriptor<DartThrow>()).first)
+        dart.segmentCode = "X99"
+        #expect(throws: BackupService.ExportError.self) {
+            try BackupService.exportFile(context: store.mainContext, now: .now)
+        }
+    }
+
     /// The CSV export writes 4 files into one folder. The content is tested in DartsCore (`CSVExportTests`).
     @Test func csvExportWritesFourFiles() throws {
         let store = try Self.makeStore()

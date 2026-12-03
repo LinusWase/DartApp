@@ -38,6 +38,16 @@ nonisolated enum BackupService {
         }
     }
 
+    enum ExportError: LocalizedError {
+        case invalid(BackupError)
+
+        var errorDescription: String? {
+            switch self {
+            case .invalid(let error): "The data does not give a valid backup, so the app did not write the file. \(error.description)"
+            }
+        }
+    }
+
     // MARK: - Export
 
     /// Makes a backup of all players, games and darts.
@@ -86,8 +96,17 @@ nonisolated enum BackupService {
     }
 
     /// Writes a backup to a temporary file `darts-backup-YYYY-MM-DD.json` (local date) and returns its URL.
+    /// The export checks the file with the import validator first, so that it never writes a backup that the
+    /// app cannot import.
     static func exportFile(context: ModelContext, now: Date = .now, calendar: Calendar = .current) throws -> URL {
-        let data = try makeBackup(context: context, now: now).encoded()
+        let file = try makeBackup(context: context, now: now)
+        do {
+            try BackupValidator.validate(file)
+        } catch {
+            // The validator has typed throws: `error` is a BackupError.
+            throw ExportError.invalid(error)
+        }
+        let data = try file.encoded()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName(for: now, calendar: calendar))
         try data.write(to: url, options: .atomic)
         return url

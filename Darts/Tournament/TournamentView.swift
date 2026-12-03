@@ -80,6 +80,11 @@ struct TournamentView: View {
     private func nextMatch(_ key: MatchKey, bracket: Bracket, config: TournamentConfig?) -> some View {
         let names = bracket.sides(of: key).compactMap { $0 }.sorted().map { player($0).name }
         let running = game(of: key)?.status == .inProgress
+        // An archived player does not play (the same rule as the rematch).
+        let archived = bracket.sides(of: key).compactMap { $0 }.sorted().compactMap { side -> String? in
+            let id = tournament.playerIDs[side]
+            return players.first { $0.id == id && $0.isArchived }?.name
+        }
         VStack(alignment: .leading, spacing: 10) {
             Text(running ? "Game in Progress" : "Next Game").font(.subheadline).foregroundStyle(.secondary)
             Text(names.joined(separator: " vs ")).font(.title3.weight(.semibold))
@@ -92,7 +97,13 @@ struct TournamentView: View {
                 Text(running ? "Resume Game" : "Start Game").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
+            .disabled(!archived.isEmpty)
             .accessibilityIdentifier("startMatch")
+            if !archived.isEmpty {
+                Text("\(archived.formatted(.list(type: .and))) \(archived.count == 1 ? "is" : "are") archived. "
+                     + "Unarchive in Players to play this game.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 6)
     }

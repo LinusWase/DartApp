@@ -100,9 +100,14 @@ nonisolated enum TournamentService {
     /// Returns the game in progress of the match, if there is one.
     static func startMatch(_ key: MatchKey, of tournament: Tournament, context: ModelContext) throws -> Game {
         let games = games(of: tournament, context: context)
-        if let running = games.first(where: { $0.status == .inProgress && matchKey(of: $0) == key }) {
-            return running
+        let running = games.first { $0.status == .inProgress && matchKey(of: $0) == key }
+        let ids = running?.playerIDs ?? bracket(of: tournament, games: games).sides(of: key).compactMap { $0 }
+            .map { tournament.playerIDs[$0] }
+        if let archived = try context.fetch(FetchDescriptor<Player>(predicate: #Predicate { $0.isArchived }))
+            .first(where: { ids.contains($0.id) }) {
+            throw TournamentError.playerArchived(archived.name)
         }
+        if let running { return running }
         let bracket = bracket(of: tournament, games: games)
         let sides = bracket.sides(of: key).compactMap { $0 }.sorted()
         guard bracket.isPlayable(key), sides.count == 2 else { throw TournamentError.matchNotPlayable }
@@ -144,10 +149,13 @@ nonisolated enum TournamentService {
 
 nonisolated enum TournamentError: LocalizedError {
     case matchNotPlayable
+    /// An archived player does not play (owner decision after Phase 5).
+    case playerArchived(String)
 
     var errorDescription: String? {
         switch self {
         case .matchNotPlayable: "The players of this game are not known yet."
+        case .playerArchived(let name): "\(name) is archived. Unarchive the player in Players to play this game."
         }
     }
 }

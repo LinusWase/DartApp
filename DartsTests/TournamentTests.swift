@@ -60,6 +60,18 @@ import Testing
         #expect(!final.canDeleteFromHistory && !semi.canDeleteFromHistory)
     }
 
+    @Test func archivedPlayerDoesNotPlay() throws {
+        let tournament = try TournamentService.create(name: "Cup", config: config, seeds: players.map(\.id),
+                                                      context: context)
+        let semiKey = MatchKey(round: 0, index: 1)
+        let semi = try TournamentService.startMatch(semiKey, of: tournament, context: context)
+        players[2].isArchived = true
+        // Neither a new game nor the game in progress starts with an archived player.
+        #expect(throws: TournamentError.self) { try TournamentService.startMatch(semiKey, of: tournament, context: context) }
+        players[2].isArchived = false
+        #expect(try TournamentService.startMatch(semiKey, of: tournament, context: context).id == semi.id)
+    }
+
     @Test func deleteKeepsTheCompletedGames() throws {
         let tournament = try TournamentService.create(name: "Cup", config: config, seeds: players.map(\.id),
                                                       context: context)
