@@ -94,25 +94,39 @@ public struct CheckoutProfile: Hashable, Sendable {
 ///   26 points better before a route takes one more setup dart for it.
 /// - A setup single or triple on the scoring number costs `scoringBonus` less (only when it is not 20).
 /// - Double Out with exactly 3 darts left: 50 and 101 keep their standard setups (`DoubleOutChart.threeDartSetups`).
+///
+/// With a `FinishPlanner` (E2, the style "Learned"), the probability model comes first: its route replaces the
+/// standard route only when its value is higher by `probabilityMargin` and the player has
+/// `SegmentModel.minimumDarts` darts at each segment of the route. Else the profile costs decide as before.
 public struct CheckoutPlanner: Hashable, Sendable {
     public let outRule: OutRule
     public let profile: CheckoutProfile?
+    /// The personal finish probability model, only for the style "Learned".
+    public let finish: FinishPlanner?
     /// `[dartsLeft - 1][remaining]`, only with a profile.
     private let tables: [[[Segment]?]]
 
     static let dartCost = 20
     static let margin = 10
     static let scoringBonus = 5
+    /// The value difference (probability, 3 percentage points) before a personal route of the model replaces
+    /// the standard route.
+    public static let probabilityMargin = 0.03
 
-    public init(outRule: OutRule, profile: CheckoutProfile?) {
+    public init(outRule: OutRule, profile: CheckoutProfile?, finish: FinishPlanner? = nil) {
         self.outRule = outRule
         self.profile = profile
+        self.finish = finish
         tables = profile.map { Self.makeTables(outRule: outRule, profile: $0) } ?? []
     }
 
     /// The route to finish `remaining` with at most `dartsLeft` darts, or `nil` if no route exists.
     public func route(remaining: Int, dartsLeft: Int) -> [Segment]? {
         let standard = CheckoutCalculator.route(remaining: remaining, dartsLeft: dartsLeft, outRule: outRule)
+        // The model first; without a clear personal route the profile costs decide as before.
+        if let finish, let personal = personalRoute(finish, remaining: remaining, dartsLeft: dartsLeft, standard: standard) {
+            return personal
+        }
         guard let profile, (1...3).contains(dartsLeft), (1...CheckoutCalculator.maximumScore).contains(remaining),
               !(outRule == .double && dartsLeft == 3 && DoubleOutChart.threeDartSetups[remaining] != nil),
               let personal = tables[dartsLeft - 1][remaining] else { return standard }
@@ -120,6 +134,18 @@ public struct CheckoutPlanner: Hashable, Sendable {
         let personalCost = Self.cost(of: personal, outRule: outRule, profile: profile)
         let standardCost = Self.cost(of: standard, outRule: outRule, profile: profile)
         return personalCost + Self.margin < standardCost ? personal : standard
+    }
+
+    /// The route of the model when it passes the data gate and the margin, else `nil`.
+    /// The standard 3-dart setups of 50 and 101 (Double Out) stay.
+    func personalRoute(_ finish: FinishPlanner, remaining: Int, dartsLeft: Int, standard: [Segment]?) -> [Segment]? {
+        guard !(outRule == .double && dartsLeft == 3 && DoubleOutChart.threeDartSetups[remaining] != nil),
+              let personal = finish.route(remaining: remaining, dartsLeft: dartsLeft), personal != standard,
+              personal.allSatisfy({ finish.model.darts(at: $0) >= SegmentModel.minimumDarts }) else { return nil }
+        guard let standard, let first = standard.first else { return personal }
+        let mine = finish.value(aiming: personal[0], remaining: remaining, dartsLeft: dartsLeft)
+        let theirs = finish.value(aiming: first, remaining: remaining, dartsLeft: dartsLeft)
+        return mine >= theirs + Self.probabilityMargin ? personal : nil
     }
 
     // MARK: - Costs

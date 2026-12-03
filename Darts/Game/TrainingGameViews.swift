@@ -151,7 +151,7 @@ struct CheckoutTrainerGameView: View {
             let request = session.players[0].checkoutProfileRequest
             let analyses = stats.analyses
             let made = await Task.detached(priority: .userInitiated) {
-                request.resolve(analyses: analyses).map { CheckoutPlanner(outRule: outRule, profile: $0) }
+                request.planner(outRule: outRule, analyses: analyses)
             }.value
             guard !Task.isCancelled else { return }
             if state.currentVisit.count == 0 { planner = made } else { pendingPlanner = .some(made) }

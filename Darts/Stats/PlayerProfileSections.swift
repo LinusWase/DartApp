@@ -275,6 +275,13 @@ struct PlayerProfileSections: View {
                     detail: report.records.isEmpty ? "No records yet" : recordsDetail(report.records), value: "")
             }
             .accessibilityIdentifier("profileRecords")
+            NavigationLink {
+                StrategyView(playerID: report.playerID, playerName: playerName)
+            } label: {
+                row(icon: "signpost.right", title: "Strategy",
+                    detail: "Best scoring target and your checkout routes, all time", value: "")
+            }
+            .accessibilityIdentifier("profileStrategy")
         }
     }
 

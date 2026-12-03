@@ -59,7 +59,7 @@ struct X01GameView: View {
             let analyses = stats.analyses
             let made = await Task.detached(priority: .userInitiated) {
                 requests.map { request in
-                    request.resolve(analyses: analyses).map { CheckoutPlanner(outRule: outRule, profile: $0) }
+                    request.planner(outRule: outRule, analyses: analyses)
                 }
             }.value
             guard !Task.isCancelled else { return }

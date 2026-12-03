@@ -57,6 +57,17 @@ nonisolated enum CheckoutProfileRequest: Sendable, Hashable {
         case .chosen(let profile): profile
         }
     }
+
+    /// The checkout planner, or `nil` for the standard routes. "Learned" also gets the personal finish
+    /// probability model (E2), which can replace a standard route.
+    func planner(outRule: OutRule, analyses: [GameAnalysis], now: Date = .now) -> CheckoutPlanner? {
+        let profile = resolve(analyses: analyses, now: now)
+        guard case .learned(let playerID, _) = self else {
+            return profile.map { CheckoutPlanner(outRule: outRule, profile: $0) }
+        }
+        let model = SegmentModel.learned(playerID: playerID, analyses: analyses)
+        return CheckoutPlanner(outRule: outRule, profile: profile, finish: FinishPlanner(outRule: outRule, model: model))
+    }
 }
 
 extension PlayerSnapshot {
