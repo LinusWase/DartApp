@@ -181,6 +181,8 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var shanghai: ShanghaiCounters?
     public var klockan: KlockanCounters?
     public var treben: TrebenCounters?
+    /// The result of a training game (drill, checkout trainer, scoring drill).
+    public var training: TrainingCounters?
     /// The darts with a known or suggested target, in throw order (`TargetLevel`).
     public var targetedDarts: [TargetedDart] = []
     /// The X01 visits of the player in throw order. Empty for other modes.
@@ -250,6 +252,9 @@ public struct GameAnalysis: Hashable, Sendable {
 
     /// The analysis of one player, or `nil` if the player did not play.
     public func player(_ id: UUID) -> PlayerGameAnalysis? { players.first { $0.playerID == id } }
+
+    /// True for a training game (`docs/STATS_DEFINITIONS.md` §1.8).
+    public var isTraining: Bool { TrainingModes.ids.contains(modeID) }
 }
 
 extension GameAnalysis {
@@ -273,6 +278,15 @@ extension GameAnalysis {
         case TrebenState.modeID:
             guard let config = try? decoder.decode(TrebenConfig.self, from: input.configData) else { return nil }
             return analyzeTreben(input, config: config)
+        case DrillState.modeID:
+            guard let config = try? decoder.decode(DrillConfig.self, from: input.configData) else { return nil }
+            return analyzeDrill(input, config: config)
+        case CheckoutTrainerState.modeID:
+            guard let config = try? decoder.decode(CheckoutTrainerConfig.self, from: input.configData) else { return nil }
+            return analyzeCheckoutTrainer(input, config: config)
+        case ScoringDrillState.modeID:
+            guard let config = try? decoder.decode(ScoringDrillConfig.self, from: input.configData) else { return nil }
+            return analyzeScoringDrill(input, config: config)
         default:
             return nil
         }
@@ -568,6 +582,67 @@ extension GameAnalysis {
                 counters.games = 1
                 players[i].treben = counters
             }
+        })
+    }
+
+    // MARK: - Training
+
+    private static func analyzeDrill(_ input: StatsGameInput, config: DrillConfig) -> GameAnalysis? {
+        let mode: TrainingMode = switch config.kind {
+        case .daily: .daily(challengeID: config.challengeID ?? "", day: config.day ?? 0)
+        case .targetPractice: .targetPractice
+        case .threeDart: .threeDart(config.difficulty ?? .easy)
+        }
+        return analyzeCommon(input, config: config, as: DrillState.self, perDart: { players, before, segment, outcome in
+            guard let target = before.target, let known = Target(segment: target) else { return }
+            var counters = players[0].training ?? TrainingCounters(mode: mode)
+            counters.darts += 1
+            counters.score += outcome.points
+            if outcome.points == DrillState.exactHitPoints { counters.exactHits += 1 }
+            players[0].training = counters
+            players[0].targetedDarts.append(TargetedDart(segment: segment, target: known, source: .mode,
+                                                         dartInVisit: outcome.position.dartInVisit))
+        }, finish: { players, _ in
+            if players[0].training == nil { players[0].training = TrainingCounters(mode: mode) }
+        })
+    }
+
+    private static func analyzeCheckoutTrainer(_ input: StatsGameInput, config: CheckoutTrainerConfig) -> GameAnalysis? {
+        let mode = TrainingMode.checkout(difficulty: config.difficulty, dartLimit: config.dartLimit, outRule: config.outRule)
+        return analyzeCommon(input, config: config, as: CheckoutTrainerState.self, perDart: { players, before, segment, outcome in
+            var counters = players[0].training ?? TrainingCounters(mode: mode)
+            counters.darts += 1
+            players[0].training = counters
+            // The same targets as X01 (§1.4): the finishing double at a one-dart finish, unless the screen
+            // showed another dart; else the shown dart.
+            let remaining = before.remaining
+            let stored = input.suggestedTargets?[before.dartCount]
+            let double: Segment? = config.outRule == .straight ? nil
+                : remaining == 50 ? .bull : (remaining <= 40 && remaining % 2 == 0 ? .double(remaining / 2) : nil)
+            if let double, stored == nil || stored == double {
+                players[0].targetedDarts.append(TargetedDart(segment: segment, target: Target(segment: double)!,
+                                                             source: .oneDartFinish, dartInVisit: outcome.position.dartInVisit))
+            } else if let stored, let target = Target(segment: stored) {
+                players[0].targetedDarts.append(TargetedDart(segment: segment, target: target, source: .shownRoute,
+                                                             dartInVisit: outcome.position.dartInVisit))
+            }
+        }, finish: { players, state in
+            var counters = players[0].training ?? TrainingCounters(mode: mode)
+            counters.attempts = state.attempts
+            counters.score = state.finishedCount
+            players[0].training = counters
+        })
+    }
+
+    private static func analyzeScoringDrill(_ input: StatsGameInput, config: ScoringDrillConfig) -> GameAnalysis? {
+        let mode = TrainingMode.scoring(targetAverage: config.targetAverage)
+        return analyzeCommon(input, config: config, as: ScoringDrillState.self, perDart: { players, _, _, outcome in
+            var counters = players[0].training ?? TrainingCounters(mode: mode)
+            counters.darts += 1
+            counters.score += outcome.points
+            players[0].training = counters
+        }, finish: { players, _ in
+            if players[0].training == nil { players[0].training = TrainingCounters(mode: mode) }
         })
     }
 }

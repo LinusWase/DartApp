@@ -8,7 +8,7 @@ public struct PlayerProfileReport: Sendable {
     /// The date ranges of the period (`nil` for all time) and of the previous period.
     public var range: Range<Date>?
     public var previousRange: Range<Date>?
-    /// Completed games of the player in the period, all modes.
+    /// Completed games of the player in the period, all modes, without training (§1.8).
     public var games: Int
     /// The X01 statistics of the period ("X01 combined"). Legacy only for all time with the switch on.
     public var x01: PlayerStats
@@ -76,7 +76,7 @@ public struct PlayerProfileReport: Sendable {
 
         return PlayerProfileReport(
             playerID: playerID, period: period, range: ranges.current, previousRange: ranges.previous,
-            games: periodGames.count, x01: x01, previousX01: previous,
+            games: periodGames.filter { !$0.isTraining }.count, x01: x01, previousX01: previous,
             averageTrend: trend(\.threeDartAverage), checkoutTrend: checkoutTrend,
             doubleTrend: trend(\.doublePercentage),
             consistency: Consistency(visits: x01Games.compactMap { $0.player(playerID) }.flatMap(\.x01Visits)),

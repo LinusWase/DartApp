@@ -32,9 +32,13 @@ public struct PlayerStats: Hashable, Sendable {
         self.playerID = playerID
     }
 
+    /// Adds a game. A training game adds only the darts, the visits and the segment counts: it is no game
+    /// played and no win (`docs/STATS_DEFINITIONS.md` §1.8).
     mutating func add(_ game: PlayerGameAnalysis) {
-        gamesPlayed += 1
-        if game.isWinner { wins += 1 }
+        if game.training == nil {
+            gamesPlayed += 1
+            if game.isWinner { wins += 1 }
+        }
         darts += game.darts
         visits += game.visits.count
         for i in segmentCounts.indices { segmentCounts[i] += game.segmentCounts[i] }

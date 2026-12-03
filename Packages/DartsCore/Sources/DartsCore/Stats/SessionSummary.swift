@@ -6,8 +6,10 @@ public struct SessionSummary: Hashable, Sendable {
     public var playerID: UUID
     /// The start of the day.
     public var day: Date
-    /// Completed games of the player on the day, all modes.
+    /// Completed games of the player on the day, all modes, without training (§1.8).
     public var games: Int
+    /// Completed training games of the player on the day.
+    public var trainingGames: Int = 0
     /// The X01 statistics of the day ("X01 combined", no legacy).
     public var x01: PlayerStats
     /// The records that the games of the day set, in date order.
@@ -29,7 +31,9 @@ public struct SessionSummary: Hashable, Sendable {
             let filter = StatsFilter(gameType: .x01Combined, period: range, playerIDs: [id])
             let records = PersonalRecords.detect(playerID: id, analyses: analyses, calendar: calendar).events
                 .filter { range.contains($0.date) }
-            return SessionSummary(playerID: id, day: start, games: ofDay.filter { $0.player(id) != nil }.count,
+            let played = ofDay.filter { $0.player(id) != nil }
+            return SessionSummary(playerID: id, day: start, games: played.filter { !$0.isTraining }.count,
+                                  trainingGames: played.filter(\.isTraining).count,
                                   x01: StatsEngine.playerStats(ofDay, filter: filter)[0], records: records,
                                   insights: Insights.session(playerID: id, day: start, analyses: analyses,
                                                              calendar: calendar))
