@@ -120,6 +120,7 @@ struct CheckoutTrainerGameView: View {
     var body: some View {
         GameScreen(session: session, title: session.config.summary, progress: progressText,
                    bustText: { _ in "back to \(state.remaining)" }, persistentMessage: attemptMessage,
+                   persistentStyle: state.attempts.last?.finished == false ? .bust : .info,
                    onClose: onClose) {
             CheckoutTrainerBoard(state: state)
         } accessory: {
@@ -516,4 +517,12 @@ nonisolated enum TrainingText {
     let state = ScoringDrillState.replay(config: ScoringDrillConfig(targetAverage: 55), playerCount: 1,
                                          darts: [.triple(20), .single(20), .single(5)])
     ScoringDrillBoard(state: state)
+}
+
+#Preview("Result") {
+    TrainingResultView(title: "Session Complete", subtitle: "Beat Your Average · 10 visits", player: PreviewData.snapshots(1)[0],
+                       value: "57.3", unit: "average", best: "Best 61.0", success: true, onUndo: {}, onDone: {}) {
+        LabeledContent("Target", value: "55.0")
+        LabeledContent("Darts", value: "30")
+    }
 }

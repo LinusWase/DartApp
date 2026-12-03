@@ -13,6 +13,8 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
     var bustText: ((Int) -> String)?
     /// A message that stays until the state changes, for example "Leg to Anna · 81 checkout".
     var persistentMessage: String?
+    /// The style of `persistentMessage`, for example `.bust` for a number that the player did not finish.
+    var persistentStyle: GameMessage.Style = .info
     let onClose: () -> Void
     @ViewBuilder let board: () -> Board
     /// The view above the input pad, for example the checkout banner.
@@ -44,7 +46,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
                     .frame(maxHeight: .infinity)
                     // The message floats over the bottom of the board, so that nothing moves.
                     .overlay(alignment: .bottom) {
-                        if let shown = message ?? persistentMessage.map({ GameMessage(id: -1, text: $0, style: .info) }) {
+                        if let shown = message ?? persistentMessage.map({ GameMessage(id: -1, text: $0, style: persistentStyle) }) {
                             GameMessageView(message: shown)
                                 .padding(.horizontal, 12)
                                 .padding(.bottom, 6)
@@ -76,6 +78,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             return switch new.kind {
             case .dart, .undo: .impact(weight: .light)
             case .bust, .lifeLost, .knockedOut: .error
+            case .attemptFailed: .warning
             case .legWon, .setWon, .playerFinished, .placed, .matchWon: .success
             }
         }
@@ -147,8 +150,8 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             return GameMessage(id: id, text: "\(thrower) loses a life · Next: \(next)", style: .lifeLost)
         case .knockedOut:
             return GameMessage(id: id, text: "\(thrower) is out · Next: \(next)", style: .lifeLost)
-        case .legWon, .setWon, .placed, .matchWon:
-            // The leg-won message and the result screen show these.
+        case .legWon, .setWon, .placed, .matchWon, .attemptFailed:
+            // The leg-won message, the persistent message of the training screen and the result screen show these.
             return nil
         }
     }
@@ -163,6 +166,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         case .bust: "Bust. " + (bustDetail.map { "\($0). " } ?? "") + "\(next) to throw."
         case .lifeLost: "\(thrower) loses a life. \(next) to throw."
         case .knockedOut: "\(thrower) is out. \(next) to throw."
+        case .attemptFailed: "Not finished. Next number."
         case .legWon: isTraining ? "Finished. Next number." : "Leg won. \(next) starts the next leg."
         case .setWon: "Set won. \(next) starts the next set."
         case .matchWon: isTraining ? "Training complete." : session.state.winnerIndices.count > 1

@@ -14,6 +14,8 @@ public enum GameEvent: Hashable, Sendable {
     case lifeLost
     /// The player lost the last life and is out of the game (Treben).
     case knockedOut
+    /// The attempt at a number ended without a finish: the dart limit is used (checkout trainer).
+    case attemptFailed
     /// The dart decided 1st place. `winnerIndices` of the state has the winners.
     /// With 3 or more players, the others can play on for the next places.
     case gameWon

@@ -115,17 +115,23 @@ public enum TargetPractice {
         DrillConfig(kind: .targetPractice, targets: [target], dartsPerTarget: specificDarts)
     }
 
+    /// A weak target and the accuracy that makes it weak, for the setup screen (rate and n).
+    public struct WeakTarget: Hashable, Sendable {
+        public var segment: Segment
+        public var accuracy: Proportion
+    }
+
     /// The weak targets of a player: the weak doubles of `HC-DBL` (S, then K), then the worse target of
     /// `A2-NUMBER` and `A2-RING`. At most `maximumWeakTargets`, without repeats. Empty without clear weaknesses.
-    public static func weakTargets(zones: HotColdZones, aiming: AimingAdvice) -> [Segment] {
-        var result: [Segment] = []
-        func add(_ label: String) {
-            guard let segment = Segment(label: label), !result.contains(segment) else { return }
-            result.append(segment)
+    public static func weakTargets(zones: HotColdZones, aiming: AimingAdvice) -> [WeakTarget] {
+        var result: [WeakTarget] = []
+        func add(_ label: String, _ accuracy: Proportion) {
+            guard let segment = Segment(label: label), !result.contains(where: { $0.segment == segment }) else { return }
+            result.append(WeakTarget(segment: segment, accuracy: accuracy))
         }
-        for zone in zones.doubles + zones.knownDoubles where zone.kind == .weak { add(zone.label) }
-        if let numbers = aiming.numbers { add(numbers.worse) }
-        if let rings = aiming.rings { add(rings.worse) }
+        for zone in zones.doubles + zones.knownDoubles where zone.kind == .weak { add(zone.label, zone.proportion) }
+        if let numbers = aiming.numbers { add(numbers.worse, numbers.worseAccuracy) }
+        if let rings = aiming.rings { add(rings.worse, rings.worseAccuracy) }
         return Array(result.prefix(maximumWeakTargets))
     }
 

@@ -57,7 +57,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | Key | Type | Description |
 |---|---|---|
 | `id` | UUID string | The unique ID of the game. |
-| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan` or `treben`. |
+| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
 | `config` | object | The configuration of the mode. See the configuration sections. |
 | `playerIDs` | array of UUID strings | 1 to 8 different players, in throw order. Each ID must be in `players`. |
 | `status` | string | `inProgress` or `completed`. |
@@ -81,7 +81,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `dartInVisit` | integer | The dart in the visit: 0, 1 or 2. |
 | `segment` | string | The segment code. See "Segment codes". |
 | `timestamp` | date | The time when the dart was entered. |
-| `suggestedTarget` | string or absent | X01 only: the next dart of the checkout route that the game screen showed before this dart, as a segment code that scores. Absent when no route showed, and for darts from before the feature. |
+| `suggestedTarget` | string or absent | X01 and the checkout trainer only: the next dart of the checkout route that the game screen showed before this dart, as a segment code that scores. Absent when no route showed, and for darts from before the feature. |
 
 ## Segment codes
 
@@ -131,6 +131,37 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 |---|---|---|
 | `lives` | integer | 1 to 9. The lives of each player at the start. |
 | `equalIsEnoughFrom100` | boolean | True if an equal score keeps the life when the score to beat is 100 or more (Swedish rules). |
+
+## Drill configuration
+
+A drill is the daily challenge, target practice or the three-dart challenge. The player throws `dartsPerTarget` darts at each target, in sequence.
+
+| Key | Type | Description |
+|---|---|---|
+| `kind` | string | `daily`, `targetPractice` or `threeDart`. |
+| `targets` | array of strings | 1 to 60 segment codes that score (not `M` or `BO`). |
+| `dartsPerTarget` | integer | 1 to 30. All targets together have at most 90 darts. |
+| `challengeID` | string or absent | The daily challenge: `doubles`, `triples`, `bull`, `clock-doubles`, `big-three` or `mixed`. |
+| `day` | integer or absent | The day of the daily challenge, as year × 10000 + month × 100 + day (for example `20261203`). |
+| `difficulty` | string or absent | The three-dart challenge: `easy`, `medium` or `hard`. |
+
+## Checkout trainer configuration
+
+Each number is an X01 leg with the out rule. The attempt ends at the finish or at the dart limit. The darts of number N have `legIndex` N − 1 (from 0), and `visitIndex` counts the visits of that number.
+
+| Key | Type | Description |
+|---|---|---|
+| `numbers` | array of integers | 1 to 30 numbers. Each number must be 2 or more and must be possible to finish with the dart limit and the out rule. |
+| `dartLimit` | integer | 1 to 30 darts for each number. The app uses 3, 6 or 9. |
+| `outRule` | string | `straight`, `double` or `master`. |
+| `difficulty` | string or absent | `easy`, `medium` or `hard`. Absent for "My Weakest Range". |
+
+## Scoring drill configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `visits` | integer | 3 to 30 visits. |
+| `targetAverage` | number | 1 to 180. The 3-dart average to beat. |
 
 ## Validation
 

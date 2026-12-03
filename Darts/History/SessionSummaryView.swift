@@ -77,6 +77,9 @@ struct PlayerSessionSection: View {
         Section {
             let stats = summary.x01
             LabeledContent("Games", value: summary.games.formatted())
+            if summary.trainingGames > 0 {
+                LabeledContent("Training", value: summary.trainingGames.formatted())
+            }
             if stats.x01.darts > 0 {
                 LabeledContent("3-Dart Average", value: stats.threeDartAverage.map {
                     AdviceText.decimal($0) + " · \(stats.x01.darts.formatted()) darts"

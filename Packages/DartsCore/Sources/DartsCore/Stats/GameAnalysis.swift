@@ -382,12 +382,7 @@ extension GameAnalysis {
                 }
                 if canFinish {
                     counters.finishDarts += 1
-                    let target: Segment? = remaining == 50 ? .bull
-                        : (remaining <= 40 && remaining % 2 == 0 ? .double(remaining / 2) : nil)
-                    // The player aims at the finishing double, unless the screen showed another dart
-                    // (for example 10 D20 from 50 with 3 darts): then the shown dart is the target, and the
-                    // dart is no attempt at the double (owner decision 2026-12-02).
-                    if let target, stored == nil || stored == target {
+                    if let target = finishingDouble(remaining: remaining, stored: stored) {
                         let index = target == .bull ? 25 : remaining / 2
                         counters.doubleAttempts[index] += 1
                         if segment == target { counters.doubleHits[index] += 1 }
@@ -427,7 +422,7 @@ extension GameAnalysis {
                 first9Pending = [] // A busted visit scores 0, also in the first 9 darts.
             case .legWon, .setWon, .gameWon, .placed:
                 visitEnded = true
-            case .scored, .playerFinished, .lifeLost, .knockedOut:
+            case .scored, .playerFinished, .lifeLost, .knockedOut, .attemptFailed:
                 visitEnded = position.dartInVisit == 2
             }
             if visitEnded, var visit = openVisit {
@@ -585,6 +580,16 @@ extension GameAnalysis {
         })
     }
 
+    /// The target of a dart at a one-dart finish with a double (§1.4): the finishing double (D1–D20, or the
+    /// bull at 50), unless the screen showed another dart (for example 10 D20 from 50 with 3 darts). Then the
+    /// shown dart is the target, and the dart is no attempt at the double (owner decision 2026-12-02).
+    static func finishingDouble(remaining: Int, stored: Segment?) -> Segment? {
+        let target: Segment? = remaining == 50 ? .bull
+            : (remaining <= 40 && remaining % 2 == 0 && remaining >= 2 ? .double(remaining / 2) : nil)
+        guard let target, stored == nil || stored == target else { return nil }
+        return target
+    }
+
     // MARK: - Training
 
     private static func analyzeDrill(_ input: StatsGameInput, config: DrillConfig) -> GameAnalysis? {
@@ -615,11 +620,8 @@ extension GameAnalysis {
             players[0].training = counters
             // The same targets as X01 (§1.4): the finishing double at a one-dart finish, unless the screen
             // showed another dart; else the shown dart.
-            let remaining = before.remaining
             let stored = input.suggestedTargets?[before.dartCount]
-            let double: Segment? = config.outRule == .straight ? nil
-                : remaining == 50 ? .bull : (remaining <= 40 && remaining % 2 == 0 ? .double(remaining / 2) : nil)
-            if let double, stored == nil || stored == double {
+            if config.outRule != .straight, let double = finishingDouble(remaining: before.remaining, stored: stored) {
                 players[0].targetedDarts.append(TargetedDart(segment: segment, target: Target(segment: double)!,
                                                              source: .oneDartFinish, dartInVisit: outcome.position.dartInVisit))
             } else if let stored, let target = Target(segment: stored) {

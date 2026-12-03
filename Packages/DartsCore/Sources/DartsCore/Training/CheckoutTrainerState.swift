@@ -106,12 +106,19 @@ public struct CheckoutTrainerState: DartGame {
                             dartInVisit: p.dartInVisit)
     }
 
-    /// The checkout route for the rest of the visit, or `nil` if the darts left of the visit or of the limit
-    /// cannot finish. `planner` gives personal routes (`CheckoutPlanner`).
+    /// The checkout route for the rest of the visit, or `nil` if the darts left of the visit and of the limit
+    /// cannot finish. `planner` gives personal routes (`CheckoutPlanner`). The route of the X01 leg stays stable
+    /// in a visit. When the limit has fewer darts than the visit, the route is planned for the darts of the limit.
     public func checkoutRoute(planner: CheckoutPlanner? = nil) -> [Segment]? {
-        guard !isOver, let route = leg.checkoutRoute(forPlayer: 0, planner: planner), route.count <= dartsLeft
-        else { return nil }
-        return route
+        guard !isOver else { return nil }
+        let darts = min(3 - leg.currentVisit.count, dartsLeft)
+        if darts == 3 - leg.currentVisit.count {
+            // The limit does not cut the visit: the stable route of the X01 leg.
+            return leg.checkoutRoute(forPlayer: 0, planner: planner)
+        }
+        let planner = planner.flatMap { $0.outRule == config.outRule ? $0 : nil }
+        return planner?.route(remaining: remaining, dartsLeft: darts)
+            ?? CheckoutCalculator.route(remaining: remaining, dartsLeft: darts, outRule: config.outRule)
     }
 
     @discardableResult
@@ -130,8 +137,7 @@ public struct CheckoutTrainerState: DartGame {
                 return GameDartOutcome(position: position, points: outcome.points, event: .gameWon)
             }
             leg = Self.leg(for: config.numbers[numberIndex], outRule: config.outRule)
-            return GameDartOutcome(position: position, points: outcome.points,
-                                   event: finished ? .legWon : outcome.event == .bust ? .bust : .scored)
+            return GameDartOutcome(position: position, points: outcome.points, event: finished ? .legWon : .attemptFailed)
         }
         if leg.currentVisit.count == 0 { lastVisit = leg.players[0].lastVisit }
         return GameDartOutcome(position: position, points: outcome.points, event: outcome.event == .bust ? .bust : .scored)
@@ -152,7 +158,9 @@ public enum CheckoutTrainer {
     /// True if a player can finish `number` within `dartLimit` darts under `outRule`. With 3 darts or fewer,
     /// a route must exist. With more darts, all numbers from the lowest finish to 170 are possible.
     public static func isFinishable(_ number: Int, dartLimit: Int, outRule: OutRule) -> Bool {
-        guard (1...CheckoutCalculator.maximumFinish).contains(number), dartLimit >= 1 else { return false }
+        // Each number is an X01 leg, so it needs a valid X01 start score (2 or more).
+        guard number >= X01Config.startScoreRange.lowerBound, number <= CheckoutCalculator.maximumFinish, dartLimit >= 1
+        else { return false }
         if CheckoutCalculator.route(remaining: number, dartsLeft: min(dartLimit, 3), outRule: outRule) != nil { return true }
         // More than 3 darts: score down to a finish. Double Out and Master Out need at least 2.
         return dartLimit > 3 && (outRule == .straight || number >= 2)

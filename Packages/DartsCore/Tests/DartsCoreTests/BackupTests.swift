@@ -208,3 +208,74 @@ func makeBackupGame(config: X01Config, playerIDs: [UUID], darts segments: [Segme
         #expect(log[1].playerIndex == 1)
     }
 }
+
+/// Makes a valid backup game of any mode from a dart log, with the positions from the engine.
+func makeBackupGame<G: DartGame>(_ type: G.Type, config: G.Config, playerIDs: [UUID], darts segments: [Segment],
+                                 suggestions: [String?] = []) throws -> BackupGame {
+    var state = G(config: config, playerCount: playerIDs.count)
+    var darts: [BackupDart] = []
+    for (index, segment) in segments.enumerated() {
+        let outcome = state.play(segment)
+        let p = try #require(outcome).position
+        var dart = BackupDart(id: UUID(), playerID: playerIDs[p.playerIndex], sequence: index, setIndex: p.setIndex,
+                              legIndex: p.legIndex, visitIndex: p.visitIndex, dartInVisit: p.dartInVisit,
+                              segment: segment.code, timestamp: Date(timeIntervalSinceReferenceDate: 800_000_000 + Double(index)))
+        dart.suggestedTarget = index < suggestions.count ? suggestions[index] : nil
+        darts.append(dart)
+    }
+    let configJSON = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(config))
+    return BackupGame(id: UUID(), mode: G.modeID, config: configJSON, playerIDs: playerIDs,
+                      status: state.isFinished ? "completed" : "inProgress",
+                      createdAt: Date(timeIntervalSinceReferenceDate: 799_999_999), updatedAt: .now,
+                      completedAt: state.isFinished ? .now : nil,
+                      winnerIDs: state.winnerIndices.map { playerIDs[$0] }, isImported: false, darts: darts)
+}
+
+@Suite struct TrainingBackupTests {
+    let player = BackupPlayer(id: UUID(), name: "Sara", colorName: "blue", emoji: nil, createdAt: .now, isArchived: false)
+
+    func roundTrip(_ game: BackupGame) throws {
+        let backup = BackupFile(exportedAt: Date(timeIntervalSinceReferenceDate: 812_345_678), appVersion: "1.0 (1)",
+                                players: [player], games: [game])
+        try BackupValidator.validate(backup)
+        let decoded = try BackupFile.decode(try backup.encoded())
+        #expect(decoded == backup)
+        try BackupValidator.validate(decoded)
+    }
+
+    @Test func drillGames() throws {
+        let daily = DailyChallenge.config(forDay: 20261203)
+        let darts = (0..<daily.totalDarts).map { _ in Segment.double(20) }
+        let completed = try makeBackupGame(DrillState.self, config: daily, playerIDs: [player.id], darts: darts)
+        #expect(completed.status == "completed" && completed.winnerIDs == [player.id])
+        try roundTrip(completed)
+        try roundTrip(try makeBackupGame(DrillState.self, config: ThreeDartChallenge.config(.hard, seed: 7),
+                                         playerIDs: [player.id], darts: [.triple(20), .miss]))
+    }
+
+    @Test func checkoutTrainerGameThatEndsOnTheLimitInAVisit() throws {
+        // Limit 6: 40 busts after 1 dart (T20 from 40), then 3 misses and 2 misses use the limit
+        // in the middle of a visit. Then T15 S20 D8 finishes 81.
+        let config = CheckoutTrainerConfig(numbers: [40, 81], dartLimit: 6)
+        let darts: [Segment] = [.triple(20), .miss, .miss, .miss, .miss, .miss, .triple(15), .single(20), .double(8)]
+        let game = try makeBackupGame(CheckoutTrainerState.self, config: config, playerIDs: [player.id], darts: darts,
+                                      suggestions: [nil, "D20", "D20", "D20", "D20", "D20", "T15", "S20", "D8"])
+        #expect(game.status == "completed")
+        #expect(game.darts[5].dartInVisit == 1, "The limit ends the attempt after the 2nd dart of a visit")
+        #expect(game.darts[6].legIndex == 1 && game.darts[6].dartInVisit == 0, "The next number starts a new visit")
+        try roundTrip(game)
+
+        var wrong = game
+        wrong.darts[6].legIndex = 0
+        let backup = BackupFile(exportedAt: .now, appVersion: "1.0 (1)", players: [player], games: [wrong])
+        #expect(throws: BackupError.self) { try BackupValidator.validate(backup) }
+    }
+
+    @Test func scoringDrillGame() throws {
+        let config = ScoringDrillConfig(visits: 3, targetAverage: 60)
+        let darts = Array(repeating: Segment.single(20), count: 9)
+        let game = try makeBackupGame(ScoringDrillState.self, config: config, playerIDs: [player.id], darts: darts)
+        #expect(game.status == "completed")
+        try roundTrip(game)
+    }
+}

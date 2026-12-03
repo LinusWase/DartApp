@@ -194,12 +194,15 @@ private struct RematchRow: View {
     /// The players in the new throw order.
     let players: [PlayerSnapshot]
 
+    /// The title of the game that starts: a daily challenge again is the challenge of today.
+    private var title: String { ActiveGame.againConfig(of: game)?.summary ?? game.summaryTitle }
+
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "arrow.clockwise.circle.fill").font(.title).foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(game.summaryTitle).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                Text(title).font(.headline).foregroundStyle(.primary).lineLimit(1)
                 Text(players.map(\.name).formatted(.list(type: .and)))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 if let first = players.first, players.count > 1 {
@@ -210,7 +213,7 @@ private struct RematchRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel((game.mode?.isTraining == true ? "Again, " : "Rematch, ") + "\(game.summaryTitle), "
+        .accessibilityLabel((game.mode?.isTraining == true ? "Again, " : "Rematch, ") + "\(title), "
                             + players.map(\.name).formatted(.list(type: .and)))
     }
 }

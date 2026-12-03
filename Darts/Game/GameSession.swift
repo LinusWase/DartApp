@@ -7,7 +7,7 @@ import SwiftUI
 /// A haptic or visual signal for one change in a game. `id` changes each time, so that
 /// the same kind twice in a row also triggers.
 struct GameFeedback: Equatable {
-    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, lifeLost, knockedOut, matchWon, placed, undo }
+    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, lifeLost, knockedOut, attemptFailed, matchWon, placed, undo }
     var id = 0
     var kind = Kind.dart
     /// The player who threw the dart (for undo: the player of the removed dart).
@@ -202,6 +202,7 @@ final class GameSession<State: DartGame>: Identifiable {
         case .playerFinished: .playerFinished
         case .lifeLost: .lifeLost
         case .knockedOut: .knockedOut
+        case .attemptFailed: .attemptFailed
         case .gameWon: .matchWon
         case .placed: .placed
         }
@@ -240,11 +241,7 @@ enum ActiveGame: Identifiable {
         let ids = game.playerIDs
         guard playersAreActive(ids, context: context) else { throw GameDataError.playersNotActive }
         let rotated = Array(ids.dropFirst()) + Array(ids.prefix(1))
-        var configData = game.configData
-        // A daily challenge again is always the challenge of today, so that the result counts for today.
-        if game.mode == .drill, let config = try? game.decodedConfig() as DrillConfig, config.kind == .daily {
-            configData = try JSONEncoder().encode(DailyChallenge.config(forDay: DailyChallenge.dayKey(for: .now)))
-        }
+        let configData = try againConfig(of: game).map { try JSONEncoder().encode($0) } ?? game.configData
         let new = Game(modeRaw: game.modeRaw, configData: configData, playerIDs: rotated,
                        statusRaw: GameStatus.inProgress.rawValue)
         context.insert(new)
@@ -255,6 +252,18 @@ enum ActiveGame: Identifiable {
             throw error
         }
         return try ActiveGame(game: new, context: context)
+    }
+
+    /// The new drill configuration of a rematch, or `nil` to use the same configuration.
+    /// A daily challenge again is the challenge of today, so that the result counts for today.
+    /// A three-dart challenge again has a new random order of the targets.
+    static func againConfig(of game: Game, now: Date = .now) -> DrillConfig? {
+        guard game.mode == .drill, let config = try? game.decodedConfig() as DrillConfig else { return nil }
+        switch config.kind {
+        case .daily: return DailyChallenge.config(forDay: DailyChallenge.dayKey(for: now))
+        case .threeDart: return config.difficulty.map { ThreeDartChallenge.config($0, seed: .random(in: .min ... .max)) }
+        case .targetPractice: return nil
+        }
     }
 
     /// True if each player exists and is not archived.

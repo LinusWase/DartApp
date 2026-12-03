@@ -120,7 +120,7 @@ struct StatsDashboard: View {
                 ContentUnavailableView("No Players Selected", systemImage: "person.2",
                                        description: Text("Choose one or more players."))
             }
-        } else if report.players.allSatisfy({ $0.gamesPlayed == 0 }) {
+        } else if report.players.allSatisfy({ $0.gamesPlayed == 0 && $0.darts == 0 }) {
             Section {
                 ContentUnavailableView {
                     Label("No Games", systemImage: "chart.bar")

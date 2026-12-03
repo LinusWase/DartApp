@@ -118,10 +118,10 @@ final class StatsStore {
             for game in try context.fetch(descriptor) {
                 delta.versions[game.id] = game.updatedAt
                 // Read each dart's values one time, then sort plain values (property reads are slow).
-                // Only X01 darts have stored suggestions, so other modes do not read that property.
+                // Only X01 and checkout trainer darts have stored suggestions, so other modes do not read that property.
                 let modeID = game.modeRaw
-                let isX01 = modeID == X01State.modeID
-                let darts = game.darts.map { ($0.sequence, $0.segmentCode, isX01 ? $0.suggestedTargetCode : nil) }
+                let hasSuggestions = modeID == X01State.modeID || modeID == CheckoutTrainerState.modeID
+                let darts = game.darts.map { ($0.sequence, $0.segmentCode, hasSuggestions ? $0.suggestedTargetCode : nil) }
                     .sorted { $0.0 < $1.0 }
                 let segments = darts.compactMap { Segment(code: $0.1) }
                 guard segments.count == darts.count else { continue }

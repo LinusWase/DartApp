@@ -64,8 +64,9 @@ final class TrainingOverviewModel {
 
     func update(analyses: [GameAnalysis], key: Key) {
         guard key != self.key else { return }
+        // A new version of the same player keeps the old values until the new values are ready.
+        if key.playerID != self.key?.playerID { overview = nil }
         self.key = key
-        overview = nil
         task?.cancel()
         task = Task {
             let result = await Task.detached(priority: .userInitiated) {
@@ -254,7 +255,10 @@ struct TargetPracticeSetupView: View {
                             Text("No clear weak targets yet. Play more X01 finishes or drills, or choose Random.")
                                 .foregroundStyle(.secondary)
                         } else {
-                            LabeledContent("Targets", value: overview.weakTargets.map(\.label).joined(separator: " · "))
+                            ForEach(overview.weakTargets, id: \.segment) { target in
+                                LabeledContent(target.segment.label, value: TrainingText.rate(
+                                    target.accuracy.successes, of: target.accuracy.attempts))
+                            }
                         }
                     } else {
                         OverviewRow(title: "Targets", value: nil)
@@ -267,7 +271,7 @@ struct TargetPracticeSetupView: View {
                         Text("Mixed").tag(TargetPractice.Ring.mixed.rawValue)
                     }
                 case .specific:
-                    Picker("Ring", selection: $specificRing) {
+                    Picker("Ring", selection: $specificRing.animation()) {
                         Text("Single").tag(Ring.single)
                         Text("Double").tag(Ring.double)
                         Text("Treble").tag(Ring.triple)
@@ -287,12 +291,16 @@ struct TargetPracticeSetupView: View {
                 })
             }
         }
+        // There is no treble bull: go back to 20.
+        .onChange(of: specificRing, initial: true) { _, ring in
+            if ring == .triple, specificNumber == 25 { specificNumber = 20 }
+        }
     }
 
     private var footer: String {
         switch kind {
         case .weaknesses:
-            "Your weak doubles and your weakest numbers and rings from all games, \(TargetPractice.weakDartsPerTarget) darts each."
+            "Your weak doubles and your weakest numbers and rings from all games, with your hit rate. \(TargetPractice.weakDartsPerTarget) darts each."
         case .random:
             "\(TargetPractice.randomTargetCount) random targets, \(TargetPractice.randomDartsPerTarget) darts each."
         case .specific:
@@ -314,7 +322,7 @@ struct TargetPracticeSetupView: View {
         switch kind {
         case .weaknesses:
             guard let targets = overview?.weakTargets, !targets.isEmpty else { return nil }
-            return TargetPractice.weaknesses(targets)
+            return TargetPractice.weaknesses(targets.map(\.segment))
         case .random:
             return TargetPractice.random(TargetPractice.Ring(rawValue: randomRing) ?? .doubles, seed: .random(in: .min ... .max))
         case .specific:
@@ -362,7 +370,13 @@ struct CheckoutTrainerSetupView: View {
                 }
                 if level == "weakest" {
                     OverviewRow(title: "Weakest range", value: overview.map { overview in
-                        overview.weakestRange.map { "\($0.lowerBound)–\($0.upperBound)" } ?? "Not enough data yet"
+                        guard let range = overview.weakestRange else {
+                            return "Not enough data yet (\(overview.largestRangeSample)/\(Gate.checkoutRange.minimum))"
+                        }
+                        let rate = overview.weakestRangeConversion.map {
+                            " · " + TrainingText.rate($0.successes, of: $0.attempts)
+                        } ?? ""
+                        return "\(range.lowerBound)–\(range.upperBound)" + rate
                     })
                 }
                 Picker("Dart Limit", selection: $dartLimit) {
@@ -418,16 +432,17 @@ struct BeatAverageSetupView: View {
     let onStart: (ScoringDrillConfig, UUID) -> Void
 
     @AppStorage(SettingsKeys.setup(ScoringDrillState.modeID, "visits")) private var visits = ScoringDrillConfig.defaultVisits
-    /// The target that the player entered, or `nil` to use the suggestion.
-    @State private var entered: Double?
+    /// The text that the player entered, or `nil` to use the suggestion.
+    @State private var entered: String?
 
     var body: some View {
         TrainingSetupForm(route: .beatAverage, summary: summary, onStart: start) { overview in
             Section {
                 Stepper("\(visits) visits", value: $visits, in: ScoringDrillConfig.visitRange)
                 LabeledContent("Target Average") {
-                    TextField("Average", value: Binding { target(overview) } set: { entered = $0 },
-                              format: .number.precision(.fractionLength(1)))
+                    TextField("Average", text: Binding {
+                        entered ?? overview?.suggestedTarget.map(TrainingText.decimal) ?? ""
+                    } set: { entered = $0 })
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
@@ -437,7 +452,12 @@ struct BeatAverageSetupView: View {
                     Button("Use the Suggested Target") { entered = nil }
                 }
             } footer: {
-                Text(footer(overview))
+                if entered != nil, target(overview) == nil {
+                    Text("Enter an average from \(Self.format(ScoringDrillConfig.targetRange.lowerBound)) to \(Self.format(ScoringDrillConfig.targetRange.upperBound)).")
+                        .foregroundStyle(.red)
+                } else {
+                    Text(footer(overview))
+                }
             }
             Section("Your Best") {
                 OverviewRow(title: "Best average", value: overview.map { $0.scoringBest.map(TrainingText.decimal) ?? "–" })
@@ -445,9 +465,16 @@ struct BeatAverageSetupView: View {
         }
     }
 
+    /// The entered target (a decimal point or a decimal comma), or the suggestion. `nil` if out of range.
     private func target(_ overview: TrainingOverview?) -> Double? {
-        entered ?? overview?.suggestedTarget
+        guard let entered else { return overview?.suggestedTarget }
+        let text = entered.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(text) else { return nil }
+        let rounded = (value * 10).rounded() / 10
+        return ScoringDrillConfig.targetRange.contains(rounded) ? rounded : nil
     }
+
+    private static func format(_ value: Double) -> String { TrainingText.decimal(value) }
 
     private func footer(_ overview: TrainingOverview?) -> String {
         guard let overview else { return "Loading your recent average." }
@@ -459,7 +486,7 @@ struct BeatAverageSetupView: View {
 
     private func config(_ overview: TrainingOverview?) -> ScoringDrillConfig? {
         guard let target = target(overview) else { return nil }
-        let config = ScoringDrillConfig(visits: visits, targetAverage: (target * 10).rounded() / 10)
+        let config = ScoringDrillConfig(visits: visits, targetAverage: target)
         return config.isValid ? config : nil
     }
 
@@ -641,6 +668,24 @@ final class TrainingHistoryModel {
 
 #Preview("Checkout trainer") {
     NavigationStack { CheckoutTrainerSetupView { _, _ in } }
+        .modelContainer(PreviewData.container)
+        .environment(StatsStore())
+}
+
+#Preview("Target practice") {
+    NavigationStack { TargetPracticeSetupView { _, _ in } }
+        .modelContainer(PreviewData.container)
+        .environment(StatsStore())
+}
+
+#Preview("Beat your average") {
+    NavigationStack { BeatAverageSetupView { _, _ in } }
+        .modelContainer(PreviewData.container)
+        .environment(StatsStore())
+}
+
+#Preview("Three-dart challenge") {
+    NavigationStack { ThreeDartSetupView { _, _ in } }
         .modelContainer(PreviewData.container)
         .environment(StatsStore())
 }

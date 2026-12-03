@@ -158,7 +158,7 @@ struct RulesView: View {
         ]
         case .scoringDrill: [
             RuleSection(title: "Goal", rules: [
-                "Throw the chosen number of visits. Score a higher 3-dart average than the target.",
+                "Throw the chosen number of visits. Score a 3-dart average of at least the target.",
             ]),
             RuleSection(title: "Rules", rules: [
                 "Each dart scores its face value. There is no bust and no out rule.",

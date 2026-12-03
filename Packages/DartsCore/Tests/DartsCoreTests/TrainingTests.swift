@@ -184,10 +184,11 @@ private func input<C: Encodable>(_ modeID: String, _ config: C, darts: [Segment]
         let zones = HotColdZones(playerID: anna, analyses: games)
         let aiming = AimingAdvice(playerID: anna, zones: zones, analyses: games, usualTarget: nil)
         let targets = TargetPractice.weakTargets(zones: zones, aiming: aiming)
-        #expect(targets.first == .double(5))
-        #expect(!targets.contains(.double(20)))
+        #expect(targets.first?.segment == .double(5))
+        #expect(targets.first?.accuracy == Proportion(successes: 3, attempts: 90))
+        #expect(!targets.contains { $0.segment == .double(20) })
         #expect(targets.count <= TargetPractice.maximumWeakTargets)
-        #expect(TargetPractice.weaknesses(targets).isValid)
+        #expect(TargetPractice.weaknesses(targets.map(\.segment)).isValid)
     }
 }
 
@@ -223,7 +224,9 @@ private func input<C: Encodable>(_ modeID: String, _ config: C, darts: [Segment]
         #expect(bogeys.allSatisfy { CheckoutTrainer.isFinishable($0, dartLimit: 6, outRule: .double) })
         #expect(!CheckoutTrainer.isFinishable(171, dartLimit: 9, outRule: .double))
         #expect(!CheckoutTrainer.isFinishable(1, dartLimit: 9, outRule: .double))
-        #expect(CheckoutTrainer.isFinishable(1, dartLimit: 1, outRule: .straight))
+        #expect(!CheckoutTrainer.isFinishable(1, dartLimit: 1, outRule: .straight), "X01 start scores begin at 2")
+        #expect(!CheckoutTrainerConfig(numbers: [1], outRule: .straight).isValid)
+        #expect(CheckoutTrainer.isFinishable(2, dartLimit: 1, outRule: .straight))
         #expect(!CheckoutTrainer.isFinishable(3, dartLimit: 1, outRule: .double))
         #expect(!CheckoutTrainerConfig(numbers: [169], dartLimit: 3).isValid)
     }
@@ -246,13 +249,36 @@ private func input<C: Encodable>(_ modeID: String, _ config: C, darts: [Segment]
         #expect(state.remaining == 32, "The score goes back to the start of the visit")
         #expect(state.dartsLeft == 1)
         #expect(state.checkoutRoute() == [.double(16)])
-        #expect(state.play(.single(16))?.event == .scored, "The limit ends the attempt")
+        #expect(state.play(.single(16))?.event == .attemptFailed, "The limit ends the attempt")
         #expect(state.attempts.last == CheckoutAttempt(number: 32, darts: 3, finished: false))
         // 50: the last number.
         #expect(state.play(.bull)?.event == .gameWon)
         #expect(state.isOver && state.winnerIndices == [0])
         #expect(state.finishedCount == 2)
         #expect(state.play(.bull) == nil)
+    }
+
+    @Test func bustOnTheLimitDart() {
+        var state = CheckoutTrainerState(config: CheckoutTrainerConfig(numbers: [40, 81], dartLimit: 3), playerCount: 1)
+        state.play(.single(20))
+        state.play(.single(10))
+        #expect(state.play(.single(20))?.event == .attemptFailed, "A bust on the last dart of the limit")
+        #expect(state.attempts == [CheckoutAttempt(number: 40, darts: 3, finished: false)])
+        #expect(state.number == 81 && state.remaining == 81 && state.dartsAtNumber == 0)
+    }
+
+    @Test func routeWithFewerDartsInTheLimitThanInTheVisit() {
+        // Limit 6: a bust after 1 dart ends the visit. The next visit has 3 darts, but the limit has 5, then 2.
+        var state = CheckoutTrainerState(config: CheckoutTrainerConfig(numbers: [50], dartLimit: 6), playerCount: 1)
+        state.play(.triple(20)) // bust
+        #expect(state.checkoutRoute() == [.single(10), .double(20)], "5 darts left: the 3-dart setup")
+        state.play(.miss)
+        state.play(.miss)
+        state.play(.miss)
+        #expect(state.dartsLeft == 2 && state.currentVisit.count == 0)
+        #expect(state.checkoutRoute() == [.bull], "2 darts left in a new visit: a 2-dart route")
+        state.play(.miss)
+        #expect(state.checkoutRoute() == [.bull])
     }
 
     @Test func routeRespectsTheLimit() {

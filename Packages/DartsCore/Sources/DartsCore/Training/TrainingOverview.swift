@@ -24,9 +24,13 @@ public struct TrainingOverview: Hashable, Sendable {
     /// The suggested target average (`TR-BEAT`), or `nil` below the gate.
     public var suggestedTarget: Double?
     /// The weak targets for "My Weaknesses" (all time), or empty.
-    public var weakTargets: [Segment]
+    public var weakTargets: [TargetPractice.WeakTarget]
     /// The checkout range with the lowest conversion (all time), or `nil`.
     public var weakestRange: ClosedRange<Int>?
+    /// The conversion of `weakestRange`, or `nil`.
+    public var weakestRangeConversion: Proportion?
+    /// The largest sample of the checkout ranges, for "Not enough data yet (n/gate)".
+    public var largestRangeSample: Int
 
     /// - Parameter analyses: all completed games in date order (`StatsEngine.analyze`).
     public static func calculate(playerID: UUID, analyses: [GameAnalysis], now: Date,
@@ -47,6 +51,7 @@ public struct TrainingOverview: Hashable, Sendable {
         let played = analyses.filter { $0.player(playerID) != nil }
         let zones = HotColdZones(playerID: playerID, analyses: played)
         let aiming = AimingAdvice(playerID: playerID, zones: zones, analyses: played, usualTarget: nil)
+        let weakest = CheckoutTrainer.weakestRange(zones)
         return TrainingOverview(
             playerID: playerID, today: today, dailyBest: dailyBest, dailyToday: dailyToday, threeDartBests: bests,
             checkout: TrainingResults.checkoutTotals(playerID: playerID, analyses: analyses),
@@ -55,6 +60,10 @@ public struct TrainingOverview: Hashable, Sendable {
             scoringBest: TrainingResults.scoringBest(playerID: playerID, analyses: analyses),
             suggestedTarget: ScoringDrillConfig.suggestedTarget(playerID: playerID, analyses: analyses, calendar: calendar),
             weakTargets: TargetPractice.weakTargets(zones: zones, aiming: aiming),
-            weakestRange: CheckoutTrainer.weakestRange(zones))
+            weakestRange: weakest,
+            weakestRangeConversion: weakest.flatMap { range in
+                HotColdZones.ranges.firstIndex(of: range).map { zones.rangeConversion[$0] }
+            },
+            largestRangeSample: zones.rangeConversion.map(\.attempts).max() ?? 0)
     }
 }

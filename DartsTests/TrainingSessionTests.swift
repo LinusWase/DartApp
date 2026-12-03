@@ -100,6 +100,22 @@ import Testing
         #expect(repeated.config == practice.config)
     }
 
+    @Test func threeDartAgainHasANewOrder() throws {
+        let first = ThreeDartChallenge.config(.hard, seed: 1)
+        let session = try GameSession<DrillState>.start(config: first, playerIDs: [id], context: context)
+        // A new random order can be equal by chance; 5 tries make this test stable.
+        var configs: [DrillConfig] = []
+        for _ in 0..<5 {
+            guard case .drill(let again) = try ActiveGame.rematch(of: session.game, context: context) else {
+                Issue.record("Wrong mode")
+                return
+            }
+            configs.append(again.config)
+        }
+        #expect(configs.allSatisfy { $0.difficulty == .hard && $0.kind == .threeDart && $0.isValid })
+        #expect(configs.contains { $0.targets != first.targets })
+    }
+
     @Test func summaries() {
         #expect(TargetPractice.specific(.double(16)).summary == "Target Practice · D16")
         #expect(ThreeDartChallenge.config(.hard, seed: 1).summary == "Three-Dart Challenge · Hard")
