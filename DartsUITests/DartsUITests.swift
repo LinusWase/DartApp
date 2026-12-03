@@ -567,8 +567,15 @@ final class DartsUITests: XCTestCase {
         func discard() {
             app.buttons["Leave game"].tap()
             app.buttons["Discard Game"].firstMatch.tap()
-            app.alerts.buttons["Discard Game"].tap()
-            XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 5))
+            let confirm = app.alerts.buttons["Discard Game"]
+            XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+            confirm.tap()
+            // The Play screen also exists under the game cover: wait until the pad is gone.
+            let pad = app.buttons["Miss"]
+            for _ in 0..<2 where !pad.waitForNonExistence(timeout: 3) {
+                if confirm.exists { confirm.tap() }
+            }
+            XCTAssertFalse(pad.exists, "The game closes")
         }
         /// Taps a key until the result screen shows (at most `limit` darts).
         func throwUntil(_ key: String, result: String, limit: Int) {
@@ -579,12 +586,12 @@ final class DartsUITests: XCTestCase {
         }
 
         app.tabBars.buttons["Play"].tap()
-        let daily = app.staticTexts["Daily Challenge"].firstMatch
         tapWhenReachable(app, app.staticTexts["Training History"].firstMatch, timeout: 5)
         XCTAssertTrue(app.navigationBars["Training History"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Personal Bests"].waitForExistence(timeout: 20), "The history loads")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(daily.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 3))
+        sleep(1)
         shot("1-play-train")
 
         // B1 Daily challenge: all darts, then the result with "Again".

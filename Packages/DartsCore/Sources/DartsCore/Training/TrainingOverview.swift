@@ -6,14 +6,17 @@ public struct TrainingOverview: Hashable, Sendable {
     public var playerID: UUID
     /// The day key of `today`.
     public var today: Int
-    /// The best score of today's daily challenge in earlier days (same challenge ID), or `nil`.
+    /// The personal best of today's daily challenge: the best score of the same challenge ID on any day, today
+    /// included (`TR-DAILY`), or `nil`.
     public var dailyBest: Int?
     /// The best score of today's daily challenge today, or `nil` before the first completed attempt.
     public var dailyToday: Int?
     /// The best score of each three-dart difficulty (`TR-3DC`).
     public var threeDartBests: [TrainingDifficulty: Int]
-    /// All checkout trainer numbers (`TR-COTR`), or `nil`.
+    /// All checkout trainer numbers of all settings (`TR-COTR`), or `nil`.
     public var checkout: TrainingCounters?
+    /// The checkout trainer numbers for each dart limit and out rule.
+    public var checkoutBySettings: [CheckoutTrainerSettings: TrainingCounters]
     /// All target practice darts (`TR-TPHIT`), or `nil`.
     public var targetPractice: TrainingCounters?
     /// The best "Beat Your Average" average, or `nil`.
@@ -34,11 +37,8 @@ public struct TrainingOverview: Hashable, Sendable {
         var dailyToday: Int?
         for day in TrainingResults.dailyHistory(playerID: playerID, analyses: analyses) where day.challengeID == challengeID {
             let score = day.best.counters.score
-            if day.day == today {
-                dailyToday = score
-            } else {
-                dailyBest = max(dailyBest ?? score, score)
-            }
+            if day.day == today { dailyToday = score }
+            dailyBest = max(dailyBest ?? score, score)
         }
         var bests: [TrainingDifficulty: Int] = [:]
         for difficulty in TrainingDifficulty.allCases {
@@ -50,6 +50,7 @@ public struct TrainingOverview: Hashable, Sendable {
         return TrainingOverview(
             playerID: playerID, today: today, dailyBest: dailyBest, dailyToday: dailyToday, threeDartBests: bests,
             checkout: TrainingResults.checkoutTotals(playerID: playerID, analyses: analyses),
+            checkoutBySettings: TrainingResults.checkoutTotalsBySettings(playerID: playerID, analyses: analyses),
             targetPractice: TrainingResults.targetPracticeTotals(playerID: playerID, analyses: analyses),
             scoringBest: TrainingResults.scoringBest(playerID: playerID, analyses: analyses),
             suggestedTarget: ScoringDrillConfig.suggestedTarget(playerID: playerID, analyses: analyses, calendar: calendar),

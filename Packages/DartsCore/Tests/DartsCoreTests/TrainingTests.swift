@@ -482,6 +482,63 @@ private func input<C: Encodable>(_ modeID: String, _ config: C, darts: [Segment]
         let overview = TrainingOverview.calculate(playerID: anna, analyses: games, now: now, calendar: calendar)
         #expect(overview.dailyBest == 12)
         #expect(overview.dailyToday == 6)
+        // A better score today is the personal best.
+        let better = games + [play(today, hits: 7, date: now.addingTimeInterval(60))]
+        let after = TrainingOverview.calculate(playerID: anna, analyses: better, now: now, calendar: calendar)
+        #expect(after.dailyToday == 21 && after.dailyBest == 21)
+        // Only today: the personal best is today's score.
+        let only = TrainingOverview.calculate(playerID: anna, analyses: [games[1]], now: now, calendar: calendar)
+        #expect(only.dailyBest == 6)
+    }
+
+    @Test func zeroCounters() {
+        let counters = TrainingCounters(mode: .scoring(targetAverage: 50))
+        #expect(counters.hitRate == Proportion())
+        #expect(counters.conversion == Proportion())
+        #expect(counters.dartsPerFinish == nil)
+        #expect(counters.average == nil)
+        #expect(!counters.isTargetBeaten)
+    }
+
+    @Test func checkoutTotalsOverSessions() {
+        func session(_ numbers: [Int], limit: Int, darts: [Segment]) -> GameAnalysis {
+            GameAnalysis.analyze(input(CheckoutTrainerState.modeID,
+                                       CheckoutTrainerConfig(numbers: numbers, dartLimit: limit), darts: darts))!
+        }
+        // Limit 3: 40 in 1 dart, 32 not finished. Limit 6: 50 in 2 darts.
+        let a = session([40, 32], limit: 3, darts: [.double(20), .miss, .miss, .miss])
+        let b = session([50], limit: 6, darts: [.miss, .bull])
+        let all = TrainingResults.checkoutTotals(playerID: anna, analyses: [a, b])!
+        #expect(all.conversion == Proportion(successes: 2, attempts: 3))
+        #expect(all.dartsPerFinish == 1.5)
+        let bySettings = TrainingResults.checkoutTotalsBySettings(playerID: anna, analyses: [a, b])
+        #expect(bySettings[CheckoutTrainerSettings(dartLimit: 3, outRule: .double)]?.conversion
+                == Proportion(successes: 1, attempts: 2))
+        #expect(bySettings[CheckoutTrainerSettings(dartLimit: 6, outRule: .double)]?.dartsPerFinish == 2)
+    }
+
+    /// Training is not in the X01 parts of the profile: games, X01 numbers, records, insights, finish doubles.
+    @Test func trainingStaysOutOfTheProfile() {
+        let checkout = GameAnalysis.analyze(input(CheckoutTrainerState.modeID,
+                                                  CheckoutTrainerConfig(numbers: [40], dartLimit: 3),
+                                                  darts: [.miss, .miss, .double(20)]))!
+        let report = PlayerProfileReport.calculate(analyses: [checkout], playerID: anna, period: .allTime, now: Date())
+        #expect(report.games == 0)
+        #expect(report.x01.x01.darts == 0)
+        #expect(report.records.isEmpty)
+        #expect(report.insights.isEmpty)
+        #expect(HotColdZones(playerID: anna, analyses: [checkout]).largestDoubleSample == 0)
+    }
+
+    /// A drill at T19 does not change the number comparison of A2 (any-ring targets only).
+    @Test func ringDrillsStayOutOfTheNumberComparison() {
+        let drill = GameAnalysis.analyze(input(DrillState.modeID, TargetPractice.specific(.triple(19)),
+                                               darts: [Segment](repeating: .single(7), count: 30)))!
+        let (numbers, rings) = BoardData.knownAccuracy(playerID: anna, analyses: [drill], anyRingTargetsOnly: true)
+        #expect(numbers.isEmpty)
+        #expect(rings[Target(number: 19, ring: .triple)] == Proportion(successes: 0, attempts: 30))
+        #expect(BoardData.knownAccuracy(playerID: anna, analyses: [drill]).numbers[19]?.attempts == 30, "HM-ACC keeps them")
+        #expect(AdvancedStats(playerID: anna, analyses: [drill]).firstDartAccuracy.attempts == 0)
     }
 
     @Test func threeDartBests() {

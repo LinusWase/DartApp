@@ -62,7 +62,8 @@ public struct AdvancedStats: Hashable, Sendable {
 
         for game in analyses {
             guard let player = game.player(playerID) else { continue }
-            for dart in player.targetedDarts where dart.level == .known && dart.dartInVisit == 0 {
+            // Training visits do not follow the targets, so their first darts are left out.
+            for dart in player.targetedDarts where !game.isTraining && dart.level == .known && dart.dartInVisit == 0 {
                 firstDartAccuracy.record(hit: dart.target.isNumberHit(by: dart.segment))
             }
             guard game.modeID == X01State.modeID, let x01 = player.x01 else { continue }

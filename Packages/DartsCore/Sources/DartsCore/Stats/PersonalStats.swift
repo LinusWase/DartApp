@@ -124,15 +124,18 @@ public struct BoardData: Hashable, Sendable {
     }
 
     /// `HM-ACC`: the accuracy of the K darts of a player for each number (any ring hits) and for each target
-    /// with a known ring.
-    public static func knownAccuracy(playerID: UUID, analyses: [GameAnalysis])
+    /// with a known ring. With `anyRingTargetsOnly`, the numbers use only the darts at a target without a ring
+    /// (Shanghai, Klockan standard): a drill at T19 does not make 19 look weak (`A2-NUMBER`).
+    public static func knownAccuracy(playerID: UUID, analyses: [GameAnalysis], anyRingTargetsOnly: Bool = false)
         -> (numbers: [Int: Proportion], rings: [Target: Proportion]) {
         var numbers: [Int: Proportion] = [:]
         var rings: [Target: Proportion] = [:]
         for game in analyses {
             guard let player = game.player(playerID) else { continue }
             for dart in player.targetedDarts where dart.level == .known {
-                numbers[dart.target.number, default: Proportion()].record(hit: dart.target.isNumberHit(by: dart.segment))
+                if !anyRingTargetsOnly || dart.target.ring == nil {
+                    numbers[dart.target.number, default: Proportion()].record(hit: dart.target.isNumberHit(by: dart.segment))
+                }
                 if dart.target.ring != nil { rings[dart.target, default: Proportion()].record(hit: dart.isHit) }
             }
         }
@@ -207,7 +210,8 @@ public struct HotColdZones: Hashable, Sendable {
         // Doubles at a one-dart finish: the darts with the finishing double as target. A dart for which the
         // screen showed another target (for example 10 from 50) does not count.
         var finish = [Proportion](repeating: Proportion(), count: 26)
-        for game in analyses {
+        // X01 games only, so that the list equals `X01-DHR(n)`; the checkout trainer has its own `TR-COTR`.
+        for game in analyses where game.modeID == X01State.modeID {
             guard let player = game.player(playerID) else { continue }
             for dart in player.targetedDarts where dart.source == .oneDartFinish {
                 finish[dart.target.number].record(hit: dart.isHit)

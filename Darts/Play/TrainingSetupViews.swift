@@ -374,13 +374,20 @@ struct CheckoutTrainerSetupView: View {
             } footer: {
                 Text("\(CheckoutTrainerConfig.sessionNumbers) numbers. X01 rules: a bust ends the visit and the score goes back. The attempt ends at the finish or at the dart limit. With 3 darts, no bogey numbers.")
             }
-            Section("Your Checkout Training") {
+            Section {
+                let settings = CheckoutTrainerSettings(dartLimit: dartLimit, outRule: outRule)
                 OverviewRow(title: "Conversion", value: overview.map { overview in
-                    overview.checkout.map { TrainingText.rate($0.conversion.successes, of: $0.conversion.attempts) } ?? "–"
+                    overview.checkoutBySettings[settings].map {
+                        TrainingText.rate($0.conversion.successes, of: $0.conversion.attempts)
+                    } ?? "–"
                 })
                 OverviewRow(title: "Darts per finish", value: overview.map { overview in
-                    overview.checkout?.dartsPerFinish.map(TrainingText.decimal) ?? "–"
+                    overview.checkoutBySettings[settings]?.dartsPerFinish.map(TrainingText.decimal) ?? "–"
                 })
+            } header: {
+                Text("Your Checkout Training")
+            } footer: {
+                Text("With \(dartLimit) darts and \(outRule.title) Out.")
             }
         }
     }
@@ -525,7 +532,7 @@ struct TrainingHistoryView: View {
                                        value: history.overview.threeDartBests[level].map { "\($0) points" } ?? "–")
                     }
                     LabeledContent("Beat Your Average", value: history.overview.scoringBest.map(TrainingText.decimal) ?? "–")
-                    LabeledContent("Checkout conversion", value: history.overview.checkout.map {
+                    LabeledContent("Checkout conversion (all settings)", value: history.overview.checkout.map {
                         TrainingText.rate($0.conversion.successes, of: $0.conversion.attempts)
                     } ?? "–")
                     LabeledContent("Target practice hits", value: history.overview.targetPractice.map {

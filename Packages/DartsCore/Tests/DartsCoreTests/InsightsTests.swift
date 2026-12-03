@@ -318,7 +318,8 @@ private let eighty = [t(20), s(10), s(10)], hundred = [t(20), s(20), s(20)]
                                   analyses: games, usualTarget: nil)
         #expect(advice.rings?.better == "D1" && advice.rings?.worse == "D2")
         #expect(advice.rings?.worseAccuracy == Proportion(successes: 40, attempts: 160))
-        #expect(advice.numbers?.better == "1" && advice.numbers?.worse == "2")
+        // Ring-fixed targets compare by ring only: no number comparison (Phase 3 audit).
+        #expect(advice.numbers == nil)
     }
 
     @Test func atMostThreeKnownDriftsByLargestSample() {

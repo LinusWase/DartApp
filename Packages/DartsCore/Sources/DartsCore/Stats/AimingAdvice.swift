@@ -64,7 +64,8 @@ public struct AimingAdvice: Hashable, Sendable {
         }
 
         var known = [Proportion](repeating: Proportion(), count: 21)
-        let (numberAccuracy, ringAccuracy) = BoardData.knownAccuracy(playerID: playerID, analyses: analyses)
+        let (numberAccuracy, ringAccuracy) = BoardData.knownAccuracy(playerID: playerID, analyses: analyses,
+                                                                     anyRingTargetsOnly: true)
         var assumed = Proportion()
         let aim = usualTarget?.number.flatMap { (1...20).contains($0) ? $0 : nil }
         for game in analyses {

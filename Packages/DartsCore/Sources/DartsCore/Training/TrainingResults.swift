@@ -5,6 +5,17 @@ public enum TrainingModes {
     public static let ids: Set<String> = [DrillState.modeID, CheckoutTrainerState.modeID, ScoringDrillState.modeID]
 }
 
+/// The dart limit and the out rule of a checkout trainer session.
+public struct CheckoutTrainerSettings: Hashable, Sendable {
+    public var dartLimit: Int
+    public var outRule: OutRule
+
+    public init(dartLimit: Int, outRule: OutRule) {
+        self.dartLimit = dartLimit
+        self.outRule = outRule
+    }
+}
+
 /// The training that a training game belongs to. The personal bests group by this value.
 public enum TrainingMode: Hashable, Sendable {
     /// B1: the daily challenge of a day key.
@@ -32,6 +43,14 @@ public struct TrainingCounters: Hashable, Sendable {
 
     public init(mode: TrainingMode) {
         self.mode = mode
+    }
+
+    /// Adds the counts of another result. The mode stays.
+    public mutating func add(_ other: TrainingCounters) {
+        score += other.score
+        darts += other.darts
+        exactHits += other.exactHits
+        attempts += other.attempts
     }
 
     /// Drill: `TR-TPHIT`, darts that hit the target segment of all darts.
@@ -119,16 +138,26 @@ public enum TrainingResults {
             .compactMap(\.counters.average).max()
     }
 
-    /// All checkout trainer numbers of the player (`TR-COTR`): the conversion and the darts per finish.
+    /// The checkout trainer numbers of the player for each dart limit and out rule (`TR-COTR`). A finish with a
+    /// limit of 9 darts is not comparable with a finish with a limit of 3 darts.
+    public static func checkoutTotalsBySettings(playerID: UUID, analyses: [GameAnalysis])
+        -> [CheckoutTrainerSettings: TrainingCounters] {
+        var totals: [CheckoutTrainerSettings: TrainingCounters] = [:]
+        for result in results(playerID: playerID, analyses: analyses) {
+            guard case .checkout(_, let limit, let rule) = result.counters.mode else { continue }
+            let key = CheckoutTrainerSettings(dartLimit: limit, outRule: rule)
+            totals[key, default: TrainingCounters(mode: result.counters.mode)].add(result.counters)
+        }
+        return totals
+    }
+
+    /// All checkout trainer numbers of the player, all settings together (`TR-COTR`): the conversion and the
+    /// darts per finish.
     public static func checkoutTotals(playerID: UUID, analyses: [GameAnalysis]) -> TrainingCounters? {
         let all = results(playerID: playerID, analyses: analyses) { if case .checkout = $0 { true } else { false } }
         guard let first = all.first else { return nil }
         var total = TrainingCounters(mode: first.counters.mode)
-        for result in all {
-            total.attempts += result.counters.attempts
-            total.darts += result.counters.darts
-            total.score += result.counters.score
-        }
+        for result in all { total.add(result.counters) }
         return total
     }
 
@@ -137,11 +166,7 @@ public enum TrainingResults {
         let all = results(playerID: playerID, analyses: analyses) { $0 == .targetPractice }
         guard !all.isEmpty else { return nil }
         var total = TrainingCounters(mode: .targetPractice)
-        for result in all {
-            total.darts += result.counters.darts
-            total.exactHits += result.counters.exactHits
-            total.score += result.counters.score
-        }
+        for result in all { total.add(result.counters) }
         return total
     }
 }
