@@ -31,7 +31,10 @@ struct PlayersView: View {
         let games = (try? context.fetch(descriptor)) ?? []
         // Old-app stats count like games: such a player can only be archived.
         let legacy = (try? context.fetch(FetchDescriptor<LegacyPlayerStats>())) ?? []
+        // A tournament player can have no game yet (a bye), but the bracket and the backup need the player.
+        let tournaments = (try? context.fetch(FetchDescriptor<Tournament>())) ?? []
         return Set(games.flatMap { $0.playerIDs }).union(legacy.map(\.playerID))
+            .union(tournaments.flatMap { $0.playerIDs })
     }
 
     var body: some View {

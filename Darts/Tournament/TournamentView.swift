@@ -14,6 +14,8 @@ struct TournamentView: View {
     @Query private var players: [Player]
     @State private var confirmDelete = false
     @State private var errorMessage: String?
+    /// The legs won of each completed match game, by game ID, in the player order of the game.
+    @State private var legsWon: [UUID: [Int]] = [:]
 
     init(tournament: Tournament, onOpenGame: @escaping (Game) -> Void) {
         self.tournament = tournament
@@ -40,7 +42,8 @@ struct TournamentView: View {
                     ForEach(0..<bracket.matchCount(round: round), id: \.self) { index in
                         let key = MatchKey(round: round, index: index)
                         MatchRow(sides: bracket.sides(of: key).map { $0.map(player) }, winner: bracket.winner(of: key).map(player),
-                                 isBye: bracket.isBye(key), score: score(of: key), isLive: game(of: key)?.status == .inProgress)
+                                 isBye: bracket.isBye(key), score: score(of: key, bracket: bracket),
+                                 isLive: game(of: key)?.status == .inProgress)
                     }
                 } header: {
                     Text(bracket.title(round: round))
@@ -63,6 +66,8 @@ struct TournamentView: View {
                     }
             }
         }
+        // Only a new completed match loads the legs again, not each dart of a match in progress.
+        .task(id: completedGameIDs) { await loadLegsWon() }
         .alert("Error", isPresented: Binding(presenting: $errorMessage)) {
             Button("OK") {}
         } message: {
@@ -109,15 +114,37 @@ struct TournamentView: View {
     }
 
     /// The legs won of each side of a completed match, in the order of the sides.
-    private func score(of key: MatchKey) -> [Int]? {
-        guard let game = game(of: key), game.status == .completed, let config = try? game.x01Config(),
-              let segments = try? game.segments(of: game.sortedDarts) else { return nil }
-        let state = X01State.replay(config: config, playerCount: game.playerIDs.count, darts: segments)
-        let sides = TournamentService.bracket(of: tournament, games: games).sides(of: key)
-        return sides.map { side in
-            guard let side, let index = game.playerIDs.firstIndex(of: tournament.playerIDs[side]) else { return 0 }
-            return state.players[index].legsWon
+    private func score(of key: MatchKey, bracket: Bracket) -> [Int]? {
+        guard let game = game(of: key), game.status == .completed, let legs = legsWon[game.id] else { return nil }
+        return bracket.sides(of: key).map { side in
+            guard let side, let index = game.playerIDs.firstIndex(of: tournament.playerIDs[side]),
+                  legs.indices.contains(index) else { return 0 }
+            return legs[index]
         }
+    }
+
+    private var completedGameIDs: [UUID] {
+        games.filter { $0.status == .completed }.map(\.id).sorted { $0.uuidString < $1.uuidString }
+    }
+
+    /// Replays the completed match games in a background context, because a dart read is slow.
+    private func loadLegsWon() async {
+        let ids = completedGameIDs
+        guard !ids.isEmpty else { return }
+        let container = context.container
+        legsWon = await Task.detached(priority: .userInitiated) {
+            let background = ModelContext(container)
+            var descriptor = FetchDescriptor<Game>(predicate: #Predicate { ids.contains($0.id) })
+            descriptor.relationshipKeyPathsForPrefetching = [\Game.darts]
+            var result: [UUID: [Int]] = [:]
+            for game in (try? background.fetch(descriptor)) ?? [] {
+                guard let config = try? JSONDecoder().decode(X01Config.self, from: game.configData),
+                      let segments = try? game.segments(of: game.sortedDarts) else { continue }
+                let state = X01State.replay(config: config, playerCount: game.playerIDs.count, darts: segments)
+                result[game.id] = state.players.map(\.legsWon)
+            }
+            return result
+        }.value
     }
 
     private func start(_ key: MatchKey) {

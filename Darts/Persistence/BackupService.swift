@@ -20,6 +20,8 @@ nonisolated enum BackupService {
         var gamesSkipped = 0
         /// Players who got old-app stats from the file.
         var legacyAdded = 0
+        var tournamentsAdded = 0
+        var tournamentsSkipped = 0
     }
 
     enum ImportError: LocalizedError {
@@ -120,19 +122,22 @@ nonisolated enum BackupService {
     static func preview(_ file: BackupFile, mode: ImportMode, context: ModelContext) throws -> ImportResult {
         guard mode == .merge else {
             return ImportResult(playersAdded: file.players.count, gamesAdded: file.games.count,
-                                legacyAdded: file.legacyStats?.count ?? 0)
+                                legacyAdded: file.legacyStats?.count ?? 0, tournamentsAdded: file.tournaments?.count ?? 0)
         }
         let playerIDs = Set(try context.fetch(FetchDescriptor<Player>()).map(\.id))
         let gameIDs = Set(try context.fetch(FetchDescriptor<Game>()).map(\.id))
         let newPlayers = file.players.filter { !playerIDs.contains($0.id) }.count
         let newGames = file.games.filter { !gameIDs.contains($0.id) }.count
+        let tournamentIDs = Set(try context.fetch(FetchDescriptor<Tournament>()).map(\.id))
+        let newTournaments = (file.tournaments ?? []).filter { !tournamentIDs.contains($0.id) }.count
         let local = try context.fetch(FetchDescriptor<LegacyPlayerStats>())
         let localPlayers = Set(local.map(\.playerID))
         let localIDs = Set(local.map(\.id))
         let newLegacy = (file.legacyStats ?? []).filter { !localPlayers.contains($0.playerID) && !localIDs.contains($0.id) }.count
         return ImportResult(playersAdded: newPlayers, gamesAdded: newGames,
                             playersSkipped: file.players.count - newPlayers, gamesSkipped: file.games.count - newGames,
-                            legacyAdded: newLegacy)
+                            legacyAdded: newLegacy, tournamentsAdded: newTournaments,
+                            tournamentsSkipped: (file.tournaments?.count ?? 0) - newTournaments)
     }
 
     /// Imports a validated file in one save. If something fails, the store does not change.
@@ -214,13 +219,21 @@ nonisolated enum BackupService {
             result.gamesAdded += 1
         }
         // A merge keeps a tournament that is on this iPhone; its games in the file are new or already here.
-        for tournament in file.tournaments ?? [] where !existingTournaments.contains(tournament.id) {
+        for tournament in file.tournaments ?? [] {
+            guard !existingTournaments.contains(tournament.id) else {
+                result.tournamentsSkipped += 1
+                continue
+            }
+            result.tournamentsAdded += 1
             let stored = Tournament(id: tournament.id, name: tournament.name,
                                     configData: try JSONEncoder().encode(tournament.config),
                                     playerIDs: tournament.playerIDs, createdAt: tournament.createdAt)
             stored.completedAt = tournament.completedAt
             stored.winnerID = tournament.winnerID
             context.insert(stored)
+        }
+        if mode == .merge {
+            try repairTournaments(file, existingGames: existingGames, context: context)
         }
         // Old-app stats: Replace All takes all records of the file. Merge adds a record only for a player
         // without old-app stats on this iPhone (a unique ID upserts, so a known record ID is skipped too).
@@ -238,6 +251,30 @@ nonisolated enum BackupService {
             result.legacyAdded += 1
         }
         return result
+    }
+
+    /// After a merge, the local games and the file can disagree about a tournament. Links the games that are
+    /// already on the iPhone (for example after Delete Tournament), then makes each touched bracket consistent.
+    private static func repairTournaments(_ file: BackupFile, existingGames: Set<UUID>, context: ModelContext) throws {
+        let linked = file.games.filter { $0.tournament != nil }
+        let touched = Set(linked.map { $0.tournament!.tournamentID } + (file.tournaments ?? []).map(\.id))
+        guard !touched.isEmpty else { return }
+        let relink = linked.filter { existingGames.contains($0.id) }
+        let relinkIDs = relink.map(\.id)
+        if !relinkIDs.isEmpty {
+            let byID = Dictionary(relink.map { ($0.id, $0.tournament!) }, uniquingKeysWith: { first, _ in first })
+            for game in try context.fetch(FetchDescriptor<Game>(predicate: #Predicate { relinkIDs.contains($0.id) }))
+            where game.tournamentID == nil {
+                let link = byID[game.id]!
+                game.tournamentID = link.tournamentID
+                game.tournamentRound = link.round
+                game.tournamentMatch = link.match
+            }
+        }
+        let ids = Array(touched)
+        for tournament in try context.fetch(FetchDescriptor<Tournament>(predicate: #Predicate { ids.contains($0.id) })) {
+            TournamentService.repair(tournament, context: context)
+        }
     }
 
     static var appVersion: String {

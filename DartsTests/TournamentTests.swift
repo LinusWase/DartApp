@@ -95,4 +95,54 @@ import Testing
         #expect(result.gamesAdded == 0)
         #expect(try other.mainContext.fetch(FetchDescriptor<Tournament>()).count == 1)
     }
+
+    /// Review case (a): the tournament is on the iPhone, and the file adds its final. The champion updates.
+    @Test func mergeAddsTheFinalAndTheChampion() throws {
+        let tournament = try TournamentService.create(name: "Cup", config: config, seeds: players.map(\.id),
+                                                      context: context)
+        _ = try playMatch(try TournamentService.startMatch(MatchKey(round: 0, index: 1), of: tournament, context: context))
+        let before = try BackupService.read(try BackupService.makeBackup(context: context).encoded())
+        _ = try playMatch(try TournamentService.startMatch(MatchKey(round: 1, index: 0), of: tournament, context: context))
+        let after = try BackupService.read(try BackupService.makeBackup(context: context).encoded())
+
+        let other = try ModelContainer.makeDarts(inMemory: true)
+        try BackupService.importBackup(before, mode: .replaceAll, context: other.mainContext)
+        let result = try BackupService.importBackup(after, mode: .merge, context: other.mainContext)
+        #expect(result.gamesAdded == 1 && result.tournamentsSkipped == 1)
+        let merged = try #require(try other.mainContext.fetch(FetchDescriptor<Tournament>()).first)
+        #expect(merged.winnerID == players[0].id && merged.completedAt != nil)
+        try BackupValidator.validate(try BackupService.makeBackup(context: other.mainContext))
+    }
+
+    /// Review case (b): export, Delete Tournament (the games become normal games), then merge the export.
+    @Test func mergeAfterDeleteLinksTheGamesAgain() throws {
+        let tournament = try TournamentService.create(name: "Cup", config: config, seeds: players.map(\.id),
+                                                      context: context)
+        _ = try playMatch(try TournamentService.startMatch(MatchKey(round: 0, index: 1), of: tournament, context: context))
+        _ = try playMatch(try TournamentService.startMatch(MatchKey(round: 1, index: 0), of: tournament, context: context))
+        let file = try BackupService.read(try BackupService.makeBackup(context: context).encoded())
+        try TournamentService.delete(tournament, context: context)
+
+        try BackupService.importBackup(file, mode: .merge, context: context)
+        let restored = try #require(try context.fetch(FetchDescriptor<Tournament>()).first)
+        #expect(TournamentService.games(of: restored, context: context).count == 2)
+        #expect(restored.winnerID == players[0].id)
+        try BackupValidator.validate(try BackupService.makeBackup(context: context))
+    }
+
+    /// Review case (c): export with a match in progress, discard it, play the match again, then merge the export.
+    @Test func mergeKeepsOneGameForEachMatch() throws {
+        let tournament = try TournamentService.create(name: "Cup", config: config, seeds: players.map(\.id),
+                                                      context: context)
+        let first = try TournamentService.startMatch(MatchKey(round: 0, index: 1), of: tournament, context: context)
+        try GameSession<X01State>(game: first, context: context).throwDart(.triple(20))
+        let file = try BackupService.read(try BackupService.makeBackup(context: context).encoded())
+        #expect(try GameSession<X01State>(game: first, context: context).discard())
+        _ = try playMatch(try TournamentService.startMatch(MatchKey(round: 0, index: 1), of: tournament, context: context))
+
+        try BackupService.importBackup(file, mode: .merge, context: context)
+        let games = TournamentService.games(of: tournament, context: context)
+        #expect(games.count == 1 && games[0].status == .completed, "The old game of the match is a normal game")
+        try BackupValidator.validate(try BackupService.makeBackup(context: context))
+    }
 }

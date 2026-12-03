@@ -282,6 +282,52 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "rm-1-play")
     }
 
+    /// The handicap setup (C2) and a King of the Hill game (C3), for the review screenshots.
+    @MainActor
+    func testCompetitionScreens() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.tabBars.buttons["Players"].tap()
+        for name in ["Anna", "Erik"] {
+            app.buttons["Add Player"].firstMatch.tap()
+            let field = app.textFields["Name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 3))
+            field.tap()
+            field.typeText(name)
+            app.buttons["Save"].tap()
+        }
+        app.tabBars.buttons["Play"].tap()
+        app.staticTexts["X01"].firstMatch.tap()
+        for name in ["Anna", "Erik"] { tapWhenReachable(app, app.buttons["Add \(name)"]) }
+        let handicap = app.switches["Handicap"].firstMatch
+        tapWhenReachable(app, app.staticTexts["Handicap"].firstMatch)
+        XCTAssertTrue(handicap.waitForExistence(timeout: 3))
+        // A tap on the centre of a form switch row does not toggle it: tap the switch at the trailing edge.
+        if handicap.value as? String != "1" {
+            handicap.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["handicap-0"].waitForExistence(timeout: 3))
+        screenshot(app, "cp-1-handicap")
+        // The switch is remembered: turn it off again, so that the other tests start without a handicap.
+        handicap.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertFalse(app.descendants(matching: .any)["handicap-0"].waitForExistence(timeout: 1))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        tapWhenReachable(app, app.staticTexts["Treben"].firstMatch)
+        app.buttons["King of the Hill"].tap()
+        for name in ["Anna", "Erik"] { tapWhenReachable(app, app.buttons["Add \(name)"], timeout: 2) }
+        tapWhenReachable(app, app.buttons["Start"])
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        // Anna scores 60, Erik 61: Erik takes the hill.
+        for key in ["Triple", "Triple 20", "Miss", "Miss", "Triple", "Triple 20", "1", "Miss"] { app.buttons[key].tap() }
+        let point = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '+1 point'")).firstMatch
+        XCTAssertTrue(point.waitForExistence(timeout: 3))
+        screenshot(app, "cp-2-hill")
+        app.buttons["Leave game"].tap()
+        app.buttons["Save & Exit"].tap()
+    }
+
     /// A knockout tournament of 3 players (C5): a bye for seed 1, the semi-final, the final and the champion.
     @MainActor
     func testTournament() throws {
@@ -309,6 +355,7 @@ final class DartsUITests: XCTestCase {
         score101.tap()
         // Seeds: Anna 1, Erik 2, Sara 3. The setup defaults: semi-finals first to 2 legs, final first to 3 legs.
         for player in ["Anna", "Erik", "Sara"] { tapWhenReachable(app, app.buttons["Add \(player)"]) }
+        screenshot(app, "tn-0-setup")
         app.buttons["Start"].tap()
 
         // Anna has a bye. The next match is Erik v Sara.
@@ -460,15 +507,7 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "\(prefix)-1-play")
         app.staticTexts["X01"].firstMatch.tap()
         screenshot(app, "\(prefix)-2-setup")
-        for name in ["Anna", "Erik", "Sara"] {
-            let add = app.buttons["Add \(name)"]
-            var tries = 0
-            while !(add.exists && add.isHittable), tries < 6 {
-                app.swipeUp()
-                tries += 1
-            }
-            add.tap()
-        }
+        for name in ["Anna", "Erik", "Sara"] { tapWhenReachable(app, app.buttons["Add \(name)"]) }
         app.buttons["Start"].tap()
         XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
         for key in ["Triple", "Triple 20", "20", "5"] { app.buttons[key].tap() }

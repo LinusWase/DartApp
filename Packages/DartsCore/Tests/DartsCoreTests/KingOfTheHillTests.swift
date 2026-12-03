@@ -78,6 +78,8 @@ import Testing
         let game = GameAnalysis.analyze(input)!
         let counters = game.player(erik)!.treben!
         #expect(counters.livesLost == 0 && counters.livesGames == 0 && counters.games == 1)
+        let stats = StatsEngine.playerStats([game], filter: StatsFilter(playerIDs: [erik]))[0]
+        #expect(stats.trebenLivesLostPerGame == nil, "No games with lives")
         #expect(counters.visitsBeaten == 2)
     }
 }

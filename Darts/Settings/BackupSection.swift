@@ -89,7 +89,8 @@ final class BackupController {
                     try BackupService.importBackup(file, mode: mode, context: ModelContext(container))
                 }.value
                 messageAfterSheet = Message(title: "Import Complete",
-                                            text: "Added \(result.playersAdded) players and \(result.gamesAdded) games.")
+                                            text: "Added \(result.playersAdded) players and \(result.gamesAdded) games"
+                                                + (result.tournamentsAdded > 0 ? " and \(result.tournamentsAdded) tournaments." : "."))
             } catch {
                 messageAfterSheet = Message(title: "Import Failed", text: error.localizedDescription + " Nothing changed.")
             }
@@ -197,6 +198,7 @@ private struct ImportChoiceView: View {
                 } footer: {
                     Text("Adds \(mergePreview.playersAdded) players and \(mergePreview.gamesAdded) games that are not on this iPhone"
                          + (mergePreview.legacyAdded > 0 ? ", and old app stats for \(mergePreview.legacyAdded) players" : "")
+                         + (mergePreview.tournamentsAdded > 0 ? ", and \(mergePreview.tournamentsAdded) tournaments" : "")
                          + ". Keeps all data on this iPhone.")
                 }
                 Section {

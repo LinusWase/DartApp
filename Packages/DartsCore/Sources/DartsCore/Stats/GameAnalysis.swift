@@ -265,7 +265,7 @@ public struct GameAnalysis: Hashable, Sendable {
     public func player(_ id: UUID) -> PlayerGameAnalysis? { players.first { $0.playerID == id } }
 
     /// The start score of a player in an X01 game: the handicap start score, else the start score of the game.
-    /// The values for each start score (records, leg consistency) use it; the game filter uses `x01StartScore`.
+    /// The filter, the records and leg consistency use the base `x01StartScore`; handicap legs have no leg length.
     public func x01StartScore(of playerID: UUID) -> Int? {
         guard let scores = x01StartScores, let index = players.firstIndex(where: { $0.playerID == playerID }),
               scores.indices.contains(index) else { return x01StartScore }
@@ -382,7 +382,8 @@ extension GameAnalysis {
                 let active = players.indices.filter { !before.isPlaced($0) }
                 for i in active {
                     let others = active.filter { $0 != i }
-                    if let leader = others.min(by: { before.players[$0].remaining < before.players[$1].remaining }),
+                    // With a handicap the start scores differ, so a deficit in a leg is no comeback.
+                    if !config.hasHandicap, let leader = others.min(by: { before.players[$0].remaining < before.players[$1].remaining }),
                        before.players[i].remaining - before.players[leader].remaining >= 100,
                        X01Phase.of(remaining: before.players[leader].remaining, opened: before.players[leader].hasOpened,
                                    outRule: config.outRule) == .finish {
@@ -503,7 +504,8 @@ extension GameAnalysis {
             for result in state.legResults {
                 var counters = players[result.winnerIndex].x01 ?? X01Counters()
                 counters.legsWon += 1
-                counters.wonLegDarts.append(result.winnerDarts)
+                // A handicap leg has another length: it stays out of the leg-length values.
+                if !config.hasHandicap { counters.wonLegDarts.append(result.winnerDarts) }
                 counters.highestCheckout = max(counters.highestCheckout, result.checkout)
                 if checkoutGame { counters.checkoutLegs += 1 }
                 if trailedLegs.contains(PlayedLeg(player: result.winnerIndex, set: result.setIndex, leg: result.legIndex)) {

@@ -22,6 +22,11 @@ struct X01SetupView: View {
         }, finalize: { config, ids in
             var config = config
             config.startScores = handicapOn ? handicap.startScores(base: config.startScore, playerIDs: ids) : nil
+            // The same score for all players is no handicap: it is the start score of the game.
+            if let scores = config.startScores, Set(scores).count == 1 {
+                config.startScore = scores[0]
+                config.startScores = nil
+            }
             return config
         })
         // The averages of the last 10 X01 sessions, for the suggested start scores.
@@ -29,11 +34,13 @@ struct X01SetupView: View {
             await stats.refreshIfNeeded(container: context.container)
             let analyses = stats.analyses
             let ids = Set(analyses.flatMap { $0.players.map(\.playerID) })
-            handicap.averages = await Task.detached(priority: .userInitiated) {
+            let samples = await Task.detached(priority: .userInitiated) {
                 Dictionary(uniqueKeysWithValues: ids.compactMap { id in
-                    Handicap.recentAverage(playerID: id, analyses: analyses).map { (id, $0) }
+                    Handicap.recentSample(playerID: id, analyses: analyses).map { (id, $0) }
                 })
             }.value
+            handicap.averages = samples.mapValues(\.average)
+            handicap.darts = samples.mapValues(\.darts)
             handicap.hasLoaded = true
         }
     }
@@ -42,6 +49,8 @@ struct X01SetupView: View {
 /// The handicap values of the setup: the averages and the start scores that the owner changed.
 struct HandicapInput {
     var averages: [UUID: Double] = [:]
+    /// The X01 darts of each average (the sample size).
+    var darts: [UUID: Int] = [:]
     var hasLoaded = false
     /// Changed start scores, for `changedBase` only. A new base score clears them.
     var changed: [UUID: Int] = [:]
@@ -111,7 +120,9 @@ private struct HandicapSection: View {
 
     private func averageText(_ id: UUID) -> String {
         guard input.hasLoaded else { return "Loading the average" }
-        return input.averages[id].map { "Average " + $0.formatted(.number.precision(.fractionLength(1))) }
+        return input.averages[id].map {
+            "Average " + $0.formatted(.number.precision(.fractionLength(1))) + " · \(input.darts[id] ?? 0) darts"
+        }
             ?? "Not enough X01 darts yet"
     }
 

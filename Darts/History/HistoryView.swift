@@ -72,6 +72,9 @@ struct HistoryView: View {
                 case .tournament(let id):
                     if let tournament = try? context.fetch(FetchDescriptor<Tournament>(predicate: #Predicate { $0.id == id })).first {
                         TournamentView(tournament: tournament, onOpenGame: resume)
+                    } else {
+                        ContentUnavailableView("Tournament Deleted", systemImage: "trophy",
+                                               description: Text("This tournament is no longer on the iPhone."))
                     }
                 }
             }
@@ -117,8 +120,13 @@ struct HistoryView: View {
     /// stays: it shows the games of its day that still exist.
     private func removeDeletedFromPath() {
         let ids = Set(games.map(\.id))
+        let tournamentIDs = Set(((try? context.fetch(FetchDescriptor<Tournament>())) ?? []).map(\.id))
         path.removeAll { route in
-            if case .game(let id) = route { !ids.contains(id) } else { false }
+            switch route {
+            case .game(let id): !ids.contains(id)
+            case .tournament(let id): !tournamentIDs.contains(id)
+            case .session, .tournaments: false
+            }
         }
     }
 

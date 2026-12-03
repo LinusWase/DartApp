@@ -52,6 +52,22 @@ let replayConfigs: [X01Config] = [
         #expect(incremental.dartCount == applied.count)
     }
 
+    /// Handicap: each player has an own start score, also in each new leg.
+    @Test(arguments: 2...4)
+    func handicapIncrementalEqualsReplay(players: Int) {
+        let config = X01Config(startScore: 501, format: MatchFormat(legs: .firstTo(2), sets: .firstTo(2)),
+                               startScores: Array([501, 401, 301, 201].prefix(players)))
+        var rng = SeededGenerator(seed: UInt64(700 + players))
+        var incremental = X01State(config: config, playerCount: players)
+        var applied: [Segment] = []
+        for dart in randomDarts(count: 600, using: &rng) {
+            guard !incremental.isFinished else { break }
+            incremental = incremental.applying(dart)
+            applied.append(dart)
+        }
+        #expect(incremental == X01Engine.replay(config: config, playerCount: players, darts: applied))
+    }
+
     /// Undo = remove the last dart and replay. The result must equal the state before that dart.
     @Test(arguments: 0..<replayConfigs.count)
     func undoByReplayRestoresEveryEarlierState(configIndex: Int) {

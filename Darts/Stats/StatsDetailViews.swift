@@ -334,7 +334,7 @@ struct HeadToHeadDetailView: View {
                 Section {
                     LabeledContent("Legs", value: "\(record.legsWon) – \(record.legsLost)"
                                    + " (" + (record.legDifference > 0 ? "+" : "") + "\(record.legDifference))")
-                    LabeledContent("3-Dart Average", value: average(record.x01) + " vs " + average(record.opponentX01))
+                    LabeledContent("3-Dart Average", value: average(record.average) + " vs " + average(record.opponentAverage))
                     if let difference = record.averageDifference {
                         LabeledContent("Average Difference",
                                        value: (difference > 0 ? "+" : "") + difference.formatted(.number.precision(.fractionLength(2))))
@@ -347,7 +347,7 @@ struct HeadToHeadDetailView: View {
                 } header: {
                     Text("X01")
                 } footer: {
-                    Text("Only the X01 games of both players. A leg comeback: the leg won after you trailed by 100 or more "
+                    Text("Only the X01 games of the two players without other players. A leg comeback: the leg won after you trailed by 100 or more "
                          + "while the leader was on a finish. A game comeback: the game won after you trailed by 2 legs "
                          + "(1 set in a game with sets).")
                 }
@@ -357,8 +357,7 @@ struct HeadToHeadDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func average(_ counters: X01Counters) -> String {
-        counters.darts == 0 ? "–"
-            : (Double(counters.points) / Double(counters.darts) * 3).formatted(.number.precision(.fractionLength(2)))
+    private func average(_ value: Double?) -> String {
+        value.map { $0.formatted(.number.precision(.fractionLength(2))) } ?? "–"
     }
 }

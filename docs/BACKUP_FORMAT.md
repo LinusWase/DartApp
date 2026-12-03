@@ -84,7 +84,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 |---|---|---|
 | `id` | UUID string | The unique ID of the tournament. |
 | `name` | string | The name. |
-| `config` | object | `x01`: an X01 configuration (start score, in and out rule; no `startScores`). `rounds`: one legs target for each round, from the first round to the final (2 rounds for 3–4 players, 3 rounds for 5–8 players). |
+| `config` | object | `x01`: an X01 configuration (start score, in and out rule; no `startScores`; `format` must be present, but the app does not use it). `rounds`: one legs target for each round, from the first round to the final (2 rounds for 3–4 players, 3 rounds for 5–8 players). |
 | `playerIDs` | array of UUID strings | 3 to 8 different players, in seed order. Each ID must be in `players`. |
 | `createdAt` | date | The time when the tournament was made. |
 | `completedAt` | date or absent | The time when the final was won. |
@@ -212,7 +212,7 @@ The app examines the complete file before it changes data. If one check fails, t
 
 ## Tournaments in an import
 
-- **Merge**: the app adds the tournaments whose IDs are not on the iPhone, and the new games with their tournament match.
+- **Merge**: the app adds the tournaments whose IDs are not on the iPhone, and the new games with their tournament match. Then it links the games of the file that are already on the iPhone, and it makes each bracket agree: a game whose match already has a game, or is not playable, becomes a normal game. The champion updates.
 - **Replace all**: the app deletes all tournaments, then adds the tournaments of the file.
 - An older app version ignores the `tournaments` key and the `tournament` key of a game. It imports the matches as normal X01 games.
 

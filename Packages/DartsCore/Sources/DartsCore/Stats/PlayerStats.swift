@@ -196,8 +196,16 @@ public struct HeadToHead: Hashable, Sendable {
     /// The X01 3-dart average of the player minus the average of the opponent, in the same games.
     /// `nil` without X01 darts of both.
     public var averageDifference: Double? {
-        guard x01.darts > 0, opponentX01.darts > 0 else { return nil }
-        return Double(x01.points) / Double(x01.darts) * 3 - Double(opponentX01.points) / Double(opponentX01.darts) * 3
+        guard let average, let opponentAverage else { return nil }
+        return average - opponentAverage
+    }
+
+    /// The X01 3-dart average of the player in these games (`X01-AVG`), or `nil` without X01 darts.
+    public var average: Double? { x01.darts == 0 ? nil : Double(x01.points) / Double(x01.darts) * 3 }
+
+    /// The X01 3-dart average of the opponent in these games, or `nil` without X01 darts.
+    public var opponentAverage: Double? {
+        opponentX01.darts == 0 ? nil : Double(opponentX01.points) / Double(opponentX01.darts) * 3
     }
 
     /// The checkout % of the player in these games (`X01-CO`), or `nil` without darts at a finish.

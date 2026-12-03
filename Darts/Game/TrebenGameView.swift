@@ -22,9 +22,11 @@ struct TrebenGameView: View {
 
 extension TrebenState {
     /// The task of the current visit, for example "Beat 87", "Equal 120 to stay" or "Set the score".
+    /// In King of the Hill an equal score wins a point: "Equal 120 for a point".
     var taskText: String {
         guard let target = scoreToBeat else { return "Set the score" }
-        return equalIsEnough(against: target) ? "Equal \(target) to stay" : "Beat \(target)"
+        guard equalIsEnough(against: target) else { return "Beat \(target)" }
+        return isHill ? "Equal \(target) for a point" : "Equal \(target) to stay"
     }
 
     /// The lives of a player as text, for example "2 lives", or the points in King of the Hill ("3 points").

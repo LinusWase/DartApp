@@ -48,9 +48,12 @@ public enum StatsEngine {
 
     /// The head-to-head records of a player against each opponent in the filtered games.
     /// The better place wins. A player without a place ranks after all players with a place.
+    /// The X01 numbers (legs, average, checkout, 180s) come only from games of 2 players, because in a larger game
+    /// the counters of a player are not against one opponent. Training games never count.
     public static func headToHead(_ analyses: [GameAnalysis], playerID: UUID, filter: StatsFilter) -> [HeadToHead] {
         var records: [UUID: HeadToHead] = [:]
-        for game in filtered(analyses, by: filter) {
+        // Date order, so that the recent form is the last results.
+        for game in filtered(analyses, by: filter).sorted(by: { $0.date < $1.date }) where !game.isTraining {
             guard let me = game.player(playerID) else { continue }
             for opponent in game.players where opponent.playerID != playerID {
                 var record = records[opponent.playerID, default: HeadToHead(opponentID: opponent.playerID)]
@@ -67,7 +70,7 @@ public enum StatsEngine {
                     record.draws += 1
                     record.results.append(.draw)
                 }
-                if let x01 = me.x01, let other = opponent.x01 {
+                if game.players.count == 2, let x01 = me.x01, let other = opponent.x01 {
                     record.x01.add(x01)
                     record.opponentX01.add(other)
                     record.legsWon += x01.legsWon

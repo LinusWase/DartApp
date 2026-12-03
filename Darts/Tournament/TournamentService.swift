@@ -4,7 +4,7 @@ import SwiftData
 
 /// The bracket of a tournament from its games, the start of a match and the champion.
 /// The bracket is never stored: it comes from the seeding and the completed match games (`Bracket.from`).
-enum TournamentService {
+nonisolated enum TournamentService {
     /// The match of a game, or `nil` for a game that is not in a tournament.
     static func matchKey(of game: Game) -> MatchKey? {
         guard game.tournamentID != nil, let round = game.tournamentRound, let index = game.tournamentMatch else {
@@ -35,9 +35,44 @@ enum TournamentService {
     static func refresh(_ tournament: Tournament, context: ModelContext) {
         let bracket = bracket(of: tournament, games: games(of: tournament, context: context))
         let champion = bracket.champion.map { tournament.playerIDs[$0] }
-        guard tournament.winnerID != champion else { return }
+        guard tournament.winnerID != champion || (champion == nil) != (tournament.completedAt == nil) else { return }
         tournament.winnerID = champion
         tournament.completedAt = champion == nil ? nil : .now
+    }
+
+    /// Makes the links of the games agree with the bracket, after a merge import: a game whose match does not exist,
+    /// already has a game, is not playable yet, or has other players or rules, becomes a normal game.
+    /// Then it updates the champion. Does not save.
+    static func repair(_ tournament: Tournament, context: ModelContext) {
+        guard let config = try? tournament.decodedConfig() else { return }
+        let seeds = tournament.playerIDs
+        let games = games(of: tournament, context: context).sorted { a, b in
+            let ka = matchKey(of: a), kb = matchKey(of: b)
+            let ra = a.status == .completed ? 0 : 1, rb = b.status == .completed ? 0 : 1
+            if ra != rb { return ra < rb }
+            return (ka ?? MatchKey(round: .max, index: .max)) < (kb ?? MatchKey(round: .max, index: .max))
+        }
+        var bracket = Bracket(playerCount: seeds.count)
+        var used = Set<MatchKey>()
+        for game in games {
+            let indexes = game.playerIDs.compactMap { seeds.firstIndex(of: $0) }
+            guard let key = matchKey(of: game), bracket.matches.contains(key), !used.contains(key),
+                  bracket.isPlayable(key), indexes.count == 2,
+                  Set(indexes) == Set(bracket.sides(of: key).compactMap { $0 }),
+                  (try? game.x01Config()) == config.matchConfig(round: key.round) else {
+                game.tournamentID = nil
+                game.tournamentRound = nil
+                game.tournamentMatch = nil
+                continue
+            }
+            used.insert(key)
+            if game.status == .completed, let winner = game.winnerIDs.first.flatMap(seeds.firstIndex(of:)) {
+                var winners = bracket.winners
+                winners[key] = winner
+                bracket = Bracket(playerCount: seeds.count, winners: winners)
+            }
+        }
+        refresh(tournament, context: context)
     }
 
     /// Updates the tournament of `game`, if it has one. Does not save.
@@ -107,7 +142,7 @@ enum TournamentService {
     }
 }
 
-enum TournamentError: LocalizedError {
+nonisolated enum TournamentError: LocalizedError {
     case matchNotPlayable
 
     var errorDescription: String? {
@@ -117,7 +152,7 @@ enum TournamentError: LocalizedError {
     }
 }
 
-extension Tournament {
+nonisolated extension Tournament {
     func decodedConfig() throws -> TournamentConfig {
         do {
             return try JSONDecoder().decode(TournamentConfig.self, from: configData)
@@ -127,7 +162,7 @@ extension Tournament {
     }
 }
 
-extension Game {
+nonisolated extension Game {
     /// The tournament match of the game for the backup, or `nil`.
     var tournamentLink: BackupTournamentMatch? {
         guard let id = tournamentID, let round = tournamentRound, let match = tournamentMatch else { return nil }

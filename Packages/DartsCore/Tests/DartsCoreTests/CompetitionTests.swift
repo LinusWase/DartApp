@@ -71,7 +71,29 @@ import Testing
         let erikAverage = Double(record.x01.points) / Double(record.x01.darts) * 3
         let annaAverage = Double(record.opponentX01.points) / Double(record.opponentX01.darts) * 3
         #expect(record.averageDifference == erikAverage - annaAverage)
+        #expect(record.average == erikAverage && record.opponentAverage == annaAverage)
         #expect(record.checkoutPercentage == 100 * Double(record.x01.checkoutLegs) / Double(record.x01.finishDarts))
+    }
+
+    @Test func headToHeadX01OnlyFromTwoPlayerGames() {
+        let sara = UUID()
+        // 3 players, 101: Anna finishes first.
+        let input = StatsGameInput(id: UUID(), modeID: X01State.modeID,
+                                   configData: try! JSONEncoder().encode(X01Config(startScore: 101)),
+                                   playerIDs: [anna, erik, sara], date: .now, darts: finish101)
+        let game = GameAnalysis.analyze(input)!
+        let record = StatsEngine.headToHead([game], playerID: anna, filter: StatsFilter()).first { $0.opponentID == erik }!
+        #expect(record.games == 1 && record.wins == 1)
+        #expect(record.x01.darts == 0 && record.legsWon == 0, "No X01 numbers from a game of 3 players")
+        #expect(record.averageDifference == nil)
+    }
+
+    @Test func headToHeadSortsByDate() {
+        var older = analyze(X01Config(startScore: 101), finish101) // Anna wins
+        let newer = analyze(X01Config(startScore: 101), miss3 + finish101) // Erik wins
+        older.date = newer.date.addingTimeInterval(-3600)
+        let record = StatsEngine.headToHead([newer, older], playerID: erik, filter: StatsFilter()).first!
+        #expect(record.recentForm == [.win, .loss])
     }
 
     @Test func headToHeadWithoutX01() {

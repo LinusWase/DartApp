@@ -5,7 +5,7 @@ Personal iOS darts scoring app for one iPhone. The full specification is in `doc
 ## Non-negotiables
 
 1. Never change the bundle identifier (`com.linuswase.Darts`). Data survives a reinstall only with the same bundle identifier.
-2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`. The current version is `SchemaV4`; `SchemaV1`, `SchemaV2` and `SchemaV3` stay frozen.
+2. Never change SwiftData models without a new `VersionedSchema` and a migration stage in the `SchemaMigrationPlan`. The current version is `SchemaV5`; `SchemaV1` to `SchemaV4` stay frozen. Move the type aliases to the new version.
 3. Game rules and statistics live in `DartsCore` and have tests. `swift test` must pass before each commit and each phase handover.
 4. The app must build without warnings for the iOS Simulator.
 5. No third-party dependencies. No network code.
@@ -80,7 +80,12 @@ The repository has the remote `origin` on the owner's public GitHub. These rules
 - App icon: `Darts/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (1024 px, no alpha), made from the owner's "Elegant dartboard with red bullseye.png". The same file is used for light and dark. The tinted slot is empty (iOS derives it).
 - `@Attribute(.unique)` upserts silently. Code that inserts with a known ID must check for existing IDs first (see `BackupService` merge).
 - `DartThrow` stores `playerID` (UUID), not a relationship to `Player`. `Game.playerIDs` keeps the throw order.
-- Raw values that are stored and must never change: `GameMode`, `GameStatus`, `PlayerColor`, `SettingsKeys`, `CheckoutStyle`, `ProfilePeriod`.
+- Raw values that are stored and must never change: `GameMode`, `GameStatus`, `PlayerColor`, `SettingsKeys`, `CheckoutStyle`, `ProfilePeriod`, `TrebenVariant`.
+- `GameConfig.isValid(playerCount:)` checks a configuration for a number of players (X01 start scores, tournaments). The game load, `BackupValidator` and `GameAnalysis` use it. A new `GameEvent` case needs every switch: `GameSession.feedbackKind`, the haptic, the message and the announcement in `GameScreen`, and the X01 analysis.
+- Handicap (C2): `X01Config.startScores` (one for each player in throw order, `nil` without handicap). The setup suggests `round(base × average ÷ best average)` from the X01 average of the last 10 sessions (`Handicap`, gate `Gate.trendX01Darts`); the steppers change it in steps of 10. Equal scores for all players are no handicap: the game gets that start score. A rematch rotates the start scores with the players. The filter and the records use the base start score; handicap legs have no leg length (no best leg, darts per leg, leg consistency) and no leg comebacks.
+- King of the Hill (C3): `TrebenConfig.variant` (`lives`, `kingOfTheHill`) and `pointsToWin` (1–20, default 5). A beat gives 1 point and the hill (`TrebenState.king`); at the points target the round ends, then the players place by points. `GameEvent.pointScored` gives a yellow crown message. Lives lost per game counts only games with lives.
+- Comebacks (C7) and the head-to-head detail (C8): definitions in `docs/STATS_DEFINITIONS.md` §3.5b. C1 (compare) is the existing Key Numbers comparison of several players. C4 is dropped.
+- Tournaments (C5, SPEC §6.6): X01 knockout for 3–8 players; `TournamentConfig` (rules + one legs target for each round; the setup keeps 3 targets and `forPlayers` takes the last ones), `Bracket` (4 or 8 places, standard seeding, byes to the top seeds). Model `Tournament` (SchemaV5) and `Game.tournamentID`, `tournamentRound`, `tournamentMatch`. The bracket comes only from the seeding and the completed match games (`TournamentService.bracket`); `GameSession` updates the champion at a win and at an undo. No rematch for a match. History does not delete a completed match of an existing tournament (`Game.canDeleteFromHistory`). Delete Tournament deletes the matches in progress and keeps the completed ones as normal games. A player of a tournament cannot be deleted (only archived). The backup has `tournaments` and the `tournament` link of a game; the validator checks the bracket. A merge links the games that are already on the iPhone and calls `TournamentService.repair` (a game that does not fit its bracket becomes a normal game). `TournamentView` replays the completed matches for the legs in a detached task.
 - If the store cannot open, the app shows `StoreErrorView`. It never deletes or recreates the store.
 
 ## Glossary

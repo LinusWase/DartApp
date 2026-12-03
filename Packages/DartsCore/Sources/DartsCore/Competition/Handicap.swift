@@ -10,20 +10,26 @@ import Foundation
 public enum Handicap {
     /// The 3-dart average of the last 10 X01 sessions, or `nil` below `Gate.trendX01Darts` darts.
     public static func recentAverage(playerID: UUID, analyses: [GameAnalysis], calendar: Calendar = .current) -> Double? {
+        recentSample(playerID: playerID, analyses: analyses, calendar: calendar)?.average
+    }
+
+    /// The average of `recentAverage` with its sample size (the X01 darts), for the screen.
+    public static func recentSample(playerID: UUID, analyses: [GameAnalysis],
+                                    calendar: Calendar = .current) -> (average: Double, darts: Int)? {
         let x01 = analyses.filter { $0.modeID == X01State.modeID }
         var stats = PlayerStats(playerID: playerID)
         for game in Sessions.sessions(of: playerID, in: x01, calendar: calendar).suffix(10).flatMap(\.games) {
             if let player = game.player(playerID) { stats.add(player) }
         }
-        guard Gate.trendX01Darts.passes(stats.x01.darts) else { return nil }
-        return stats.threeDartAverage
+        guard Gate.trendX01Darts.passes(stats.x01.darts), let average = stats.threeDartAverage else { return nil }
+        return (average, stats.x01.darts)
     }
 
     /// The suggested start scores for `base` and the averages of the players in throw order. `nil` if a player
     /// has no average, or if an average is not above 0.
     public static func suggestedStartScores(base: Int, averages: [Double?]) -> [Int]? {
         let values = averages.compactMap { $0 }
-        guard values.count == averages.count, let best = values.max(), values.allSatisfy({ $0 > 0 }) else { return nil }
+        guard values.count == averages.count, let best = values.max(), values.allSatisfy({ $0 > 0 && $0.isFinite }) else { return nil }
         return values.map { average in
             let score = (Double(base) * average / best).rounded()
             return min(max(Int(score), X01Config.startScoreRange.lowerBound), base)

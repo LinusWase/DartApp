@@ -117,11 +117,20 @@ struct PlayView: View {
                 case .tournament(let id):
                     if let tournament = activeTournaments.first(where: { $0.id == id }) ?? fetchTournament(id) {
                         TournamentView(tournament: tournament, onOpenGame: open)
+                    } else {
+                        ContentUnavailableView("Tournament Deleted", systemImage: "trophy",
+                                               description: Text("This tournament is no longer on the iPhone."))
                     }
                 }
             }
         }
         .sheet(isPresented: $showNewPlayer) { PlayerEditorView(player: nil) }
+        // A tournament deleted in History, or by a Replace All import, closes its screen.
+        .onChange(of: activeTournaments.map(\.id)) {
+            path.removeAll { route in
+                if case .tournament(let id) = route { fetchTournament(id) == nil } else { false }
+            }
+        }
         .fullScreenCover(item: $activeGame) { game in
             ActiveGameView(game: game) { activeGame = nil }
                 .environment(\.startRematch, EnvironmentAction(rematch))

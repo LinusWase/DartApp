@@ -150,7 +150,8 @@ public struct PersonalRecords: Hashable, Sendable {
         }
 
         mutating func add(game: GameAnalysis, player: PlayerGameAnalysis, x01: X01Counters) {
-            let start = game.x01StartScore(of: player.playerID)
+            // The base start score: a handicap start score would make its own record with a tiny sample.
+            let start = game.x01StartScore
             if Gate.gameDarts.passes(x01.darts) {
                 record(.gameAverage, Double(x01.points) / Double(x01.darts) * 3, game: game, startScore: start)
             }
