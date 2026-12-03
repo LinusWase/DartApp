@@ -212,7 +212,7 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
     }
 
     @Test func firstGameSetsValuesWithoutEvents() {
-        let records = PersonalRecords.detect(playerID: anna, analyses: [x01(Array(repeating: s(20), count: 9), date: day(0))],
+        let records = PersonalRecords.detect(playerID: anna, analyses: [x01(Array(repeating: s(19), count: 9), date: day(0))],
                                              calendar: utc)
         #expect(records.events.isEmpty)
         #expect(PersonalRecords.detect(playerID: anna, analyses: [], calendar: utc).events.isEmpty)
@@ -271,6 +271,30 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         #expect(first180.count == 1 && first180[0].gameID == games[0].gameID)
         let first100 = records.events.filter { $0.kind == .first100Checkout }
         #expect(first100.map(\.value) == [101])
+        // Each achievement happens one time: the first game.
+        #expect(Set(records.events.filter(\.kind.isFirstTime).map(\.kind)).count
+                == records.events.filter(\.kind.isFirstTime).count)
+        #expect(records.events.first { $0.kind == .first140Visit }?.gameID == games[0].gameID)
+    }
+
+    @Test func milestoneAchievements() throws {
+        // A nine-darter at 501: T20 T20 T20, T20 T20 T20, T20 T19 D12.
+        let nine = x01([t(20), t(20), t(20), t(20), t(20), t(20), t(20), t(19), d(12)], date: day(0))
+        // 170 at 170: T20 T20 Bull. 50 at 50: Bull.
+        let big = x01([t(20), t(20), .bull], start: 170, date: day(1))
+        let records = PersonalRecords.detect(playerID: anna, analyses: [nine, big], calendar: utc)
+        func game(_ kind: RecordKind) -> UUID? { records.events.first { $0.kind == kind }?.gameID }
+        #expect(game(.nineDarter) == nine.gameID && game(.firstLeg15) == nine.gameID)
+        #expect(game(.firstAverage100) == nine.gameID, "501 in 9 darts is a 167 average")
+        #expect(game(.first170Checkout) == big.gameID && game(.firstBullCheckout) == big.gameID)
+        #expect(records.events.first { $0.kind == .firstBullCheckout }?.value == 170)
+        #expect(game(.firstWin) == nil, "A game alone is no win")
+
+        // A leg at another start score is no 501 leg; a win needs an opponent.
+        let short = analysis(X01Config(startScore: 41), players: [anna, erik], date: day(2), [s(1), d(20)])
+        let other = PersonalRecords.detect(playerID: anna, analyses: [short], calendar: utc)
+        #expect(other.events.map(\.kind) == [.firstWin])
+        #expect(PersonalRecords.detect(playerID: erik, analyses: [short], calendar: utc).events.isEmpty)
     }
 
     @Test func sessionRecords() throws {
@@ -343,7 +367,9 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         // The history can contain the game itself (the store loaded it already) and later games are ignored.
         let later = analysis(X01Config(startScore: 501), players: [anna], date: day(2), [t(20), t(20), t(20)])
         let records = PersonalRecords.newRecords(in: second, history: [first, second, later], calendar: utc)
-        #expect(records[anna]?.map(\.kind) == [.highestVisit] && records[anna]?.first?.value == 140)
+        let annaRecords = records[anna]?.filter { !$0.kind.isFirstTime }
+        #expect(annaRecords?.map(\.kind) == [.highestVisit] && annaRecords?.first?.value == 140)
+        #expect(records[anna]?.filter(\.kind.isFirstTime).map(\.kind) == [.first100Visit, .first140Visit])
         #expect(records[erik] == nil, "Erik threw 3 again: no record")
         let shanghai = analysis(ShanghaiConfig(rounds: 1), mode: "shanghai", date: day(3), [s(1), s(1), s(1)])
         #expect(PersonalRecords.newRecords(in: shanghai, history: [first], calendar: utc).isEmpty)
@@ -400,8 +426,9 @@ private func visit(_ points: Int, phase: X01Phase = .scoring, darts: Int = 3, bu
         #expect(today.assumed?.segment == Proportion(successes: 2, attempts: 6))
         // The first game sets the values (game average 60, highest visit 60). The second has a visit of 81
         // (T20 20 1): a record. Its average does not count (fewer than 9 darts).
-        #expect(today.records.map(\.kind) == [.gameAverage, .highestVisit])
-        #expect(today.records.last?.value == 81 && today.records.last?.previous == 60)
+        let todayRecords = today.records.filter { !$0.kind.isFirstTime }
+        #expect(todayRecords.map(\.kind) == [.gameAverage, .highestVisit])
+        #expect(todayRecords.last?.value == 81 && todayRecords.last?.previous == 60)
 
         let all = PlayerProfileReport.calculate(analyses: games, playerID: anna, period: .allTime, now: day(5),
                                                 calendar: utc, legacy: LegacyStatsTests.sample)

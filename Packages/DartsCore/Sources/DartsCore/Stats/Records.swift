@@ -24,12 +24,32 @@ public enum RecordKind: String, Hashable, Sendable, CaseIterable {
     case first180
     /// `ACH-FIRST100CO`: the first checkout of 100 or more.
     case first100Checkout
+    /// `ACH-FIRSTWIN`: the first won X01 game with 2 or more players.
+    case firstWin
+    /// `ACH-AVG60`, `ACH-AVG80`, `ACH-AVG100`: the first game with a 3-dart average of 60, 80 or 100 or more.
+    case firstAverage60, firstAverage80, firstAverage100
+    /// `ACH-FIRST100V`, `ACH-FIRST140V`: the first visit with 100 or 140 or more points.
+    case first100Visit, first140Visit
+    /// `ACH-BULLCO`: the first checkout with the bull as the last dart.
+    case firstBullCheckout
+    /// `ACH-170`: the first checkout of 170.
+    case first170Checkout
+    /// `ACH-LEG15`: the first won 501 leg in 15 darts or fewer.
+    case firstLeg15
+    /// `ACH-9DART`: the first won 501 leg in 9 darts.
+    case nineDarter
+
+    /// The achievements in the order of the list, from easy to hard.
+    public static let achievements: [RecordKind] = [
+        .firstWin, .first100Visit, .firstAverage60, .firstBullCheckout, .first140Visit, .firstAverage80,
+        .first100Checkout, .first180, .firstLeg15, .firstAverage100, .first170Checkout, .nineDarter,
+    ]
 
     /// True if a lower value is better.
     public var lowerIsBetter: Bool { self == .bestLeg }
 
     /// True for a first-time achievement (it happens one time only).
-    public var isFirstTime: Bool { self == .first180 || self == .first100Checkout }
+    public var isFirstTime: Bool { Self.achievements.contains(self) }
 
     /// True if the record has one value for each X01 start score.
     public var isPerStartScore: Bool { self == .gameAverage || self == .bestLeg }
@@ -131,7 +151,8 @@ public struct PersonalRecords: Hashable, Sendable {
         var reported: [RecordKind: Double] = [:]
         var doubleRun = 0, legRun = 0
         var bestDoubleRun: Int?, bestLegRun: Int?
-        var had180 = false, had100Checkout = false
+        /// The achievements that the player has.
+        var reached: Set<RecordKind> = []
 
         mutating func record(_ kind: RecordKind, _ value: Double, game: GameAnalysis, startScore: Int? = nil) {
             let key = "\(kind.rawValue)-\(startScore ?? 0)"
@@ -161,14 +182,27 @@ public struct PersonalRecords: Hashable, Sendable {
 
             // First-time achievements.
             let complete = player.x01Visits.filter { $0.isComplete && !$0.isBust }
-            if !had180, complete.contains(where: { $0.points == 180 }) {
-                had180 = true
-                achievement(RecordEvent(kind: .first180, value: 180, gameID: game.gameID, date: game.date))
+            let highest = complete.map(\.points).max() ?? 0
+            if game.players.count >= 2, player.isWinner { achievement(.firstWin, 1, game: game) }
+            if Gate.gameDarts.passes(x01.darts) {
+                let average = Double(x01.points) / Double(x01.darts) * 3
+                for (kind, limit) in [(RecordKind.firstAverage60, 60.0), (.firstAverage80, 80), (.firstAverage100, 100)]
+                where average >= limit {
+                    achievement(kind, average, game: game)
+                }
             }
-            if !had100Checkout, x01.highestCheckout >= 100 {
-                had100Checkout = true
-                achievement(RecordEvent(kind: .first100Checkout, value: Double(x01.highestCheckout),
-                                        gameID: game.gameID, date: game.date))
+            if highest >= 100 { achievement(.first100Visit, Double(highest), game: game) }
+            if highest >= 140 { achievement(.first140Visit, Double(highest), game: game) }
+            if highest == 180 { achievement(.first180, 180, game: game) }
+            if x01.highestCheckout >= 100 { achievement(.first100Checkout, Double(x01.highestCheckout), game: game) }
+            if x01.highestCheckout == 170 { achievement(.first170Checkout, 170, game: game) }
+            if let bull = player.x01Visits.first(where: { $0.isCheckout && $0.darts.segments.last == .bull }) {
+                achievement(.firstBullCheckout, Double(bull.points), game: game)
+            }
+            // `wonLegDarts` has no handicap legs, so the base start score is the start score of the legs.
+            if start == 501, let leg = x01.wonLegDarts.min() {
+                if leg <= 15 { achievement(.firstLeg15, Double(leg), game: game) }
+                if leg <= 9 { achievement(.nineDarter, Double(leg), game: game) }
             }
 
             // Streaks over all games in order. A run compares with the best run that ended before this game.
@@ -227,10 +261,12 @@ public struct PersonalRecords: Hashable, Sendable {
             events.append(RecordEvent(kind: kind, value: value, previous: earlier, gameID: game.gameID, date: game.date))
         }
 
-        /// A first-time achievement: an event, and its value in `bestEvents`.
-        mutating func achievement(_ event: RecordEvent) {
+        /// A first-time achievement: an event, and its value in `bestEvents`. Only the first game counts.
+        mutating func achievement(_ kind: RecordKind, _ value: Double, game: GameAnalysis) {
+            guard reached.insert(kind).inserted else { return }
+            let event = RecordEvent(kind: kind, value: value, gameID: game.gameID, date: game.date)
             events.append(event)
-            bestEvents[event.kind.rawValue + "-0"] = event
+            bestEvents[kind.rawValue + "-0"] = event
         }
 
         /// Ends the running session: its final values become the values to beat.

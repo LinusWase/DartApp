@@ -445,8 +445,39 @@ enum RecordText {
         case .session100s: return "Most 100+ in a Session"
         case .doubleStreak: return "Longest Double Streak"
         case .legStreak: return "Longest Leg Streak"
-        case .first180: return "First 180"
-        case .first100Checkout: return "First 100+ Checkout"
+        default: return title(record.kind)
+        }
+    }
+
+    /// The title of an achievement.
+    static func title(_ kind: RecordKind) -> String {
+        switch kind {
+        case .first180: "First 180"
+        case .first100Checkout: "First 100+ Checkout"
+        case .firstWin: "First Win"
+        case .firstAverage60: "First 60+ Game Average"
+        case .firstAverage80: "First 80+ Game Average"
+        case .firstAverage100: "First 100+ Game Average"
+        case .first100Visit: "First 100+ Visit"
+        case .first140Visit: "First 140+ Visit"
+        case .firstBullCheckout: "First Bull Finish"
+        case .first170Checkout: "First 170 Checkout"
+        case .firstLeg15: "First 501 Leg in 15 Darts"
+        case .nineDarter: "Nine-Darter"
+        default: ""
+        }
+    }
+
+    /// How to get an achievement, for the achievements that the player does not have yet.
+    static func goal(_ kind: RecordKind) -> String {
+        switch kind {
+        case .firstWin: "Win an X01 game against another player."
+        case .firstAverage60, .firstAverage80, .firstAverage100: "A 3-dart average in one game, with at least 9 darts."
+        case .first100Visit, .first140Visit, .first180: "Points in one visit of 3 darts."
+        case .firstBullCheckout: "Finish a leg with the bull."
+        case .first100Checkout, .first170Checkout: "Points of a checkout visit."
+        case .firstLeg15, .nineDarter: "Darts in a won 501 leg."
+        default: ""
         }
     }
 
@@ -456,10 +487,14 @@ enum RecordText {
         let count = Int(value.rounded())
         switch kind {
         case .gameAverage, .sessionAverage: return value.formatted(.number.precision(.fractionLength(2)))
-        case .bestLeg: return "\(count) darts"
+        case .bestLeg, .firstLeg15, .nineDarter: return "\(count) darts"
+        case .firstAverage60, .firstAverage80, .firstAverage100:
+            return value.formatted(.number.precision(.fractionLength(2)))
+        case .firstWin: return ""
         case .doubleStreak: return "\(count) in a row"
         case .legStreak: return "\(count) legs in a row"
-        case .highestVisit, .highestCheckout, .session180s, .session100s, .first180, .first100Checkout:
+        case .highestVisit, .highestCheckout, .session180s, .session100s, .first180, .first100Checkout,
+             .first100Visit, .first140Visit, .firstBullCheckout, .first170Checkout:
             return count.formatted()
         }
     }
@@ -472,7 +507,6 @@ struct RecordsView: View {
     var body: some View {
         List {
             let best = records.filter { !$0.kind.isFirstTime }
-            let firsts = records.filter(\.kind.isFirstTime)
             if !best.isEmpty {
                 Section {
                     ForEach(best, id: \.self) { row($0) }
@@ -480,9 +514,16 @@ struct RecordsView: View {
                     Text("Records come from completed X01 games.")
                 }
             }
-            if !firsts.isEmpty {
-                Section("Achievements") {
-                    ForEach(firsts, id: \.self) { row($0) }
+            if !records.isEmpty {
+                let reached = Dictionary(records.filter(\.kind.isFirstTime).map { ($0.kind, $0) }) { a, _ in a }
+                Section {
+                    ForEach(RecordKind.achievements, id: \.self) { kind in
+                        if let record = reached[kind] { row(record) } else { lockedRow(kind) }
+                    }
+                } header: {
+                    Text("Achievements · \(reached.count) of \(RecordKind.achievements.count)")
+                } footer: {
+                    Text("Achievements come from completed X01 games, from easy to hard.")
                 }
             }
         }
@@ -494,6 +535,18 @@ struct RecordsView: View {
         }
         .navigationTitle("Records")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func lockedRow(_ kind: RecordKind) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(RecordText.title(kind))
+                Spacer(minLength: 8)
+                Text("Not Yet").font(.subheadline).foregroundStyle(.secondary)
+            }
+            Text(RecordText.goal(kind)).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func row(_ record: RecordEvent) -> some View {
