@@ -37,6 +37,8 @@ struct TournamentSetupView: View {
 private struct TournamentRoundOptions: View {
     @Binding var config: TournamentConfig
 
+    @Environment(\.setupPlayerCount) private var playerCount
+
     var body: some View {
         Section {
             Picker("In", selection: $config.x01.inRule) {
@@ -49,13 +51,12 @@ private struct TournamentRoundOptions: View {
             Text("Rules")
         }
         ForEach(Array(Self.roundTitles.enumerated()), id: \.offset) { index, title in
-            if index < config.rounds.count {
+            // 3 or 4 players play no Quarter-Finals (`TournamentConfig.forPlayers`).
+            if index < config.rounds.count, index > 0 || playerCount > 4 {
                 Section {
                     MatchTargetEditor(title: title, unit: "leg", target: $config.rounds[index])
                 } header: {
                     Text(title)
-                } footer: {
-                    if index == 0 { Text("Only with 5 to 8 players.") }
                 }
             }
         }

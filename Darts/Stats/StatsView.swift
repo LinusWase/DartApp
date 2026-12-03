@@ -336,15 +336,18 @@ struct PlayerStatsView: View {
     var body: some View {
         List {
             Section {
-                HStack(spacing: 14) {
-                    PlayerAvatarView(player: PlayerSnapshot(player), size: 56)
+                // A small header: the navigation bar shows the name too, and the key numbers come first.
+                HStack(spacing: 12) {
+                    PlayerAvatarView(player: PlayerSnapshot(player), size: 40)
                     VStack(alignment: .leading) {
-                        Text(player.name).font(.title2.bold())
+                        Text(player.name).font(.title3.bold())
                         if player.isArchived { Text("Archived").font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
                 .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             }
+            .listSectionSpacing(.compact)
             PlayerProfileSections(playerName: player.name, report: store.hasLoaded ? profile.currentReport : nil,
                                   period: $profilePeriod)
             Section("All Statistics") {

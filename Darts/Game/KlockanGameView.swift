@@ -15,7 +15,7 @@ struct KlockanGameView: View {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(session.players.indices, id: \.self) { index in
-                            KlockanRow(player: session.players[index], state: state.players[index],
+                            KlockanRow(player: session.players[index], state: state.players[index], lastHits: state.lastVisitHits(of: index),
                                        isActive: !state.isOver && state.currentPlayerIndex == index,
                                        place: state.place(of: index))
                                 .id(index)
@@ -30,7 +30,8 @@ struct KlockanGameView: View {
             }
         } accessory: {
             VisitStrip(player: session.players[state.currentPlayerIndex], visit: state.currentVisit,
-                       resultText: state.currentVisit.points == 1 ? "1 hit" : "\(state.currentVisit.points) hits")
+                       resultText: state.currentVisit.points == 1 ? "1 hit" : "\(state.currentVisit.points) hits",
+                       hits: state.currentVisitHits)
         } result: {
             KlockanResultView(players: session.players, state: state, onContinue: session.continuePlaying,
                               onUndo: session.undo, onDone: onClose)
@@ -52,10 +53,12 @@ func klockanTargetText(_ target: Int) -> String {
     }
 }
 
-/// One player in Klockan: the current target and a 1–20 + Bull track.
+/// One player in Klockan: the current target, the darts of the last visit (a hit is green) and a 1–20 + Bull track.
 struct KlockanRow: View {
     let player: PlayerSnapshot
     let state: KlockanPlayerState
+    /// For each dart of the last visit, true when it hit the target.
+    var lastHits: [Bool] = []
     let isActive: Bool
     var place: Int?
 
@@ -71,8 +74,18 @@ struct KlockanRow: View {
                         Text(player.name).font(.headline).lineLimit(1)
                         if let place { PlaceBadge(place: place) }
                     }
-                    Text(state.darts == 1 ? "1 dart" : "\(state.darts) darts")
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    HStack(spacing: 4) {
+                        Text(state.darts == 1 ? "1 dart" : "\(state.darts) darts")
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            .padding(.trailing, 4)
+                        if let visit = state.lastVisit {
+                            ForEach(0..<3, id: \.self) { slot in
+                                DartSlot(segment: visit[slot], isHit: lastHits.indices.contains(slot) && lastHits[slot],
+                                         font: .subheadline.weight(.semibold))
+                                    .frame(width: 44, height: 24)
+                            }
+                        }
+                    }
                 }
                 Spacer()
                 if state.hasFinished {
@@ -109,7 +122,12 @@ struct KlockanRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(player.name), " + (place.map { "\(ordinal($0)) place, " } ?? "")
             + (state.hasFinished ? "finished" : "target \(klockanTargetText(state.target))")
-            + ", \(state.darts) darts" + (isActive ? ", throwing now" : ""))
+            + ", \(state.darts) darts" + lastVisitText + (isActive ? ", throwing now" : ""))
+    }
+
+    private var lastVisitText: String {
+        guard let visit = state.lastVisit, visit.count > 0 else { return "" }
+        return ", last visit " + spokenDarts(visit, hits: lastHits)
     }
 }
 
@@ -158,8 +176,8 @@ struct KlockanResultView: View {
     let state = KlockanState.replay(config: KlockanConfig(), playerCount: 2,
                                     darts: [.single(1), .single(2), .miss, .single(1), .miss, .miss])
     VStack {
-        KlockanRow(player: PreviewData.snapshots(1)[0], state: state.players[0], isActive: true)
-        KlockanRow(player: PreviewData.snapshots(2)[1], state: state.players[1], isActive: false)
+        KlockanRow(player: PreviewData.snapshots(1)[0], state: state.players[0], lastHits: state.lastVisitHits(of: 0), isActive: true)
+        KlockanRow(player: PreviewData.snapshots(2)[1], state: state.players[1], lastHits: state.lastVisitHits(of: 1), isActive: false)
     }
     .padding()
 }

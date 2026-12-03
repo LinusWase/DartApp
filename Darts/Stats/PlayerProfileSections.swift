@@ -165,12 +165,7 @@ struct PlayerProfileSections: View {
     }
 
     private func keyGrid(cards: [(String, String, StatCard.Change?)]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10, alignment: .top),
-                            GridItem(.flexible(), spacing: 10, alignment: .top)], spacing: 10) {
-            ForEach(cards, id: \.0) { card in
-                StatCard(title: card.0, value: card.1, change: card.2)
-            }
-        }
+        StatCardGrid(cards: cards.map { StatCardGrid.Card(title: $0.0, value: $0.1, change: $0.2) })
         .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
         .listRowBackground(Color.clear)
     }
@@ -260,7 +255,8 @@ struct PlayerProfileSections: View {
             .accessibilityIdentifier("profileConsistency")
             .sheet(isPresented: $showConsistency) { ConsistencySheet(consistency: report.consistency) }
             NavigationLink {
-                HeatmapView(board: report.board, assumed: report.assumed, subtitle: period.longTitle)
+                HeatmapView(board: report.board, assumed: report.assumed, subtitle: period.longTitle,
+                            drifts: AdviceText.drifts(report.aiming))
             } label: {
                 row(icon: "target", title: "Your Board",
                     detail: report.board.boardHits == 0 ? "No darts on the board"
@@ -507,13 +503,15 @@ struct RecordsView: View {
     var body: some View {
         List {
             let best = records.filter { !$0.kind.isFirstTime }
-            if !best.isEmpty {
-                Section {
-                    ForEach(best, id: \.self) { row($0) }
-                } footer: {
-                    Text("Records come from completed X01 games.")
+            ForEach(Self.groups, id: \.title) { group in
+                let rows = best.filter { group.kinds.contains($0.kind) }
+                if !rows.isEmpty {
+                    Section(group.title) {
+                        ForEach(rows, id: \.self) { row($0) }
+                    }
                 }
             }
+
             if !records.isEmpty {
                 let reached = Dictionary(records.filter(\.kind.isFirstTime).map { ($0.kind, $0) }) { a, _ in a }
                 Section {
@@ -523,7 +521,7 @@ struct RecordsView: View {
                 } header: {
                     Text("Achievements · \(reached.count) of \(RecordKind.achievements.count)")
                 } footer: {
-                    Text("Achievements come from completed X01 games.")
+                    Text("Records and achievements come from completed X01 games.")
                 }
             }
         }
@@ -536,6 +534,14 @@ struct RecordsView: View {
         .navigationTitle("Records")
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    /// The groups of the best values (P3). Each record kind that is not an achievement is in one group.
+    static let groups: [(title: String, kinds: Set<RecordKind>)] = [
+        ("Averages", [.gameAverage, .sessionAverage]),
+        ("Scoring", [.highestVisit, .session180s, .session100s]),
+        ("Finishing", [.highestCheckout, .bestLeg, .doubleStreak]),
+        ("Winning", [.legStreak]),
+    ]
 
     private func lockedRow(_ kind: RecordKind) -> some View {
         VStack(alignment: .leading, spacing: 2) {

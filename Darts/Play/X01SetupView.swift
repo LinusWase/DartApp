@@ -143,13 +143,13 @@ struct X01StartScore: View {
 
     var body: some View {
         Section("Start Score") {
-            Picker("Start score", selection: scoreChoice) {
+            Picker("Start Score", selection: scoreChoice) {
                 ForEach(X01Config.standardStartScores, id: \.self) { Text("\($0)").tag($0) }
                 Text("Custom").tag(0)
             }
             .pickerStyle(.menu)
             if isCustom {
-                LabeledContent("Custom score") {
+                LabeledContent("Custom Score") {
                     TextField("Score", value: $config.startScore, format: .number)
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)

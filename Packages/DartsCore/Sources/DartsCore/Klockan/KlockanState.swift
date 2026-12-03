@@ -88,6 +88,31 @@ public struct KlockanState: DartGame {
                             dartInVisit: currentVisit.count)
     }
 
+    /// For each dart of `visit`, true when the dart hit the target of that moment.
+    /// `endTarget` is the target of the player after the visit; `visit.points` is the number of targets
+    /// that the visit advanced, so the visit started at `endTarget - visit.points`.
+    public static func hits(in visit: Visit, endTarget: Int, config: KlockanConfig) -> [Bool] {
+        var target = endTarget - visit.points
+        return visit.segments.map { segment in
+            let steps = advance(of: segment, target: target, config: config)
+            target += steps
+            return steps > 0
+        }
+    }
+
+    /// The hits of the last completed visit of player `index`. While the player throws, the darts of the
+    /// current visit moved the target after the last visit.
+    public func lastVisitHits(of index: Int) -> [Bool] {
+        guard let visit = players[index].lastVisit else { return [] }
+        let current = index == currentPlayerIndex ? currentVisit.points : 0
+        return Self.hits(in: visit, endTarget: players[index].target - current, config: config)
+    }
+
+    /// The hits of the current visit.
+    public var currentVisitHits: [Bool] {
+        Self.hits(in: currentVisit, endTarget: players[currentPlayerIndex].target, config: config)
+    }
+
     /// The number of targets that `segment` advances a player on `target` (0 for a miss of the target).
     public static func advance(of segment: Segment, target: Int, config: KlockanConfig) -> Int {
         if target == bullTarget {

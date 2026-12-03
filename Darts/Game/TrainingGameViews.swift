@@ -210,7 +210,7 @@ struct CheckoutTrainerBoard: View {
                         ForEach(Array(state.attempts.enumerated().reversed()), id: \.offset) { _, attempt in
                             HStack(spacing: 8) {
                                 Image(systemName: attempt.finished ? "checkmark.circle.fill" : "xmark.circle")
-                                    .foregroundStyle(attempt.finished ? Color.green : Color.secondary)
+                                    .foregroundStyle(attempt.finished ? Color.goodText : Color.secondary)
                                     .accessibilityHidden(true)
                                 Text("\(attempt.number)").font(.headline.monospacedDigit())
                                 Spacer()
@@ -362,7 +362,7 @@ struct TrainingNumberCard: View {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             Text(value).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.5)
-                .foregroundStyle(highlight.map { $0 ? Color.green : Color.orange } ?? Color.primary)
+                .foregroundStyle(highlight.map { $0 ? Color.goodText : Color.orange } ?? Color.primary)
                 .contentTransition(.numericText())
             Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }

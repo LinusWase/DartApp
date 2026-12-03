@@ -92,6 +92,7 @@ struct TrebenActivePanel: View {
                     HStack(spacing: 6) {
                         Text(state.taskText)
                             .font(.title3.weight(.bold)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.5)
                             .padding(.horizontal, 10).padding(.vertical, 2)
                             .background(isSafe ? Color.green.opacity(0.25) : Color.primary.opacity(0.08), in: Capsule())
                         if isSafe {
@@ -103,12 +104,21 @@ struct TrebenActivePanel: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 4)
-                Text("\(total)")
-                    .font(.system(size: 84, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .contentTransition(.numericText(value: Double(total)))
+                // The label tells that the large number is the total of this visit, not a score of the game.
+                VStack(alignment: .trailing, spacing: -4) {
+                    // A small label: at large text it must not take the width of the task chip.
+                    Text("This Visit").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    Text("\(total)")
+                        .font(.system(size: 76, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.numericText(value: Double(total)))
+                }
+                // The total is the key number of the panel: the task and the lives scale down first.
+                .layoutPriority(2)
             }
             VisitSlots(visit: state.currentVisit, modifier: modifier, total: "")
         }

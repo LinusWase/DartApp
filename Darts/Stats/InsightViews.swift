@@ -171,22 +171,10 @@ enum AdviceText {
         }
     }
 
-    /// The aiming recommendations as text, in the order best double, drifts, numbers, rings.
-    static func items(_ aiming: AimingAdvice) -> [AdviceItem] {
+    /// The drift recommendations: the side of a number that the misses hit most (A2). The Board shows them too.
+    static func drifts(_ aiming: AimingAdvice) -> [AdviceItem] {
         var result: [AdviceItem] = []
         let n = AdviceItem.Number.init
-        if let zone = aiming.bestDouble {
-            let finish = aiming.bestDoubleLevel != .known
-            result.append(AdviceItem(
-                id: "bestDouble", icon: "scope", tone: .good, title: "Best Double: \(zone.label)",
-                advice: "When you can choose your route, set up \(zone.label).",
-                reason: "You hit \(zone.label) more often than your other doubles"
-                    + (finish ? " at a finish." : " when it is the target."),
-                numbers: [n(zone.label, ratio(zone.proportion)), n("Other doubles", ratio(zone.others))],
-                sample: sample(zone.proportion.attempts, "darts at \(zone.label)", gate: .strengthWeakness),
-                badge: badge(zone.proportion.attempts, "darts at \(zone.label)", zone.proportion.confidence),
-                confidence: zone.proportion.confidence, note: finish ? suggestedNote : nil))
-        }
         for drift in aiming.drifts {
             let side = drift.isRight ? "right" : "left"
             let away = drift.isRight ? "left" : "right"
@@ -209,6 +197,26 @@ enum AdviceText {
                 note: assumed ? "Assuming you aim at \(drift.assumedTarget?.label ?? "T\(drift.number)") "
                     + "when you have more than 170 left." : "From the darts with a known target (Shanghai, Klockan)."))
         }
+        return result
+    }
+
+    /// The aiming recommendations as text, in the order best double, drifts, numbers, rings.
+    static func items(_ aiming: AimingAdvice) -> [AdviceItem] {
+        var result: [AdviceItem] = []
+        let n = AdviceItem.Number.init
+        if let zone = aiming.bestDouble {
+            let finish = aiming.bestDoubleLevel != .known
+            result.append(AdviceItem(
+                id: "bestDouble", icon: "scope", tone: .good, title: "Best Double: \(zone.label)",
+                advice: "When you can choose your route, set up \(zone.label).",
+                reason: "You hit \(zone.label) more often than your other doubles"
+                    + (finish ? " at a finish." : " when it is the target."),
+                numbers: [n(zone.label, ratio(zone.proportion)), n("Other doubles", ratio(zone.others))],
+                sample: sample(zone.proportion.attempts, "darts at \(zone.label)", gate: .strengthWeakness),
+                badge: badge(zone.proportion.attempts, "darts at \(zone.label)", zone.proportion.confidence),
+                confidence: zone.proportion.confidence, note: finish ? suggestedNote : nil))
+        }
+        result += drifts(aiming)
         for (id, comparison) in [("numbers", aiming.numbers), ("rings", aiming.rings)] {
             guard let comparison else { continue }
             result.append(AdviceItem(

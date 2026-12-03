@@ -148,6 +148,8 @@ struct HeatmapView: View {
     var assumed: AssumedAccuracy?
     /// The filter or period of the data, for example "Last 10 Sessions".
     var subtitle: String
+    /// The drift advice of the player (P2), or `nil` when the board has no single player.
+    var drifts: [AdviceItem]?
 
     @State private var mode = HeatmapMode.hits
     @State private var selected: Segment?
@@ -181,6 +183,22 @@ struct HeatmapView: View {
             if let assumed, mode == .hits || mode == .accuracy {
                 assumedSection(assumed)
             }
+            if let drifts {
+                Section {
+                    ForEach(drifts) { AdviceRow(item: $0) }
+                    if drifts.isEmpty {
+                        Text("No drift yet.").foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Drift")
+                } footer: {
+                    Text(drifts.isEmpty
+                         ? "A drift needs \(AimingAdvice.driftGate.minimum) darts next to one number, and a clear "
+                           + "difference between the left and the right neighbour."
+                         : "Tap a row for the numbers.")
+                }
+                .accessibilityIdentifier("boardDrifts")
+            }
             Section(mode == .accuracy ? "By Number" : "Most Hit") {
                 if rows.isEmpty {
                     Text(mode == .accuracy ? "No darts with a known target yet." : "No darts in this mode yet.")
@@ -198,6 +216,7 @@ struct HeatmapView: View {
         .navigationTitle("Board")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: selected)
+        .adviceSheetHost()
     }
 
     private var modePicker: some View {

@@ -54,6 +54,8 @@ struct X01ActivePanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .contentTransition(.numericText(value: Double(playerState.remaining)))
+                    // The score is the most important number: the checkout chips scale down first.
+                    .layoutPriority(2)
             }
             VisitSlots(visit: state.currentVisit, modifier: modifier,
                        total: state.currentVisit.count == 0 ? "" : "\(state.currentVisit.points)")
@@ -73,13 +75,17 @@ struct X01ActivePanel: View {
         HStack(spacing: 5) {
             switch hint {
             case .route(let route):
+                // A checkered flag and outlined chips: the route is a suggestion, not darts of the visit.
+                Image(systemName: "flag.checkered")
+                    .font(.headline).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 ForEach(Array(route.enumerated()), id: \.offset) { _, segment in
                     Text(segment.label)
                         .font(.title3.weight(.bold)).monospacedDigit()
                         .lineLimit(1)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 1)
-                        .background(Color.accentColor.opacity(0.25), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: 2))
                 }
             case .noCheckout:
                 Text("No checkout").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
@@ -87,7 +93,7 @@ struct X01ActivePanel: View {
                 Text(" ").font(.title3.weight(.bold)).padding(.vertical, 1).accessibilityHidden(true)
             }
         }
-        .minimumScaleFactor(0.6)
+        .minimumScaleFactor(0.5)
     }
 
     private var accessibilityText: String {
@@ -111,15 +117,14 @@ struct VisitSlots: View {
     let visit: Visit
     var modifier: InputPadView.Modifier = .single
     let total: String
+    /// For each dart, true when it hit the target (Klockan). A hit has a green slot with a check mark.
+    var hits: [Bool] = []
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(0..<3, id: \.self) { slot in
-                Text(visit[slot]?.label ?? "–")
-                    .font(.headline).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.6)
+                DartSlot(segment: visit[slot], isHit: hits.indices.contains(slot) && hits[slot])
                     .frame(width: 52, height: 30)
-                    .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
             if let title = modifier.title {
                 Text(title.uppercased())
@@ -136,6 +141,38 @@ struct VisitSlots: View {
         }
         .animation(.easeInOut(duration: 0.12), value: modifier)
     }
+}
+
+/// One dart of a visit: the label, or "–" for a dart that is not thrown. A hit is green with a check mark.
+struct DartSlot: View {
+    let segment: Segment?
+    var isHit = false
+    var font: Font = .headline
+
+    var body: some View {
+        Text(segment?.label ?? "–").font(font).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.5)
+            .padding(.horizontal, 3)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A fixed size in the corner: the check mark never takes width from the label.
+            .overlay(alignment: .topLeading) {
+                if isHit {
+                    Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy))
+                        .padding(3).accessibilityHidden(true)
+                }
+            }
+        .foregroundStyle(isHit ? Color.goodText : Color.primary)
+        .background(isHit ? AnyShapeStyle(Color.green.opacity(0.28)) : AnyShapeStyle(.fill.tertiary),
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+extension Color {
+    /// Green text with enough contrast (a hit, a better value): dark green in light mode, light green in dark mode.
+    /// The system green is too light for text on white.
+    static let goodText = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.62, green: 0.95, blue: 0.66, alpha: 1)
+        : UIColor(red: 0.05, green: 0.38, blue: 0.12, alpha: 1) })
 }
 
 #Preview {

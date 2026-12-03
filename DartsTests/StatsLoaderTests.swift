@@ -195,4 +195,13 @@ import Testing
         await store.refreshIfNeeded(container: container)
         #expect(store.analyses.isEmpty, "The games that Replace All deleted must not count")
     }
+
+    /// Each record that is not an achievement shows in exactly one group of the Records screen.
+    @Test func recordGroupsCoverEachRecordOneTime() {
+        let records = RecordKind.allCases.filter { !$0.isFirstTime }
+        for kind in records {
+            #expect(RecordsView.groups.filter { $0.kinds.contains(kind) }.count == 1, "\(kind)")
+        }
+        #expect(RecordsView.groups.allSatisfy { $0.kinds.allSatisfy { !$0.isFirstTime } })
+    }
 }

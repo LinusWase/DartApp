@@ -84,10 +84,12 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
             .map(\.element)
     }
 
+    /// The configuration that Start uses for the selected players (for example with the handicap).
+    private var finalConfig: Config { finalize?(config, selectedPlayers.map(\.id)) ?? config }
+
     private var canStart: Bool {
-        let ids = selectedPlayers.map(\.id)
-        let final = finalize?(config, ids) ?? config
-        return config.isValid && final.isValid(playerCount: ids.count) && playerRange.contains(ids.count)
+        let count = selectedPlayers.count
+        return config.isValid && finalConfig.isValid(playerCount: count) && playerRange.contains(count)
     }
 
     var body: some View {
@@ -148,9 +150,13 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
 
             moreOptions($config)
         }
+        .environment(\.setupPlayerCount, selectedPlayers.count)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
-                Text(summary(config)).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                // The summary of the game that Start makes: with the players, so that it shows a handicap.
+                Text(summary(finalConfig))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
                 Button(action: start) {
                     Text(startTitle).font(.headline).frame(maxWidth: .infinity, minHeight: 50)
                 }
@@ -285,4 +291,9 @@ extension ModeSetupView where MoreOptions == EmptyView {
         self.init(modeID: modeID, title: title, defaultConfig: defaultConfig, summary: summary, onStart: onStart,
                   options: options, moreOptions: { _ in EmptyView() })
     }
+}
+
+extension EnvironmentValues {
+    /// The number of selected players on the setup screen, for options that depend on it.
+    @Entry var setupPlayerCount = 0
 }

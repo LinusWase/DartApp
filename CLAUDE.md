@@ -92,7 +92,10 @@ The repository has the remote `origin` on the owner's public GitHub. These rules
 - Undo Last Visit (G6): `GameSession.undoVisit` deletes the darts of the last visit (same player, set, leg and visit) with one replay. It is in the "More" menu of the game header and in a long press on the Undo key.
 - Presets (G7): `SetupPresetStore` stores the presets of a mode as JSON in `SettingsKeys.setup(modeID, "presets")`, at most 12. The name sheet is `PresetNameSheet` (an alert with a text field ran Cancel on Save).
 - CSV export (G8): `CSVExport` (DartsCore) makes games, legs, visits and darts tables from the `BackupFile`; Settings → Backup → "Export CSV Tables". Columns in `docs/BACKUP_FORMAT.md`. Test the CSV only in memory.
-- Game notes (G4) are not built: they need SchemaV6. Open decision of the owner.
+- Game notes (G4) are dropped (owner decision after Phase 5). There is no SchemaV6 for notes.
+- Numbers use the locale of the device (a decimal comma on a Swedish iPhone). Owner decision.
+- Klockan: each row shows the last visit of the player, and the strip above the pad shows the current visit. A hit is green with a check mark (`KlockanState.lastVisitHits(of:)`, `currentVisitHits`).
+- Colours: `AccentColor` is dark enough for white text (light 4.7:1, dark 3.6:1). Green text uses `Color.goodText`, not the system green (too light on white).
 - If the store cannot open, the app shows `StoreErrorView`. It never deletes or recreates the store.
 
 ## Glossary
@@ -118,6 +121,7 @@ From the UX pass (`docs/UX_AUDIT.md`):
 - No confirmation during play. Undo instead. Confirm only rare actions that you cannot undo, with a specific text and a button named for the action.
 - Every state change has text, colour and a haptic together. Respect Reduce Motion (fades instead of movement).
 - The game screen caps Dynamic Type at `.accessibility2`. All other screens scale fully.
+- Stat cards show in `StatCardGrid` (2 columns, the cards of a row have the same height).
 - Stats: one filter summary row that opens a sheet. 4 key numbers (X01: 6, with Double % and Triple %) with the change against the previous period to the same point ("vs last week so far"). The Stats tab and the player statistics share the remembered filter.
 - Rematch: only when all players of the game are active (not archived).
 

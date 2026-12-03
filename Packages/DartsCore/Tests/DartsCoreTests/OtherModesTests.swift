@@ -324,6 +324,44 @@ private let misses: [Segment] = [.miss, .miss, .miss]
         for dart in misses { state.play(dart) }
         #expect(state.winnerIndices == [0])
     }
+
+    @Test func hitsOfTheLastVisit() throws {
+        // Anna: 1 hit, a miss, 2 hit. Erik: 5 (miss), 1 hit, 1 (miss: the target is 2).
+        let state = play([s(1), s(7), d(2), s(5), s(1), s(1)])
+        let anna = try #require(state.players[0].lastVisit)
+        #expect(KlockanState.hits(in: anna, endTarget: state.players[0].target, config: state.config)
+            == [true, false, true])
+        let erik = try #require(state.players[1].lastVisit)
+        #expect(KlockanState.hits(in: erik, endTarget: state.players[1].target, config: state.config)
+            == [false, true, false])
+    }
+
+    @Test func lastVisitHitsWhileThePlayerThrowsAgain() {
+        // Anna: 1, 2, miss. Erik: 3 misses. Anna again: 3 (hit) — her last visit keeps [true, true, false].
+        let state = play([s(1), s(2), .miss, .miss, .miss, .miss, s(3)])
+        #expect(state.currentPlayerIndex == 0)
+        #expect(state.lastVisitHits(of: 0) == [true, true, false])
+        #expect(state.currentVisitHits == [true])
+        #expect(state.lastVisitHits(of: 1) == [false, false, false])
+    }
+
+    @Test func hitsInSkipModeAndOnTheBull() throws {
+        let skip = play(.skip, players: 1, [t(1), d(4), s(4)])
+        let visit = try #require(skip.players[0].lastVisit)
+        #expect(skip.players[0].target == 6)
+        #expect(KlockanState.hits(in: visit, endTarget: skip.players[0].target, config: skip.config)
+            == [true, true, false])
+        let doubles = play(.doublesOnly, players: 1, [s(1), d(1), d(2)])
+        let doublesVisit = try #require(doubles.players[0].lastVisit)
+        #expect(KlockanState.hits(in: doublesVisit, endTarget: doubles.players[0].target, config: doubles.config)
+            == [false, true, true])
+        let toBull = (1...18).map { s($0) } + [s(19), s(20), .miss, .miss, .outerBull]
+        let finished = play(.standard, players: 1, toBull)
+        let last = try #require(finished.players[0].lastVisit)
+        #expect(finished.players[0].hasFinished)
+        #expect(KlockanState.hits(in: last, endTarget: finished.players[0].target, config: finished.config)
+            == [false, true])
+    }
 }
 
 // MARK: - All modes

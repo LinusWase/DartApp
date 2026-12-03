@@ -203,8 +203,11 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             .accessibilityLabel("Leave game")
             Spacer()
             VStack(spacing: 0) {
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                // At large text a long title (for example "501 · Double Out · First to 3 Sets") takes 2 lines.
+                Text(title).font(.subheadline.weight(.semibold))
+                    .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
                 Text(progress).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer()
             // More actions. A menu needs 2 taps, so that a slip does not undo a visit.
@@ -436,6 +439,8 @@ struct VisitStrip: View {
     let visit: Visit
     /// For example "+12" or "4 marks".
     let resultText: String
+    /// For each dart, true when it hit the target (Klockan).
+    var hits: [Bool] = []
 
     @Environment(\.padModifier) private var modifier
 
@@ -446,17 +451,26 @@ struct VisitStrip: View {
                 Text(player.name).font(.title2.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer(minLength: 0)
             }
-            VisitSlots(visit: visit, modifier: modifier, total: resultText)
+            VisitSlots(visit: visit, modifier: modifier, total: resultText, hits: hits)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(player.name) throws. "
-            + (visit.count == 0 ? "No darts yet." : visit.segments.map(\.spokenName).joined(separator: ", ")
-                + ". " + resultText)
+            + (visit.count == 0 ? "No darts yet." : spokenDarts(visit, hits: hits) + ". " + resultText)
             + (modifier.title.map { ", \($0) on" } ?? ""))
     }
+}
+
+/// The darts of a visit for VoiceOver, with "hit" or "miss" when `hits` is known: "5, miss, 6, hit".
+/// A miss or a bounce-out gets no extra word.
+func spokenDarts(_ visit: Visit, hits: [Bool] = []) -> String {
+    visit.segments.enumerated().map { index, segment in
+        guard hits.indices.contains(index), segment.score > 0 else { return segment.spokenName }
+        return segment.spokenName + (hits[index] ? ", hit" : ", miss")
+    }
+    .joined(separator: ", ")
 }
 
 /// Keeps the screen on while the view shows and the app is active.

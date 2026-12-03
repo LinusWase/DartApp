@@ -64,7 +64,7 @@ struct LegacyStatsSection: View {
         } header: {
             Text("Old App Stats")
         } footer: {
-            Text("Import the X01 statistics of the old app from a JSON file (see docs/LEGACY_STATS_FORMAT.md). They count in \"All Modes\" and \"X01 (all)\" with \"All Time\".")
+            Text("Import the X01 statistics of the old app from a JSON file. They count in \"All Modes\" and \"X01 (all)\" with \"All Time\".")
         }
     }
 }

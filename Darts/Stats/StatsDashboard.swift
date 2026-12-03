@@ -101,11 +101,7 @@ struct StatsDashboard: View {
     /// The layout of the key numbers with placeholder values, while the statistics load.
     private var placeholder: some View {
         Section {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(StatsCatalog.keyItems(for: filter.gameType)) { item in
-                    StatCard(title: item.title, value: "00.0")
-                }
-            }
+            StatCardGrid(cards: StatsCatalog.keyItems(for: filter.gameType).map { .init(title: $0.title, value: "00.0") })
             .redacted(reason: .placeholder)
             .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             .listRowBackground(Color.clear)
@@ -202,12 +198,9 @@ struct StatsDashboard: View {
         let items = StatsCatalog.keyItems(for: filter.gameType)
         if report.players.count == 1, let stats = report.players.first {
             Section {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    ForEach(items) { item in
-                        StatCard(title: item.title, value: item.text(for: stats),
-                                 change: change(of: item, for: stats, in: report))
-                    }
-                }
+                StatCardGrid(cards: items.map { item in
+                    .init(title: item.title, value: item.text(for: stats), change: change(of: item, for: stats, in: report))
+                })
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                 .listRowBackground(Color.clear)
             }
@@ -286,6 +279,8 @@ struct StatCard: View {
     let title: String
     let value: String
     var change: Change?
+    /// True in a `StatCardGrid`: the card fills the height of its row.
+    var fillsHeight = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -296,15 +291,43 @@ struct StatCard: View {
                 // The arrow and the words carry the meaning. The colour only supports them.
                 Text(change.text)
                     .font(.caption2.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(change.isBetter.map { $0 ? Color.green : Color.red } ?? Color.secondary)
+                    .foregroundStyle(change.isBetter.map { $0 ? Color.goodText : Color.red } ?? Color.secondary)
                     .lineLimit(3)
                     .minimumScaleFactor(0.8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Stat cards in 2 columns. The cards of a row have the same height, also at large text sizes.
+struct StatCardGrid: View {
+    struct Card {
+        var title: String
+        var value: String
+        var change: StatCard.Change?
+    }
+
+    let cards: [Card]
+
+    var body: some View {
+        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+            ForEach(Array(stride(from: 0, to: cards.count, by: 2)), id: \.self) { start in
+                GridRow {
+                    ForEach(start..<min(start + 2, cards.count), id: \.self) { index in
+                        StatCard(title: cards[index].title, value: cards[index].value, change: cards[index].change,
+                                 fillsHeight: true)
+                    }
+                    if start + 1 == cards.count {
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                    }
+                }
+            }
+        }
     }
 }
 
