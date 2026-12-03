@@ -544,6 +544,134 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "\(prefix)-5-session-summary-more")
     }
 
+    /// The Train section of the Play tab with sample data: each training (setup, play, result) and the history.
+    @MainActor
+    func testTraining() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData"]
+        if ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        app.launch()
+        let prefix = ProcessInfo.processInfo.environment["SCREENSHOT_PREFIX"] ?? "tr"
+        func shot(_ name: String) { screenshot(app, "\(prefix)-\(name)") }
+        func open(_ title: String) {
+            XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 5))
+            for _ in 0..<2 where !app.navigationBars[title].exists {
+                tapWhenReachable(app, app.staticTexts[title].firstMatch)
+                _ = app.navigationBars[title].waitForExistence(timeout: 3)
+            }
+            if !app.navigationBars[title].waitForExistence(timeout: 5) { shot("fail-\(title)") }
+            XCTAssertTrue(app.navigationBars[title].exists, "\(title) opens")
+        }
+        func discard() {
+            app.buttons["Leave game"].tap()
+            app.buttons["Discard Game"].firstMatch.tap()
+            app.alerts.buttons["Discard Game"].tap()
+            XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 5))
+        }
+        /// Taps a key until the result screen shows (at most `limit` darts).
+        func throwUntil(_ key: String, result: String, limit: Int) {
+            for _ in 0..<limit where !app.staticTexts[result].exists {
+                if app.buttons[key].exists { app.buttons[key].tap() }
+            }
+            XCTAssertTrue(app.staticTexts[result].waitForExistence(timeout: 5), "\(result) shows")
+        }
+
+        app.tabBars.buttons["Play"].tap()
+        let daily = app.staticTexts["Daily Challenge"].firstMatch
+        tapWhenReachable(app, app.staticTexts["Training History"].firstMatch, timeout: 5)
+        XCTAssertTrue(app.navigationBars["Training History"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Personal Bests"].waitForExistence(timeout: 20), "The history loads")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(daily.waitForExistence(timeout: 3))
+        shot("1-play-train")
+
+        // B1 Daily challenge: all darts, then the result with "Again".
+        open("Daily Challenge")
+        XCTAssertTrue(app.staticTexts["Your best today"].waitForExistence(timeout: 3))
+        sleep(1)
+        shot("2-daily-setup")
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        for key in ["Double", "Double 1", "Miss", "2"] { app.buttons[key].tap() }
+        shot("3-daily-play")
+        throwUntil("Miss", result: "Drill Complete", limit: 30)
+        XCTAssertTrue(app.buttons["Again"].exists)
+        sleep(1)
+        shot("4-daily-result")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 5))
+
+        // B2 Target practice: one target.
+        open("Target Practice")
+        sleep(2)
+        shot("5-practice-setup")
+        app.buttons["One Target"].tap()
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        for key in ["Double", "Double 20", "20", "Miss"] { app.buttons[key].tap() }
+        shot("6-practice-play")
+        discard()
+
+        // B3 Checkout trainer.
+        open("Checkout Trainer")
+        sleep(1)
+        shot("7-checkout-setup")
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        for _ in 0..<9 { app.buttons["Miss"].tap() }
+        app.buttons["Miss"].tap()
+        shot("8-checkout-play")
+        throwUntil("Miss", result: "Session Complete", limit: 90)
+        shot("9-checkout-result")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Play"].waitForExistence(timeout: 5))
+
+        // B4 Beat your average: 10 visits of 60.
+        open("Beat Your Average")
+        let target = app.textFields["targetAverage"]
+        XCTAssertTrue(target.waitForExistence(timeout: 3))
+        sleep(2)
+        shot("10-beat-setup")
+        if (target.value as? String ?? "").isEmpty {
+            target.tap()
+            target.typeText("50")
+        }
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        for _ in 0..<6 { app.buttons["20"].tap() }
+        shot("11-beat-play")
+        for _ in 0..<24 { app.buttons["20"].tap() }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Target'")).firstMatch
+            .waitForExistence(timeout: 5))
+        shot("12-beat-result")
+        app.buttons["Done"].tap()
+
+        // B5 Three-dart challenge.
+        open("Three-Dart Challenge")
+        sleep(1)
+        shot("13-three-dart-setup")
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        for key in ["20", "Triple", "Triple 19", "Miss"] { app.buttons[key].tap() }
+        shot("14-three-dart-play")
+        discard()
+
+        // The history with the daily challenge and the bests.
+        open("Training History")
+        XCTAssertTrue(app.staticTexts["Daily Challenges"].waitForExistence(timeout: 20))
+        sleep(1)
+        shot("15-history")
+
+        // The History tab marks training games.
+        app.tabBars.buttons["History"].tap()
+        XCTAssertTrue(app.staticTexts["Training"].firstMatch.waitForExistence(timeout: 5))
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Daily Challenge'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Visits"].waitForExistence(timeout: 5))
+        shot("16-history-detail")
+    }
+
     /// The legacy parts of the Stats tab and Settings, with sample data.
     @MainActor
     func testLegacyStatsScreens() throws {

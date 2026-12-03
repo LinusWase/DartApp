@@ -121,6 +121,7 @@ struct TrainingSetupForm<Options: View>: View {
                             }
                         }
                     }
+                    .tint(.primary)
                     .accessibilityAddTraits(player.id == selectedID ? .isSelected : [])
                 }
                 Button("New Player…", systemImage: "person.badge.plus") { showNewPlayer = true }
