@@ -470,11 +470,13 @@ struct TrainingResultView<Details: View>: View {
                         .buttonStyle(.borderedProminent)
                     }
                 }
+                // A small text button: Undo is rare, and it must not compete with Done and Again (UX audit G14).
                 Button(action: onUndo) {
                     Label("Undo Last Dart", systemImage: "arrow.uturn.backward")
+                        .font(.subheadline)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderless)
                 .tint(.red)
             }
             .padding()

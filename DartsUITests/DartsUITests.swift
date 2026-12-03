@@ -446,6 +446,9 @@ final class DartsUITests: XCTestCase {
         // the rows below the screen do not exist yet, so the test does not wait for them here.
         let games = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'X01 Darts, ' AND NOT label CONTAINS '000'")).firstMatch
         XCTAssertTrue(games.waitForExistence(timeout: 20), "The profile loads")
+        let high = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'All-Time High'")).firstMatch
+        if !high.exists { app.swipeUp() }
+        XCTAssertTrue(high.waitForExistence(timeout: 3), "The all-time high shows")
         screenshot(app, "\(prefix)-1-profile")
         app.swipeUp()
         screenshot(app, "\(prefix)-2-profile-more")

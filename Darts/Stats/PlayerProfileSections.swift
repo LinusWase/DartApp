@@ -144,11 +144,24 @@ struct PlayerProfileSections: View {
         cards.append(("X01 Darts", (report.x01.darts - report.x01.legacyDarts).formatted(), nil))
         return Section {
             keyGrid(cards: cards)
+            allTimeHigh(report)
         } header: {
             Text("X01 · \(period.longTitle)")
         } footer: {
             Text(keyFooter(report))
         }
+    }
+
+    /// The highest X01 visit (3 darts) of all time, for every period. Busted visits and old-app stats do not count.
+    private func allTimeHigh(_ report: PlayerProfileReport) -> some View {
+        let record = report.records.first { $0.kind == .highestVisit }
+        return StatCard(title: "All-Time High · 3 Darts", value: record.map { Int($0.value).formatted() } ?? "–",
+                        change: StatCard.Change(text: record.map { "Thrown " + $0.date.formatted(date: .abbreviated, time: .omitted) }
+                                                    ?? "No X01 visit yet", isBetter: nil))
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden, edges: .top)
+            .accessibilityIdentifier("allTimeHigh")
     }
 
     private func keyGrid(cards: [(String, String, StatCard.Change?)]) -> some View {

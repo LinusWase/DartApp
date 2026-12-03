@@ -2,7 +2,7 @@ import Charts
 import DartsCore
 import SwiftUI
 
-/// The average over time: one line for each player. Drag across the chart to see the values.
+/// The average over time: one line for each player. Tap the chart to see the values.
 struct TimelineChart: View {
     let points: [StatsEngine.TimelinePoint]
     let names: StatsPlayers
@@ -41,7 +41,8 @@ struct TimelineChart: View {
                     }
             }
         }
-        .chartXSelection(value: $selectedDate)
+        // A tap selects. (`chartXSelection` needs a long press inside a scroll view.)
+        .chartTapSelection { (date: Date?) in selectedDate = date }
         .chartLegend(position: .bottom)
         .chartXAxisLabel("Date")
         .chartYAxisLabel(valueTitle)
@@ -60,7 +61,7 @@ struct TimelineChart: View {
 }
 
 /// The segment distribution of one player: one bar for each number, stacked by single, double and triple.
-/// Tap or drag across the bars to see the exact values.
+/// Tap a bar to see the exact values.
 struct SegmentDistributionChart: View {
     let players: [PlayerStats]
     let names: StatsPlayers
@@ -109,7 +110,8 @@ struct SegmentDistributionChart: View {
                     }
                 }
             }
-            .chartXSelection(value: $selectedNumber)
+            // A tap selects a bar. A tap on the selected bar clears the selection.
+            .chartTapSelection { (number: String?) in selectedNumber = number == selectedNumber ? nil : number }
             .chartLegend(position: .bottom)
             .chartXAxisLabel("Number")
             .chartYAxisLabel("Hits")
@@ -153,5 +155,22 @@ struct SegmentDistributionChart: View {
         guard let n = Int(selected) else { return "" }
         return "\(n): \(stats.count(of: .single(n)).formatted()) · D\(n): \(stats.count(of: .double(n)).formatted())"
             + " · T\(n): \(stats.count(of: .triple(n)).formatted()) · total \(stats.total(ofNumber: n).formatted())"
+    }
+}
+
+private extension View {
+    /// Calls `select` with the x value under a tap in the plot area (`nil` outside the plot area).
+    /// A tap does not block the scroll of the list, unlike the long press of `chartXSelection`.
+    func chartTapSelection<Value: Plottable>(_ select: @escaping (Value?) -> Void) -> some View {
+        chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let anchor = proxy.plotFrame else { return }
+                        let x = location.x - geometry[anchor].origin.x
+                        select(proxy.value(atX: x, as: Value.self))
+                    }
+            }
+        }
     }
 }

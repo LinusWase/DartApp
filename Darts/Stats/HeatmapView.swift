@@ -25,8 +25,10 @@ struct DartboardView: View {
                     context.stroke(path, with: .color(Color(.separator)), lineWidth: 0.5)
                 }
                 if let selected {
-                    context.stroke(Self.path(for: selected, centre: centre, radius: radius),
-                                   with: .color(.primary), lineWidth: 3)
+                    // Two lines, so that the selection shows on the light and the dark colours of the scale.
+                    let path = Self.path(for: selected, centre: centre, radius: radius)
+                    context.stroke(path, with: .color(Color(.systemBackground)), lineWidth: 5)
+                    context.stroke(path, with: .color(.primary), lineWidth: 2.5)
                 }
                 for number in 1...20 {
                     let angle = DartboardLayout.centreAngle(of: number)
@@ -95,6 +97,49 @@ struct DartboardView: View {
     }
 }
 
+/// The colour scale of the heatmap: opaque colours from pale yellow (low) through orange and red to dark red (high).
+/// The colours are strong against the grey board in light and dark mode.
+nonisolated enum HeatScale {
+    private static let stops: [(red: Double, green: Double, blue: Double)] = [
+        (1.00, 0.93, 0.55), // pale yellow
+        (1.00, 0.72, 0.20), // amber
+        (0.96, 0.45, 0.12), // orange
+        (0.84, 0.16, 0.16), // red
+        (0.45, 0.02, 0.10), // dark red
+    ]
+
+    /// The colour for a value from 0 (low) to 1 (high).
+    static func color(_ value: Double) -> Color {
+        let t = min(max(value, 0), 1) * Double(stops.count - 1)
+        let index = min(Int(t), stops.count - 2)
+        let f = t - Double(index)
+        let a = stops[index], b = stops[index + 1]
+        return Color(red: a.red + (b.red - a.red) * f, green: a.green + (b.green - a.green) * f,
+                     blue: a.blue + (b.blue - a.blue) * f)
+    }
+
+    static var gradient: Gradient { Gradient(colors: (0...8).map { color(Double($0) / 8) }) }
+}
+
+/// The legend of the heat scale: a bar from the low colour to the high colour.
+struct HeatScaleLegend: View {
+    let low: String
+    let high: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(low)
+            Capsule().fill(LinearGradient(gradient: HeatScale.gradient, startPoint: .leading, endPoint: .trailing))
+                .frame(height: 10)
+            Text(high)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Colour scale from \(low.lowercased()), yellow, to \(high.lowercased()), dark red")
+    }
+}
+
 /// The heatmap of one player (A4): the board in four modes, a tap shows the numbers of a segment.
 /// The owner calculates `BoardData` off the main thread.
 struct HeatmapView: View {
@@ -123,6 +168,7 @@ struct HeatmapView: View {
                     .accessibilityLabel("Dartboard, \(Self.title(mode))")
                     .accessibilityHint("The list below has the numbers of the segments")
                     .accessibilityIdentifier("dartboard")
+                HeatScaleLegend(low: mode == .accuracy ? "Low" : "Few", high: mode == .accuracy ? "High" : "Many")
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(selected == nil ? .secondary : .primary)
@@ -172,7 +218,7 @@ struct HeatmapView: View {
     private var explanation: String {
         switch mode {
         case .hits:
-            "All darts that hit the board. A stronger colour means more darts. "
+            "All darts that hit the board. From yellow (few darts) to dark red (many darts). "
                 + "Misses: \(board.count(.miss).formatted()) · Bounce-outs: \(board.count(.bounceOut).formatted())."
         case .doubles: "Only doubles and the bull. The share is of all the doubles that you hit."
         case .triples: "Only triples. The share is of all the triples that you hit."
@@ -213,7 +259,7 @@ struct HeatmapView: View {
         let top = max(values.values.max() ?? 1, .leastNonzeroMagnitude)
         // A square-root scale: the segments with few darts stay apart, not only the top one. 0 % still shows.
         return Dictionary(uniqueKeysWithValues: values.map {
-            ($0.key.statsIndex, Color.orange.opacity(0.15 + 0.85 * ($0.value / top).squareRoot()))
+            ($0.key.statsIndex, HeatScale.color(($0.value / top).squareRoot()))
         })
     }
 

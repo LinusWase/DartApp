@@ -169,12 +169,13 @@ private struct ModeRow: View {
     let detail: String
     let systemImage: String
 
-    @ScaledMetric(relativeTo: .headline) private var iconWidth: CGFloat = 28
+    @ScaledMetric(relativeTo: .title2) private var iconWidth: CGFloat = 36
 
     var body: some View {
         // An HStack keeps the text beside the icon also at the large accessibility text sizes.
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .center, spacing: 14) {
             Image(systemName: systemImage)
+                .font(.title2)
                 .foregroundStyle(Color.accentColor)
                 .frame(width: iconWidth)
                 .accessibilityHidden(true)

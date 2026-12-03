@@ -191,9 +191,15 @@ struct OtherGameDetailList: View {
             Section("Visits") {
                 ForEach(Array(detail.visits.enumerated()), id: \.offset) { _, visit in
                     HStack(spacing: 8) {
-                        Text("R\(visit.round + 1)")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 30, alignment: .leading)
-                        Text(players[visit.playerIndex].name).lineLimit(1)
+                        // With one player, the row has room for "Round 1" and needs no name.
+                        if players.count == 1 {
+                            Text("Round \(visit.round + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        } else {
+                            Text("R\(visit.round + 1)")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 30, alignment: .leading)
+                                .accessibilityLabel("Round \(visit.round + 1)")
+                            Text(players[visit.playerIndex].name).lineLimit(1)
+                        }
                         Spacer()
                         Text(visit.darts).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         Text(visit.result).font(.subheadline.weight(.semibold).monospacedDigit())

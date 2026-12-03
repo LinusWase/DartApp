@@ -34,7 +34,7 @@ enum TrainingRoute: String, Hashable, CaseIterable {
         case .targetPractice: "scope"
         case .checkoutTrainer: "flag.checkered"
         case .beatAverage: "chart.line.uptrend.xyaxis"
-        case .threeDart: "dot.scope"
+        case .threeDart: "3.circle"
         case .history: "trophy"
         }
     }
@@ -610,7 +610,9 @@ struct TrainingHistoryView: View {
                             ForEach(players) { Text($0.name).tag($0.id.uuidString) }
                         }
                     } label: {
+                        // The name shows, so that it is clear whose history this is.
                         Label(selected?.name ?? "Player", systemImage: "person.crop.circle")
+                            .labelStyle(.titleAndIcon)
                     }
                 }
             }
