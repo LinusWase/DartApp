@@ -185,4 +185,18 @@ import Testing
         #expect(url.lastPathComponent == "darts-backup-2026-12-02.json")
         _ = try BackupService.read(try Data(contentsOf: url))
     }
+
+    /// The CSV export writes 4 files into one folder. The content is tested in DartsCore (`CSVExportTests`).
+    @Test func csvExportWritesFourFiles() throws {
+        let store = try Self.makeStore()
+        let date = try #require(ISO8601DateFormatter().date(from: "2026-12-01T12:00:00Z"))
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let urls = try BackupService.exportCSV(context: store.mainContext, now: date, calendar: utc)
+        #expect(urls.map(\.lastPathComponent) == ["games.csv", "legs.csv", "visits.csv", "darts.csv"])
+        #expect(Set(urls.map { $0.deletingLastPathComponent().lastPathComponent }) == ["darts-csv-2026-12-01"])
+        #expect(urls.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        // A second export replaces the folder.
+        _ = try BackupService.exportCSV(context: store.mainContext, now: date, calendar: utc)
+    }
 }

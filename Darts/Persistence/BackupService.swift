@@ -93,6 +93,22 @@ nonisolated enum BackupService {
         return url
     }
 
+    /// Writes the CSV tables (G8) to a new temporary folder `darts-csv-YYYY-MM-DD` and returns the file URLs.
+    static func exportCSV(context: ModelContext, now: Date = .now, calendar: Calendar = .current) throws -> [URL] {
+        let tables = CSVExport.tables(from: try makeBackup(context: context, now: now), timeZone: calendar.timeZone)
+        let name = fileName(for: now, calendar: calendar)
+            .replacingOccurrences(of: "darts-backup-", with: "darts-csv-")
+            .replacingOccurrences(of: ".json", with: "")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try tables.map { table in
+            let url = folder.appendingPathComponent(table.fileName)
+            try Data(table.text.utf8).write(to: url, options: .atomic)
+            return url
+        }
+    }
+
     /// `darts-backup-YYYY-MM-DD.json` with the local date.
     static func fileName(for date: Date, calendar: Calendar = .current) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)

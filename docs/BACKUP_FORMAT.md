@@ -228,3 +228,18 @@ The app saves an import in one step. If the save fails, the data does not change
 ## Changes to the format
 
 If a later app version changes the format, it will increase `formatVersion`. The app reads all earlier versions. The app does not read a file with a higher version.
+
+## CSV tables
+
+Settings → Backup → "Export CSV Tables" writes 4 files for a spreadsheet. The app cannot import them. Use the JSON backup to keep the data.
+
+The files follow RFC 4180: comma separated, CRLF line ends, and quotes around a field with a comma, a quote or a line break. Dates are ISO 8601 with the offset of the iPhone. Sets, legs, visits and darts count from 1. `CSVExport` (DartsCore) makes the tables.
+
+| File | One row for | Columns |
+|---|---|---|
+| `games.csv` | each game | `game_id`, `mode`, `status`, `started`, `completed`, `players` (throw order, " / " between names), `winners`, `darts`, `tournament_id` |
+| `legs.csv` | each player and X01 leg | `game_id`, `game_date`, `start_score` (the handicap start score, if the game has one), `set`, `leg`, `player`, `darts`, `points`, `average`, `won` (1 or 0) |
+| `visits.csv` | each visit | `game_id`, `game_date`, `mode`, `player`, `set`, `leg`, `visit`, `darts` (segment codes), `dart_count`, `face_total`, `x01_points` (X01 rules, 0 for a bust; empty for other modes), `bust` (X01: 1 or 0) |
+| `darts.csv` | each dart | `game_id`, `game_date`, `mode`, `player`, `set`, `leg`, `visit`, `dart`, `segment` (code), `score` (face value), `suggested_target`, `time` |
+
+`game_date` is the completion time, or the start time of a game in progress. In modes other than X01, `visit` is the round.

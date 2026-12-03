@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 final class BackupController {
     struct ExportItem: Identifiable {
         let id = UUID()
-        let url: URL
+        let urls: [URL]
     }
 
     struct PendingImport: Identifiable {
@@ -43,7 +43,24 @@ final class BackupController {
                 let url = try await Task.detached(priority: .userInitiated) {
                     try BackupService.exportFile(context: ModelContext(container))
                 }.value
-                exportItem = ExportItem(url: url)
+                exportItem = ExportItem(urls: [url])
+            } catch {
+                message = Message(title: "Export Failed", text: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Writes the CSV tables in a background context, then opens the share sheet with the 4 files.
+    func exportCSV(container: ModelContainer) {
+        guard workingText == nil else { return }
+        workingText = "Exporting…"
+        Task {
+            defer { workingText = nil }
+            do {
+                let urls = try await Task.detached(priority: .userInitiated) {
+                    try BackupService.exportCSV(context: ModelContext(container))
+                }.value
+                exportItem = ExportItem(urls: urls)
             } catch {
                 message = Message(title: "Export Failed", text: error.localizedDescription)
             }
@@ -120,10 +137,12 @@ struct BackupSection: View {
         Section {
             Button("Export Backup", systemImage: "square.and.arrow.up") { controller.export(container: context.container) }
             Button("Import Backup", systemImage: "square.and.arrow.down") { controller.showImporter = true }
+            Button("Export CSV Tables", systemImage: "tablecells") { controller.exportCSV(container: context.container) }
         } header: {
             Text("Backup")
         } footer: {
-            Text("The backup is one JSON file with all players, games and darts. Keep it in Files or iCloud Drive.")
+            Text("The backup is one JSON file with all players, games and darts. Keep it in Files or iCloud Drive. "
+                 + "The CSV tables (games, legs, visits, darts) are for a spreadsheet. The app cannot import them.")
         }
     }
 }
@@ -138,7 +157,7 @@ private struct BackupPresenters: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $controller.exportItem) { item in
-                ActivityView(items: [item.url]).ignoresSafeArea()
+                ActivityView(items: item.urls).ignoresSafeArea()
             }
             .fileImporter(isPresented: $controller.showImporter, allowedContentTypes: [.json]) { result in
                 controller.handlePicked(result, container: context.container)
