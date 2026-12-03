@@ -32,7 +32,8 @@ final class GameSession<State: DartGame>: Identifiable {
     var errorMessage: String?
     /// The dart count when the user chose to play on for the next place. The board shows again.
     private(set) var continuedAtDartCount: Int?
-    /// The next dart of the checkout route that the game screen shows now, or `nil`. X01 only: the X01 view
+    /// The next dart of the checkout route that the game screen shows now, or `nil`. X01 and the checkout
+    /// trainer only: the view
     /// keeps it equal to the shown route, and `throwDart` stores it with the dart (`DartThrow.suggestedTargetCode`).
     @ObservationIgnored var suggestedNextTarget: Segment?
 
@@ -216,6 +217,9 @@ enum ActiveGame: Identifiable {
     case shanghai(GameSession<ShanghaiState>)
     case klockan(GameSession<KlockanState>)
     case treben(GameSession<TrebenState>)
+    case drill(GameSession<DrillState>)
+    case checkoutTrainer(GameSession<CheckoutTrainerState>)
+    case scoringDrill(GameSession<ScoringDrillState>)
 
     var id: UUID {
         switch self {
@@ -224,6 +228,9 @@ enum ActiveGame: Identifiable {
         case .shanghai(let session): session.id
         case .klockan(let session): session.id
         case .treben(let session): session.id
+        case .drill(let session): session.id
+        case .checkoutTrainer(let session): session.id
+        case .scoringDrill(let session): session.id
         }
     }
 
@@ -233,7 +240,12 @@ enum ActiveGame: Identifiable {
         let ids = game.playerIDs
         guard playersAreActive(ids, context: context) else { throw GameDataError.playersNotActive }
         let rotated = Array(ids.dropFirst()) + Array(ids.prefix(1))
-        let new = Game(modeRaw: game.modeRaw, configData: game.configData, playerIDs: rotated,
+        var configData = game.configData
+        // A daily challenge again is always the challenge of today, so that the result counts for today.
+        if game.mode == .drill, let config = try? game.decodedConfig() as DrillConfig, config.kind == .daily {
+            configData = try JSONEncoder().encode(DailyChallenge.config(forDay: DailyChallenge.dayKey(for: .now)))
+        }
+        let new = Game(modeRaw: game.modeRaw, configData: configData, playerIDs: rotated,
                        statusRaw: GameStatus.inProgress.rawValue)
         context.insert(new)
         do {
@@ -259,6 +271,9 @@ enum ActiveGame: Identifiable {
         case .shanghai: self = .shanghai(try GameSession(game: game, context: context))
         case .klockan: self = .klockan(try GameSession(game: game, context: context))
         case .treben: self = .treben(try GameSession(game: game, context: context))
+        case .drill: self = .drill(try GameSession(game: game, context: context))
+        case .checkoutTrainer: self = .checkoutTrainer(try GameSession(game: game, context: context))
+        case .scoringDrill: self = .scoringDrill(try GameSession(game: game, context: context))
         case nil: throw GameDataError.unknownMode(game.modeRaw)
         }
     }

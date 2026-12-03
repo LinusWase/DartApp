@@ -8,8 +8,18 @@ enum GameMode: String, CaseIterable, Identifiable {
     case shanghai
     case klockan
     case treben
+    /// Training: the daily challenge, target practice and the three-dart challenge.
+    case drill
+    case checkoutTrainer
+    case scoringDrill
 
     var id: String { rawValue }
+
+    /// The game modes of "New Game", without the training modes.
+    static let games: [GameMode] = [.x01, .cricket, .shanghai, .klockan, .treben]
+
+    /// True for a training mode (`docs/STATS_DEFINITIONS.md` §1.8).
+    var isTraining: Bool { TrainingModes.ids.contains(rawValue) }
 
     var title: String {
         switch self {
@@ -18,6 +28,9 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .shanghai: "Shanghai"
         case .klockan: "Klockan"
         case .treben: "Treben"
+        case .drill: "Drill"
+        case .checkoutTrainer: "Checkout Trainer"
+        case .scoringDrill: "Beat Your Average"
         }
     }
 
@@ -28,6 +41,9 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .shanghai: "Round N targets N. A Shanghai wins at once."
         case .klockan: "Around the clock: 1 to 20, then Bull."
         case .treben: "Beat the score before you, or lose a life."
+        case .drill: "Darts at a sequence of targets."
+        case .checkoutTrainer: "Finish numbers within a dart limit."
+        case .scoringDrill: "Score above a target average."
         }
     }
 
@@ -38,6 +54,9 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .shanghai: "list.number"
         case .klockan: "clock"
         case .treben: "heart"
+        case .drill: "scope"
+        case .checkoutTrainer: "flag.checkered"
+        case .scoringDrill: "chart.line.uptrend.xyaxis"
         }
     }
 }
@@ -121,6 +140,9 @@ extension Game {
         case .shanghai: (try? decodedConfig() as ShanghaiConfig)?.summary ?? "Shanghai"
         case .klockan: (try? decodedConfig() as KlockanConfig)?.summary ?? "Klockan"
         case .treben: (try? decodedConfig() as TrebenConfig)?.summary ?? "Treben"
+        case .drill: (try? decodedConfig() as DrillConfig)?.summary ?? "Drill"
+        case .checkoutTrainer: (try? decodedConfig() as CheckoutTrainerConfig)?.summary ?? "Checkout Trainer"
+        case .scoringDrill: (try? decodedConfig() as ScoringDrillConfig)?.summary ?? "Beat Your Average"
         case nil: "Unknown game"
         }
     }

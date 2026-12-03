@@ -435,6 +435,7 @@ private func input<C: Encodable>(_ modeID: String, _ config: C, darts: [Segment]
         #expect(stats.count(of: .triple(20)) == 30)
         #expect(stats.x01.darts == 0)
         #expect(StatsEngine.headToHead([drill], playerID: anna, filter: StatsFilter()).isEmpty)
+        #expect(StatsEngine.allPlayerStats([drill], filter: StatsFilter()).isEmpty, "Not in the leaderboards")
         let summary = SessionSummary.calculate(day: drill.date, analyses: [drill])
         #expect(summary.first?.games == 0)
         #expect(summary.first?.trainingGames == 1)
@@ -448,5 +449,46 @@ private func input<C: Encodable>(_ modeID: String, _ config: C, darts: [Segment]
         #expect(totals.hitRate == Proportion(successes: 6, attempts: 30))
         #expect(totals.score == 6 * 3 + 24)
         #expect(TrainingResults.threeDartBest(.easy, playerID: anna, analyses: [game]) == nil)
+    }
+}
+
+// MARK: - Overview
+
+@Suite struct TrainingOverviewTests {
+    @Test func emptyHistory() {
+        let overview = TrainingOverview.calculate(playerID: anna, analyses: [], now: Date())
+        #expect(overview.dailyBest == nil && overview.dailyToday == nil)
+        #expect(overview.threeDartBests.isEmpty)
+        #expect(overview.checkout == nil && overview.targetPractice == nil && overview.scoringBest == nil)
+        #expect(overview.suggestedTarget == nil && overview.weakTargets.isEmpty && overview.weakestRange == nil)
+    }
+
+    @Test func dailyTodayAndEarlier() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 12))!
+        let today = DailyChallenge.dayKey(for: now, calendar: calendar)
+        let challenge = DailyChallenge.challenge(forDay: today)
+        // An earlier day with the same challenge.
+        let earlierDay = (20260101...20261202).last { DailyChallenge.challenge(forDay: $0) == challenge }!
+        func play(_ day: Int, hits: Int, date: Date) -> GameAnalysis {
+            let config = DailyChallenge.config(forDay: day)
+            var darts = [Segment](repeating: .miss, count: config.totalDarts)
+            for i in 0..<hits { darts[i] = DrillState(config: config, playerCount: 1).target(ofDart: i) }
+            return GameAnalysis.analyze(input(DrillState.modeID, config, darts: darts, date: date))!
+        }
+        let games = [play(earlierDay, hits: 4, date: now.addingTimeInterval(-86400 * 30)),
+                     play(today, hits: 2, date: now)]
+        let overview = TrainingOverview.calculate(playerID: anna, analyses: games, now: now, calendar: calendar)
+        #expect(overview.dailyBest == 12)
+        #expect(overview.dailyToday == 6)
+    }
+
+    @Test func threeDartBests() {
+        let config = ThreeDartChallenge.config(.easy, seed: 1)
+        let darts = [config.targets[0]] + [Segment](repeating: .miss, count: 29)
+        let game = GameAnalysis.analyze(input(DrillState.modeID, config, darts: darts))!
+        let overview = TrainingOverview.calculate(playerID: anna, analyses: [game], now: Date())
+        #expect(overview.threeDartBests == [.easy: 3])
     }
 }

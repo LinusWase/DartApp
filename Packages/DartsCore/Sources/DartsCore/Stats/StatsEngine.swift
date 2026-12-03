@@ -29,11 +29,11 @@ public enum StatsEngine {
     }
 
     /// The statistics of all players who played a game of the filter or have legacy stats that apply
-    /// (the player list of the filter is not used).
+    /// (the player list of the filter is not used). For the leaderboards: training games are left out (§1.8).
     public static func allPlayerStats(_ analyses: [GameAnalysis], filter: StatsFilter,
                                       legacy: [UUID: LegacyStats] = [:]) -> [PlayerStats] {
         var byID: [UUID: PlayerStats] = [:]
-        for game in filtered(analyses, by: filter) {
+        for game in filtered(analyses, by: filter) where !game.isTraining {
             for player in game.players {
                 byID[player.playerID, default: PlayerStats(playerID: player.playerID)].add(player)
             }

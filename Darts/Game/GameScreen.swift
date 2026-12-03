@@ -118,6 +118,9 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         }
     }
 
+    /// True for a training mode: one player, no winner text.
+    private var isTraining: Bool { TrainingModes.ids.contains(State.modeID) }
+
     /// True if the turn moved to another player with the last dart.
     private func turnChanged(_ feedback: GameFeedback) -> Bool {
         !session.state.isOver && session.state.currentPlayerIndex != feedback.playerIndex
@@ -160,9 +163,9 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         case .bust: "Bust. " + (bustDetail.map { "\($0). " } ?? "") + "\(next) to throw."
         case .lifeLost: "\(thrower) loses a life. \(next) to throw."
         case .knockedOut: "\(thrower) is out. \(next) to throw."
-        case .legWon: "Leg won. \(next) starts the next leg."
+        case .legWon: isTraining ? "Finished. Next number." : "Leg won. \(next) starts the next leg."
         case .setWon: "Set won. \(next) starts the next set."
-        case .matchWon: session.state.winnerIndices.count > 1
+        case .matchWon: isTraining ? "Training complete." : session.state.winnerIndices.count > 1
             ? "Draw. \(session.winnerNames) share the win."
             : "\(session.winnerNames) wins."
         case .placed: session.lastPlacementText
@@ -459,6 +462,9 @@ struct ActiveGameView: View {
         case .shanghai(let session): ShanghaiGameView(session: session, onClose: onClose)
         case .klockan(let session): KlockanGameView(session: session, onClose: onClose)
         case .treben(let session): TrebenGameView(session: session, onClose: onClose)
+        case .drill(let session): DrillGameView(session: session, onClose: onClose)
+        case .checkoutTrainer(let session): CheckoutTrainerGameView(session: session, onClose: onClose)
+        case .scoringDrill(let session): ScoringDrillGameView(session: session, onClose: onClose)
         }
     }
 }

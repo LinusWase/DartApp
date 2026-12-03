@@ -189,6 +189,12 @@ struct HistoryRow: View {
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.orange.opacity(0.18), in: Capsule())
                         .foregroundStyle(.orange)
+                } else if game.mode?.isTraining == true {
+                    Text("Training")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
                 } else if !winners.isEmpty {
                     Label(winners.count > 1 ? "Draw: " + winners.formatted(.list(type: .and)) : winners[0],
                           systemImage: "trophy.fill")

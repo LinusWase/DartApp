@@ -21,7 +21,7 @@ struct PlayView: View {
         return descriptor
     }
 
-    @State private var path: [GameMode] = []
+    @State private var path: [PlayRoute] = []
     @State private var activeGame: ActiveGame?
     @State private var errorMessage: String?
     @State private var showNewPlayer = false
@@ -55,30 +55,50 @@ struct PlayView: View {
                     }
                 }
                 if let game = lastCompleted.first, let rematchPlayers = rematchPlayers(for: game) {
-                    Section("Rematch") {
+                    let isTraining = game.mode?.isTraining == true
+                    Section(isTraining ? "Again" : "Rematch") {
                         Button { rematch(game) } label: {
                             RematchRow(game: game, players: rematchPlayers)
                         }
                         .tint(.primary)
-                        .accessibilityHint("Starts the same game again. The next player starts.")
+                        .accessibilityHint(isTraining ? "Starts the same training again."
+                                           : "Starts the same game again. The next player starts.")
                     }
                 }
                 Section("New Game") {
-                    ForEach(GameMode.allCases) { mode in
-                        NavigationLink(value: mode) {
+                    ForEach(GameMode.games) { mode in
+                        NavigationLink(value: PlayRoute.mode(mode)) {
                             ModeRow(title: mode.title, detail: mode.detail, systemImage: mode.systemImage)
+                        }
+                    }
+                }
+                Section("Train") {
+                    ForEach(TrainingRoute.allCases, id: \.self) { route in
+                        NavigationLink(value: PlayRoute.training(route)) {
+                            ModeRow(title: route.title, detail: route.detail, systemImage: route.systemImage)
                         }
                     }
                 }
             }
             .navigationTitle("Play")
-            .navigationDestination(for: GameMode.self) { mode in
-                switch mode {
-                case .x01: X01SetupView { start(X01State.self, $0, $1, as: ActiveGame.x01) }
-                case .cricket: CricketSetupView { start(CricketState.self, $0, $1, as: ActiveGame.cricket) }
-                case .shanghai: ShanghaiSetupView { start(ShanghaiState.self, $0, $1, as: ActiveGame.shanghai) }
-                case .klockan: KlockanSetupView { start(KlockanState.self, $0, $1, as: ActiveGame.klockan) }
-                case .treben: TrebenSetupView { start(TrebenState.self, $0, $1, as: ActiveGame.treben) }
+            .navigationDestination(for: PlayRoute.self) { route in
+                switch route {
+                case .mode(.x01): X01SetupView { start(X01State.self, $0, $1, as: ActiveGame.x01) }
+                case .mode(.cricket): CricketSetupView { start(CricketState.self, $0, $1, as: ActiveGame.cricket) }
+                case .mode(.shanghai): ShanghaiSetupView { start(ShanghaiState.self, $0, $1, as: ActiveGame.shanghai) }
+                case .mode(.klockan): KlockanSetupView { start(KlockanState.self, $0, $1, as: ActiveGame.klockan) }
+                case .mode(.treben): TrebenSetupView { start(TrebenState.self, $0, $1, as: ActiveGame.treben) }
+                case .mode(.drill), .training(.daily):
+                    DailyChallengeSetupView { start(DrillState.self, $0, [$1], as: ActiveGame.drill) }
+                case .training(.targetPractice):
+                    TargetPracticeSetupView { start(DrillState.self, $0, [$1], as: ActiveGame.drill) }
+                case .training(.threeDart):
+                    ThreeDartSetupView { start(DrillState.self, $0, [$1], as: ActiveGame.drill) }
+                case .mode(.checkoutTrainer), .training(.checkoutTrainer):
+                    CheckoutTrainerSetupView { start(CheckoutTrainerState.self, $0, [$1], as: ActiveGame.checkoutTrainer) }
+                case .mode(.scoringDrill), .training(.beatAverage):
+                    BeatAverageSetupView { start(ScoringDrillState.self, $0, [$1], as: ActiveGame.scoringDrill) }
+                case .training(.history): TrainingHistoryView()
                 }
             }
         }
@@ -138,6 +158,12 @@ struct PlayView: View {
     }
 }
 
+/// A screen in the Play stack: the setup of a game mode, or a screen of the Train section.
+enum PlayRoute: Hashable {
+    case mode(GameMode)
+    case training(TrainingRoute)
+}
+
 private struct ModeRow: View {
     let title: String
     let detail: String
@@ -184,7 +210,8 @@ private struct RematchRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Rematch, \(game.summaryTitle), " + players.map(\.name).formatted(.list(type: .and)))
+        .accessibilityLabel((game.mode?.isTraining == true ? "Again, " : "Rematch, ") + "\(game.summaryTitle), "
+                            + players.map(\.name).formatted(.list(type: .and)))
     }
 }
 

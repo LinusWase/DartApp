@@ -38,6 +38,12 @@ struct RulesView: View {
         "With 3 or more players, the others can play on for 2nd place, 3rd place and so on after the winner.",
     ])
 
+    private static let trainingCommon = RuleSection(title: "All trainings", rules: [
+        "Enter each dart on the pad. Tap DOUBLE or TRIPLE before the number. DOUBLE + 25 is the bull (50).",
+        "0 is a miss. Bounce is a dart that hit the board but fell out. Both count as a thrown dart.",
+        "Undo removes the last dart.",
+    ])
+
     static func sections(for mode: GameMode) -> [RuleSection] {
         let specific: [RuleSection] = switch mode {
         case .x01: [
@@ -125,8 +131,42 @@ struct RulesView: View {
                 "The places after 1st go in the reverse order of the players who went out.",
             ]),
         ]
+        case .drill: [
+            RuleSection(title: "Goal", rules: [
+                "Throw the shown number of darts at each target, in sequence. The screen shows the target in large text.",
+                "Daily Challenge: the date selects the challenge. All iPhones get the same challenge on the same day.",
+                "Three-Dart Challenge: 30 random targets, 1 dart each.",
+            ]),
+            RuleSection(title: "Points", rules: [
+                "A dart in the target segment scores 3 points. Example: the target is D16 and the dart hits D16.",
+                "A dart in the target number but another ring scores 1 point. The outer bull and the bull are the same number.",
+                "All other darts score 0.",
+            ]),
+            RuleSection(title: "Statistics", rules: [
+                "Training darts count in the board and the accuracy of the player, not in games, wins or X01 statistics.",
+            ]),
+        ]
+        case .checkoutTrainer: [
+            RuleSection(title: "Goal", rules: [
+                "Finish each number within the dart limit. The session has 10 numbers.",
+            ]),
+            RuleSection(title: "Rules", rules: [
+                "X01 rules apply with the chosen out rule. A bust ends the visit, and the score goes back to the start of the visit.",
+                "The attempt ends at the finish or when the dart limit is used. Then the next number starts.",
+                "With a limit of 3 darts, the trainer gives only numbers that 3 darts can finish.",
+            ]),
+        ]
+        case .scoringDrill: [
+            RuleSection(title: "Goal", rules: [
+                "Throw the chosen number of visits. Score a higher 3-dart average than the target.",
+            ]),
+            RuleSection(title: "Rules", rules: [
+                "Each dart scores its face value. There is no bust and no out rule.",
+                "The suggested target is your X01 average of the last 10 sessions + 5 %. You can change it.",
+            ]),
+        ]
         }
-        return specific + [common]
+        return specific + (mode.isTraining ? [trainingCommon] : [common])
     }
 }
 

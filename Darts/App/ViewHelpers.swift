@@ -35,6 +35,46 @@ extension ShanghaiConfig {
     nonisolated var summary: String { "Shanghai · \(rounds) rounds" }
 }
 
+extension DrillConfig {
+    /// For example "Daily Challenge · Doubles Tour", "Target Practice · D16" or "Three-Dart Challenge · Hard".
+    nonisolated var summary: String {
+        switch kind {
+        case .daily:
+            "Daily Challenge · " + (challengeID.flatMap(DailyChallenge.challenge(id:))?.title ?? "Drill")
+        case .targetPractice:
+            "Target Practice · " + (Set(targets).count == 1 ? targets[0].label : "\(targets.count) targets")
+        case .threeDart:
+            "Three-Dart Challenge · " + (difficulty?.title ?? "")
+        }
+    }
+}
+
+extension CheckoutTrainerConfig {
+    /// For example "Checkout Trainer · Medium · 9 darts".
+    nonisolated var summary: String {
+        var parts = ["Checkout Trainer", difficulty?.title ?? "Weakest range", "\(dartLimit) darts"]
+        if outRule != .double { parts.append(outRule.title + " Out") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+extension ScoringDrillConfig {
+    /// For example "Beat Your Average · 10 visits · target 55.4".
+    nonisolated var summary: String {
+        "Beat Your Average · \(visits) visits · target " + targetAverage.formatted(.number.precision(.fractionLength(1)))
+    }
+}
+
+extension TrainingDifficulty {
+    nonisolated var title: String {
+        switch self {
+        case .easy: "Easy"
+        case .medium: "Medium"
+        case .hard: "Hard"
+        }
+    }
+}
+
 extension TrebenConfig {
     /// For example "Treben · 3 lives".
     nonisolated var summary: String { "Treben · " + (lives == 1 ? "1 life" : "\(lives) lives") }

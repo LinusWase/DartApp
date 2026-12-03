@@ -103,6 +103,52 @@ struct OtherGameDetail {
                                         line: (p.isOut ? "Out" : lives) + " · \(p.darts) darts")
                     },
                     visits: visits)
+            case .drill:
+                let config: DrillConfig = try game.decodedConfig()
+                let state = DrillState.replay(config: config, playerCount: count, darts: segments)
+                var index = 0
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: [Standing(playerIndex: 0, place: nil,
+                                         line: "\(state.score) of \(config.maximumScore) points · "
+                                             + TrainingText.rate(state.exactHits, of: state.dartCount) + " target hits")],
+                    visits: DrillState.visitLog(config: config, playerCount: count, darts: segments).map { record in
+                        let targets = record.segments.indices.map { _ in
+                            defer { index += 1 }
+                            return state.target(ofDart: index).label
+                        }
+                        let unique = targets.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }
+                        return VisitLine(round: record.visitIndex, playerIndex: 0,
+                                         darts: "at " + unique.joined(separator: "/") + ": "
+                                             + record.segments.map(\.label).joined(separator: " · "),
+                                         result: "+\(record.points)")
+                    })
+            case .checkoutTrainer:
+                let config: CheckoutTrainerConfig = try game.decodedConfig()
+                let state = CheckoutTrainerState.replay(config: config, playerCount: count, darts: segments)
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: [Standing(playerIndex: 0, place: nil,
+                                         line: "\(state.finishedCount) of \(state.attempts.count) finished")],
+                    visits: CheckoutTrainerState.visitLog(config: config, playerCount: count, darts: segments).map { record in
+                        let attempt = state.attempts.indices.contains(record.legIndex) ? state.attempts[record.legIndex] : nil
+                        return VisitLine(round: record.visitIndex, playerIndex: 0,
+                                         darts: "\(config.numbers[record.legIndex]): "
+                                             + record.segments.map(\.label).joined(separator: " · "),
+                                         result: attempt.map { $0.finished ? "Finished" : "Not finished" } ?? "")
+                    })
+            case .scoringDrill:
+                let config: ScoringDrillConfig = try game.decodedConfig()
+                let state = ScoringDrillState.replay(config: config, playerCount: count, darts: segments)
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: [Standing(playerIndex: 0, place: nil,
+                                         line: "Average " + (state.average.map(TrainingText.decimal) ?? "–")
+                                             + (state.isOver ? (state.isBeaten ? " · target beaten" : " · target not beaten") : ""))],
+                    visits: ScoringDrillState.visitLog(config: config, playerCount: count, darts: segments).map { record in
+                        VisitLine(round: record.visitIndex, playerIndex: 0,
+                                  darts: record.segments.map(\.label).joined(separator: " · "), result: "\(record.points)")
+                    })
             case .x01, nil:
                 throw GameDataError.unknownMode(game.modeRaw)
             }
