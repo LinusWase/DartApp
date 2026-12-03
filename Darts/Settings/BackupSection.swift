@@ -151,7 +151,8 @@ struct BackupSection: View {
             Text("Backup")
         } footer: {
             Text("The backup is one JSON file with all players, games and darts. Keep it in Files or iCloud Drive. "
-                 + "The CSV tables (games, legs, visits, darts) are for a spreadsheet. The app cannot import them.")
+                 + "The CSV tables (games, legs, visits, darts) are for a spreadsheet. The app cannot import them. "
+                 + "The backup and the CSV tables contain player names: share them with care.")
         }
     }
 }

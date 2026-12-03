@@ -142,8 +142,8 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             return GameMessage(id: id, text: "Bust – \(detail)" + nextText, style: .bust)
         case .undo:
             guard !feedback.undone.isEmpty else { return nil }
-            let darts = feedback.undone.map(\.label).joined(separator: " ")
-            let text = feedback.undone.count == 1 ? "Undid \(darts)" : "Undid visit \(darts)"
+            let darts = feedback.undone.map(\.label).joined(separator: ", ")
+            let text = feedback.undone.count == 1 ? "Undid \(darts)" : "Undid visit: \(darts)"
             return GameMessage(id: id, text: "\(text) · \(thrower)", style: .undo)
         case .dart:
             return turnChanged(feedback) ? GameMessage(id: id, text: "Next: \(next)", style: .info) : nil

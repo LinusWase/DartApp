@@ -176,7 +176,9 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
                     SetupPresetMenu(store: presetStore, canSave: config.isValid, onSave: {
                         presetName = summary(config)
                         showSavePreset = true
-                    }, apply: apply, onDelete: { presetToDelete = $0 })
+                    }, apply: apply, onDelete: { presetToDelete = $0 }, detail: { preset in
+                        (try? JSONDecoder().decode(Config.self, from: preset.config)).map(summary)
+                    })
                 }
             }
             if mode != nil || rules != nil {

@@ -71,7 +71,7 @@ struct StrategyView: View {
                 .accessibilityElement(children: .combine)
             }
         } header: {
-            Text("Best Scoring Target")
+            Text("Scoring Targets")
         } footer: {
             Text(scoringFooter(targets))
         }
@@ -96,8 +96,10 @@ struct StrategyView: View {
             return "Based on \(entry.darts.formatted()) recorded darts, your expected score is higher aiming at "
                 + "\(best.label) (estimate, not a guarantee)."
         }
-        return "A target needs \(ScoringTargets.gate.minimum) darts. \"Higher\" needs a clear difference: "
-            + "the 95 % ranges do not overlap. \"Assumed\" darts are X01 scoring darts at your usual target."
+        let compared = targets.entries.filter(\.passesGate).count
+        return compared < 2
+            ? "A comparison needs \(ScoringTargets.gate.minimum) darts at each of 2 targets."
+            : "No target is clearly better: the 95 % ranges overlap."
     }
 
     // MARK: - E2
@@ -105,8 +107,7 @@ struct StrategyView: View {
     private func checkoutSection(_ comparison: CheckoutComparison) -> some View {
         Section {
             if comparison.entries.isEmpty {
-                Text("No personal routes from your darts yet. A route needs more darts at its doubles and setups.")
-                    .foregroundStyle(.secondary)
+                Text(checkoutEmptyText(comparison.model)).foregroundStyle(.secondary)
             }
             ForEach(comparison.entries, id: \.remaining) { entry in
                 DisclosureGroup {
@@ -124,12 +125,26 @@ struct StrategyView: View {
         } header: {
             Text("Your Checkouts · Double Out")
         } footer: {
-            Text("The chance to finish in one visit of 3 darts, from where your darts land. A personal route needs "
-                 + "\(SegmentModel.minimumDarts) darts at each segment of the route and a value "
-                 + "\(Int(CheckoutPlanner.probabilityMargin * 100)) points better than the standard route. "
+            Text("The chance to finish in one visit of 3 darts. A personal route needs "
+                 + "\(SegmentModel.minimumDarts) darts at each segment and a chance "
+                 + "\(Int(CheckoutPlanner.probabilityMargin * 100)) percentage points higher. "
                  + "Games use these routes with the checkout style \"Learned\"."
                  + (style == .learned ? "" : " Your checkout style is \"\(style.title)\"."))
         }
+    }
+
+    /// The empty state: the progress of the double with the most darts.
+    private func checkoutEmptyText(_ model: SegmentModel) -> String {
+        let doubles = (1...20).map { Segment.double($0) } + [.bull]
+        guard let most = doubles.max(by: { model.darts(at: $0) < model.darts(at: $1) }), model.darts(at: most) > 0 else {
+            return "Not enough data yet. Play X01 or the Checkout Trainer: each double needs "
+                + "\(SegmentModel.minimumDarts) darts."
+        }
+        let darts = model.darts(at: most)
+        if darts < SegmentModel.minimumDarts {
+            return "Not enough data yet (\(darts)/\(SegmentModel.minimumDarts) darts at \(most.label), your most-used double)."
+        }
+        return "Your darts do not make a route clearly better than the standard route yet. Your routes are the standard routes."
     }
 
     /// The hit rates of the segments of both routes, for "Why?".

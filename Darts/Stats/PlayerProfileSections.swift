@@ -523,7 +523,7 @@ struct RecordsView: View {
                 } header: {
                     Text("Achievements · \(reached.count) of \(RecordKind.achievements.count)")
                 } footer: {
-                    Text("Achievements come from completed X01 games, from easy to hard.")
+                    Text("Achievements come from completed X01 games.")
                 }
             }
         }
@@ -542,7 +542,7 @@ struct RecordsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(RecordText.title(kind))
                 Spacer(minLength: 8)
-                Text("Not Yet").font(.subheadline).foregroundStyle(.secondary)
+                Text("Not yet").font(.subheadline).foregroundStyle(.secondary)
             }
             Text(RecordText.goal(kind)).font(.subheadline).foregroundStyle(.secondary)
         }

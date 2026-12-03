@@ -631,7 +631,7 @@ final class DartsUITests: XCTestCase {
         XCTAssertTrue(games.waitForExistence(timeout: 20), "The profile loads")
         tapWhenReachable(app, app.buttons["profileStrategy"])
         XCTAssertTrue(app.navigationBars["Strategy"].waitForExistence(timeout: 3))
-        let scoring = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Best Scoring Target'")).firstMatch
+        let scoring = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Scoring Targets'")).firstMatch
         XCTAssertTrue(scoring.waitForExistence(timeout: 20), "The strategy loads")
         screenshot(app, "\(prefix)-1-strategy")
         app.swipeUp()
@@ -662,9 +662,10 @@ final class DartsUITests: XCTestCase {
                                     evaluatedWith: app.navigationBars["Save as Preset"])
         wait(for: [sheetGone], timeout: 5)
         app.buttons["Presets"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Office 501"].waitForExistence(timeout: 3), "The preset is in the menu")
+        let office = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Office 501'")).firstMatch
+        XCTAssertTrue(office.waitForExistence(timeout: 3), "The preset is in the menu")
         screenshot(app, "\(prefix)-4-presets")
-        app.buttons["Office 501"].tap()
+        office.tap()
         tapWhenReachable(app, app.buttons["Start"])
 
         // Undo Last Visit: 2 darts of Anna go away together.

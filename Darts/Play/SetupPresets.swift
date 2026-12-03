@@ -82,12 +82,17 @@ struct SetupPresetMenu: View {
     let apply: (SetupPreset) -> Void
     /// Asks to delete a preset. The setup screen confirms it.
     let onDelete: (SetupPreset) -> Void
+    /// The summary of the options of a preset, for example "501 · Double Out", or `nil`.
+    var detail: (SetupPreset) -> String? = { _ in nil }
 
     var body: some View {
         let presets = store.presets
         Menu {
             ForEach(presets) { preset in
-                Button(preset.name) { apply(preset) }
+                Button { apply(preset) } label: {
+                    Text(preset.name)
+                    if let detail = detail(preset) { Text(detail) }
+                }
             }
             if !presets.isEmpty { Divider() }
             if presets.count >= SetupPresets.maximum {
