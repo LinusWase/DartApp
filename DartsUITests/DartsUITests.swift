@@ -612,6 +612,83 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "\(prefix)-7-editor-target")
     }
 
+    /// Phase 5: the Strategy screen, the achievements, the setup presets, Undo Last Visit and the CSV export button.
+    /// Saves screenshots when SCREENSHOT_DIR is set.
+    @MainActor
+    func testPhase5Screens() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData"]
+        let large = ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil
+        if large {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        app.launch()
+        let prefix = ProcessInfo.processInfo.environment["SCREENSHOT_PREFIX"] ?? "p5"
+
+        app.tabBars.buttons["Players"].tap()
+        app.staticTexts["Anna"].firstMatch.tap()
+        let games = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'X01 Darts, ' AND NOT label CONTAINS '000'")).firstMatch
+        XCTAssertTrue(games.waitForExistence(timeout: 20), "The profile loads")
+        tapWhenReachable(app, app.buttons["profileStrategy"])
+        XCTAssertTrue(app.navigationBars["Strategy"].waitForExistence(timeout: 3))
+        let scoring = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Best Scoring Target'")).firstMatch
+        XCTAssertTrue(scoring.waitForExistence(timeout: 20), "The strategy loads")
+        screenshot(app, "\(prefix)-1-strategy")
+        app.swipeUp()
+        screenshot(app, "\(prefix)-2-strategy-checkouts")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        tapWhenReachable(app, app.buttons["profileRecords"])
+        XCTAssertTrue(app.navigationBars["Records"].waitForExistence(timeout: 3))
+        tapWhenReachable(app, app.staticTexts["Nine-Darter"])
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] 'Achievements'")).firstMatch.exists
+                      || large, "The achievements header shows")
+        screenshot(app, "\(prefix)-3-achievements")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // Presets: save the setup, apply it, then delete it (UserDefaults stays between the tests).
+        app.tabBars.buttons["Play"].tap()
+        app.staticTexts["X01"].firstMatch.tap()
+        for name in ["Anna", "Erik"] { tapWhenReachable(app, app.buttons["Add \(name)"]) }
+        app.buttons["Presets"].firstMatch.tap()
+        app.buttons["Save as Preset…"].tap()
+        let field = app.textFields["Name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        // Tap the end of the field, so that the delete keys clear the suggested name.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 60) + "Office 501")
+        app.navigationBars["Save as Preset"].buttons["Save"].tap()
+        app.buttons["Presets"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Office 501"].waitForExistence(timeout: 3), "The preset is in the menu")
+        screenshot(app, "\(prefix)-4-presets")
+        app.buttons["Office 501"].tap()
+        tapWhenReachable(app, app.buttons["Start"])
+
+        // Undo Last Visit: 2 darts of Anna go away together.
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        for key in ["Triple", "Triple 20", "5"] { app.buttons[key].tap() }
+        app.buttons["More"].tap()
+        app.buttons["Undo Last Visit"].tap()
+        // The message is hidden from VoiceOver (an announcement tells it): check that both darts went away.
+        XCTAssertFalse(app.buttons["Undo"].isEnabled, "No darts are left")
+        screenshot(app, "\(prefix)-5-undo-visit")
+        app.buttons["Leave game"].tap()
+        app.buttons["Discard Game"].tap()
+        let discard = app.alerts.buttons["Discard Game"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 3))
+        discard.tap()
+        XCTAssertTrue(app.staticTexts["New Game"].waitForExistence(timeout: 5), "Back on the Play tab")
+
+        app.staticTexts["X01"].firstMatch.tap()
+        app.buttons["Presets"].firstMatch.tap()
+        app.buttons["Delete Preset"].tap()
+        app.buttons["Office 501"].tap()
+
+        app.tabBars.buttons["Settings"].tap()
+        tapWhenReachable(app, app.buttons["Export CSV Tables"])
+        screenshot(app, "\(prefix)-6-settings-csv")
+    }
+
     /// Phase 2: the insights and the aiming advice on the player profile, a detail sheet, the advanced statistics
     /// and the session summary in History.
     @MainActor
