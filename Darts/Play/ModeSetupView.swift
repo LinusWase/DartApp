@@ -29,12 +29,16 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
     @AppStorage private var storedConfig: Data
     @AppStorage private var storedPlayers: Data
     @AppStorage private var randomOrder: Bool
+    @AppStorage private var storedPresets: Data
 
     @State private var config: Config
     @State private var selectedIDs: [UUID] = []
     @State private var didLoad = false
     @State private var showNewPlayer = false
     @State private var showRules = false
+    @State private var showSavePreset = false
+    @State private var presetName = ""
+    @State private var presetsFull = false
     /// The number of games of each player in the last 30 days, for the order of "Add Players".
     @State private var recentGameCounts: [UUID: Int] = [:]
 
@@ -61,6 +65,7 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
         _storedConfig = AppStorage(wrappedValue: Data(), SettingsKeys.setup(modeID, "lastConfig"))
         _storedPlayers = AppStorage(wrappedValue: Data(), SettingsKeys.setup(modeID, "lastPlayers"))
         _randomOrder = AppStorage(wrappedValue: false, SettingsKeys.setup(modeID, "randomOrder"))
+        _storedPresets = AppStorage(wrappedValue: Data(), SettingsKeys.setup(modeID, "presets"))
     }
 
     private var selectedPlayers: [Player] {
@@ -163,6 +168,7 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
             }
         }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) { presetMenu }
             if mode != nil || rules != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Rules", systemImage: "questionmark.circle") { showRules = true }
@@ -176,8 +182,73 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
                 RulesView(mode: mode)
             }
         }
+        .alert("Save as Preset", isPresented: $showSavePreset) {
+            TextField("Name", text: $presetName)
+            Button("Save", action: savePreset)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The preset keeps the options and the players. A preset with the same name is replaced.")
+        }
+        .alert("Too Many Presets", isPresented: $presetsFull) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("A mode can have \(SetupPresets.maximum) presets. Delete a preset first.")
+        }
         .onAppear(perform: loadLastSettings)
         .task { recentGameCounts = loadRecentGameCounts() }
+    }
+
+    // MARK: - Presets (G7)
+
+    private var presets: [SetupPreset] { SetupPresets.decode(storedPresets) }
+
+    /// The presets to apply, "Save as Preset…" and the delete menu.
+    private var presetMenu: some View {
+        Menu {
+            let presets = presets
+            ForEach(presets) { preset in
+                Button(preset.name) { apply(preset) }
+            }
+            if !presets.isEmpty { Divider() }
+            Button("Save as Preset…", systemImage: "plus") {
+                presetName = summary(config)
+                showSavePreset = true
+            }
+            .disabled(!config.isValid)
+            if !presets.isEmpty {
+                Menu("Delete Preset", systemImage: "trash") {
+                    ForEach(presets) { preset in
+                        Button(preset.name, role: .destructive) {
+                            storedPresets = SetupPresets.encode(presets.filter { $0.id != preset.id })
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Presets", systemImage: "bookmark")
+        }
+        .accessibilityIdentifier("Presets")
+    }
+
+    private func savePreset() {
+        guard let name = SetupPresets.cleanName(presetName),
+              let data = try? JSONEncoder().encode(config) else { return }
+        let preset = SetupPreset(name: name, config: data, playerIDs: selectedIDs, randomOrder: randomOrder)
+        guard let saved = SetupPresets.saving(preset, in: presets) else {
+            presetsFull = true
+            return
+        }
+        storedPresets = SetupPresets.encode(saved)
+    }
+
+    /// Applies a preset. Players who are archived or deleted drop out.
+    private func apply(_ preset: SetupPreset) {
+        if let saved = try? JSONDecoder().decode(Config.self, from: preset.config), saved.isValid {
+            config = saved
+        }
+        let activeIDs = Set(players.map(\.id))
+        withAnimation { selectedIDs = preset.playerIDs.filter { activeIDs.contains($0) } }
+        randomOrder = preset.randomOrder
     }
 
     /// For example "1 to 8 players".
