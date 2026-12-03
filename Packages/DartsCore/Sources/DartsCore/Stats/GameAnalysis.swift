@@ -504,31 +504,34 @@ extension GameAnalysis {
                     players[p].x01Visits.append(visit)
                 }
             }
-            // The first result of a set and leg is its winner; a later result of the same leg is a play-on finish.
+            // The first result of a set and leg is its winner. A later result of the same leg is a play-on finish
+            // (a later place): it is a finish (checkout %), but no won leg (owner decision after Phase 5).
             var decidedLegs = Set<PlayedLeg>()
+            var legWinners: [PlayedLeg: Bool] = [:]
             for result in state.legResults {
-                if decidedLegs.insert(PlayedLeg(player: 0, set: result.setIndex, leg: result.legIndex)).inserted,
-                   let index = players[result.winnerIndex].x01Visits.lastIndex(where: {
+                let wins = decidedLegs.insert(PlayedLeg(player: 0, set: result.setIndex, leg: result.legIndex)).inserted
+                var counters = players[result.winnerIndex].x01 ?? X01Counters()
+                if checkoutGame { counters.checkoutLegs += 1 }
+                defer { players[result.winnerIndex].x01 = counters }
+                guard wins else { continue }
+                legWinners[PlayedLeg(player: result.winnerIndex, set: result.setIndex, leg: result.legIndex)] = true
+                if let index = players[result.winnerIndex].x01Visits.lastIndex(where: {
                     $0.isCheckout && $0.setIndex == result.setIndex && $0.legIndex == result.legIndex
                 }) {
                     players[result.winnerIndex].x01Visits[index].winsLeg = true
                 }
-                var counters = players[result.winnerIndex].x01 ?? X01Counters()
                 counters.legsWon += 1
                 // A handicap leg has another length: it stays out of the leg-length values.
                 if !config.hasHandicap { counters.wonLegDarts.append(result.winnerDarts) }
                 counters.highestCheckout = max(counters.highestCheckout, result.checkout)
-                if checkoutGame { counters.checkoutLegs += 1 }
                 if trailedLegs.contains(PlayedLeg(player: result.winnerIndex, set: result.setIndex, leg: result.legIndex)) {
                     counters.comebackLegs += 1
                 }
-                players[result.winnerIndex].x01 = counters
             }
             if let winner = state.winnerIndex, trailedGame.contains(winner) {
                 players[winner].x01?.comebackGames += 1
             }
-            let winners = Dictionary(state.legResults.map { (PlayedLeg(player: $0.winnerIndex, set: $0.setIndex, leg: $0.legIndex), true) },
-                                     uniquingKeysWith: { a, _ in a })
+            let winners = legWinners
             for leg in playedLegs.sorted(by: { ($0.set, $0.leg) < ($1.set, $1.leg) }) {
                 let p = leg.player
                 if players[p].x01 == nil { players[p].x01 = X01Counters() }

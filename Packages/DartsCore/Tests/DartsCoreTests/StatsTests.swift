@@ -218,7 +218,7 @@ private func stats(_ inputs: [StatsGameInput], type: StatsGameType = .all, playe
         let game = input("x01", X01Config(startScore: 40), players: [anna, erik, sara], [d(20), d(20)])
         let result = stats([game], players: [anna, erik, sara])
         #expect(result.map(\.wins) == [1, 0, 0])
-        #expect(result[1].x01.legsWon == 1, "Erik finished the leg for 2nd place")
+        #expect(result[1].x01.legsWon == 0, "Erik finished the leg for 2nd place: no won leg")
         #expect(result[1].threeDartAverage == 120)
     }
 }

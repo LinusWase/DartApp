@@ -65,7 +65,10 @@ private func analyze<C: Encodable>(_ modeID: String, _ config: C, players: [UUID
         #expect(game.players[1].x01Visits.map(\.isCheckout) == [false])
         #expect(game.players[1].x01Visits[0].opponentOnFinish, "Sara has 41 left, a finish")
         #expect(game.players[2].x01Visits.map(\.isCheckout) == [true])
-        #expect(game.players[2].x01LegOutcomes == [true], "Sara's checkout counts as a won leg")
+        #expect(game.players[2].x01LegOutcomes == [false], "Sara's checkout for 2nd place is no won leg")
+        #expect(game.players[2].x01?.checkoutLegs == 1, "It is a finish for the checkout %")
+        #expect(game.players[2].x01?.legsWon == 0 && game.players[2].x01?.highestCheckout == 0)
+        #expect(game.players[0].x01?.legsWon == 1 && game.players[0].x01?.highestCheckout == 41)
     }
 
     @Test func legOutcomesInOrder() throws {
