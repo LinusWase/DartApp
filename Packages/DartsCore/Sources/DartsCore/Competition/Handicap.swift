@@ -10,18 +10,18 @@ import Foundation
 public enum Handicap {
     /// The 3-dart average of the last 10 X01 sessions, or `nil` below `Gate.trendX01Darts` darts.
     public static func recentAverage(playerID: UUID, analyses: [GameAnalysis], calendar: Calendar = .current) -> Double? {
-        recentSample(playerID: playerID, analyses: analyses, calendar: calendar)?.average
+        recentSample(playerID: playerID, analyses: analyses, calendar: calendar).average
     }
 
-    /// The average of `recentAverage` with its sample size (the X01 darts), for the screen.
+    /// The average of `recentAverage` (`nil` below the gate) with its sample size (the X01 darts), for the screen.
     public static func recentSample(playerID: UUID, analyses: [GameAnalysis],
-                                    calendar: Calendar = .current) -> (average: Double, darts: Int)? {
+                                    calendar: Calendar = .current) -> (average: Double?, darts: Int) {
         let x01 = analyses.filter { $0.modeID == X01State.modeID }
         var stats = PlayerStats(playerID: playerID)
         for game in Sessions.sessions(of: playerID, in: x01, calendar: calendar).suffix(10).flatMap(\.games) {
             if let player = game.player(playerID) { stats.add(player) }
         }
-        guard Gate.trendX01Darts.passes(stats.x01.darts), let average = stats.threeDartAverage else { return nil }
+        let average = Gate.trendX01Darts.passes(stats.x01.darts) ? stats.threeDartAverage : nil
         return (average, stats.x01.darts)
     }
 

@@ -81,7 +81,7 @@ struct PlayView: View {
                         }
                     }
                     NavigationLink(value: PlayRoute.newTournament) {
-                        ModeRow(title: "New Tournament", detail: "Knockout for 3 to 8 players, X01 matches.",
+                        ModeRow(title: "New Tournament", detail: "Knockout for 3 to 8 players, X01 games.",
                                 systemImage: "trophy")
                     }
                 }
@@ -248,7 +248,7 @@ private struct RematchRow: View {
             Image(systemName: "arrow.clockwise.circle.fill").font(.title).foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                Text(title).font(.headline).foregroundStyle(.primary).lineLimit(2)
                 Text(players.map(\.name).formatted(.list(type: .and)))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 if let first = players.first, players.count > 1 {

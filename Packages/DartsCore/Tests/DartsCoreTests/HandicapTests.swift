@@ -99,7 +99,9 @@ import Testing
         #expect(Handicap.recentAverage(playerID: anna, analyses: dailyGames(3, anna: anna, erik: erik, calendar: calendar),
                                        calendar: calendar) == 3)
         #expect(Handicap.recentSample(playerID: anna, analyses: dailyGames(3, anna: anna, erik: erik, calendar: calendar),
-                                      calendar: calendar)?.darts == 90)
+                                      calendar: calendar).darts == 90)
+        #expect(Handicap.recentSample(playerID: anna, analyses: dailyGames(2, anna: anna, erik: erik, calendar: calendar),
+                                      calendar: calendar).darts == 60)
         #expect(Handicap.recentAverage(playerID: UUID(), analyses: dailyGames(3, anna: anna, erik: erik, calendar: calendar),
                                        calendar: calendar) == nil, "No X01 darts")
         // 12 sessions: the first 2 have a high average, but only the last 10 count.

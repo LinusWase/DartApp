@@ -45,18 +45,18 @@ struct RulesView: View {
     /// The rules of a knockout tournament (`docs/SPEC.md` §6.6).
     static let tournament = RulesView(title: "Tournament Rules", sections: [
         RuleSection(title: "Knockout", rules: [
-            "3 to 8 players play X01 matches of 2 players. The winner of a match goes to the next round. The loser is out.",
+            "3 to 8 players play X01 games of 2 players. The winner of a game goes to the next round. The loser is out.",
             "The winner of the final wins the tournament.",
         ]),
         RuleSection(title: "Seeding and byes", rules: [
             "The order of the players is the seeding: the first player is seed 1. Random Order draws the seeding.",
             "The bracket has 4 places for 3 or 4 players and 8 places for 5 to 8 players. Seed 1 meets the lowest seed.",
-            "A place without a player is a bye. The top seeds get the byes and go to the next round without a match.",
+            "A place without a player is a bye. The top seeds get the byes and go to the next round without a game.",
         ]),
-        RuleSection(title: "Matches", rules: [
-            "All matches use the same start score and in and out rules. Each round has its own number of legs.",
-            "The higher seed throws first in each match. The first player then rotates each leg.",
-            "The next match starts from the tournament screen. A match in progress can be resumed from the Play tab.",
+        RuleSection(title: "Games", rules: [
+            "All games use the same start score and in and out rules. Each round has its own number of legs.",
+            "The higher seed throws first in each game. The first player then rotates each leg.",
+            "The next game starts from the tournament screen. A game in progress can be resumed from the Play tab.",
             "A tournament has no handicap and no rematch.",
         ]),
     ])

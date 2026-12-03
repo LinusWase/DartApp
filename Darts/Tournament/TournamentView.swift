@@ -41,7 +41,8 @@ struct TournamentView: View {
                 Section {
                     ForEach(0..<bracket.matchCount(round: round), id: \.self) { index in
                         let key = MatchKey(round: round, index: index)
-                        MatchRow(sides: bracket.sides(of: key).map { $0.map(player) }, winner: bracket.winner(of: key).map(player),
+                        MatchRow(sides: bracket.sides(of: key).map { $0.map(player) }, waiting: waitingTexts(key, bracket: bracket),
+                                 winner: bracket.winner(of: key).map(player),
                                  isBye: bracket.isBye(key), score: score(of: key, bracket: bracket),
                                  isLive: game(of: key)?.status == .inProgress)
                     }
@@ -62,7 +63,7 @@ struct TournamentView: View {
                         Button("Delete Tournament", role: .destructive, action: delete)
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("The bracket and the matches in progress will be deleted. The completed matches stay in History as normal games. You cannot undo this.")
+                        Text("The bracket and the games in progress will be deleted. The completed games stay in History. You cannot undo this.")
                     }
             }
         }
@@ -80,20 +81,30 @@ struct TournamentView: View {
         let names = bracket.sides(of: key).compactMap { $0 }.sorted().map { player($0).name }
         let running = game(of: key)?.status == .inProgress
         VStack(alignment: .leading, spacing: 10) {
-            Text(running ? "Match in Progress" : "Next Match").font(.subheadline).foregroundStyle(.secondary)
-            Text(names.joined(separator: " v ")).font(.title3.weight(.semibold))
+            Text(running ? "Game in Progress" : "Next Game").font(.subheadline).foregroundStyle(.secondary)
+            Text(names.joined(separator: " vs ")).font(.title3.weight(.semibold))
             Text([bracket.title(round: key.round), legsText(config, round: key.round)]
                     .compactMap { $0 }.joined(separator: " · "))
                 .font(.subheadline).foregroundStyle(.secondary)
             Button {
                 start(key)
             } label: {
-                Text(running ? "Resume Match" : "Start Match").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                Text(running ? "Resume Game" : "Start Game").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("startMatch")
         }
         .padding(.vertical, 6)
+    }
+
+    /// The text of each side without a player: "Winner of Erik vs Sara" in a later round.
+    private func waitingTexts(_ key: MatchKey, bracket: Bracket) -> [String?] {
+        guard key.round > 0 else { return [nil, nil] }
+        return [0, 1].map { side in
+            let earlier = MatchKey(round: key.round - 1, index: key.index * 2 + side)
+            let names = bracket.sides(of: earlier).compactMap { $0 }.map { player($0).name }
+            return names.count == 2 ? "Winner of " + names.joined(separator: " vs ") : nil
+        }
     }
 
     /// For example "First to 2 legs", the legs target of a round.
@@ -177,7 +188,6 @@ private struct ChampionBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Champion").font(.subheadline).foregroundStyle(.secondary)
                 Text(name).font(.title2.weight(.bold))
-                Text("\(name) wins \(tournament).").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 6)
@@ -188,6 +198,8 @@ private struct ChampionBanner: View {
 /// One match of the bracket: two sides, the legs won and the winner.
 private struct MatchRow: View {
     let sides: [PlayerSnapshot?]
+    /// The text of a side without a player in a later round, or `nil`.
+    let waiting: [String?]
     let winner: PlayerSnapshot?
     let isBye: Bool
     let score: [Int]?
@@ -203,7 +215,7 @@ private struct MatchRow: View {
                             .fontWeight(winner?.id == side.id ? .semibold : .regular)
                             .foregroundStyle(winner != nil && winner?.id != side.id ? .secondary : .primary)
                     } else {
-                        Text(isBye ? "Bye" : "To be decided").foregroundStyle(.secondary)
+                        Text(isBye ? "Bye" : waiting[index] ?? "To be decided").foregroundStyle(.secondary)
                     }
                     Spacer()
                     if let score { Text("\(score[index])").monospacedDigit().fontWeight(.semibold) }

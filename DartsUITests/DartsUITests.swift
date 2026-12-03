@@ -93,6 +93,8 @@ final class DartsUITests: XCTestCase {
         ]
         for play in plays {
             tapWhenReachable(app, app.staticTexts[play.mode].firstMatch)
+            // The setup remembers the variant: another test can leave King of the Hill selected.
+            if play.mode == "Treben", app.buttons["Lives"].waitForExistence(timeout: 2) { app.buttons["Lives"].tap() }
             for name in ["Anna", "Erik"] { tapWhenReachable(app, app.buttons["Add \(name)"], timeout: 2) }
             tapWhenReachable(app, app.buttons["Start"])
             XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
@@ -287,6 +289,9 @@ final class DartsUITests: XCTestCase {
     func testCompetitionScreens() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore"]
+        if ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
         app.launch()
         app.tabBars.buttons["Players"].tap()
         for name in ["Anna", "Erik"] {
@@ -301,7 +306,7 @@ final class DartsUITests: XCTestCase {
         app.staticTexts["X01"].firstMatch.tap()
         for name in ["Anna", "Erik"] { tapWhenReachable(app, app.buttons["Add \(name)"]) }
         let handicap = app.switches["Handicap"].firstMatch
-        tapWhenReachable(app, app.staticTexts["Handicap"].firstMatch)
+        tapWhenReachable(app, handicap)
         XCTAssertTrue(handicap.waitForExistence(timeout: 3))
         // A tap on the centre of a form switch row does not toggle it: tap the switch at the trailing edge.
         if handicap.value as? String != "1" {
@@ -333,6 +338,9 @@ final class DartsUITests: XCTestCase {
     func testTournament() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore"]
+        if ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
         app.launch()
         app.tabBars.buttons["Players"].tap()
         for name in ["Anna", "Erik", "Sara"] {
@@ -359,8 +367,9 @@ final class DartsUITests: XCTestCase {
         app.buttons["Start"].tap()
 
         // Anna has a bye. The next match is Erik v Sara.
-        XCTAssertTrue(app.staticTexts["Erik v Sara"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Erik vs Sara"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Bye"].exists)
+        XCTAssertTrue(app.staticTexts["Winner of Erik vs Sara"].exists)
         screenshot(app, "tn-1-bracket")
         app.buttons["startMatch"].tap()
         XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
@@ -373,7 +382,7 @@ final class DartsUITests: XCTestCase {
         app.buttons["Done"].tap()
 
         // The final: Anna v Erik, first to 3 legs. Anna wins 3-0.
-        XCTAssertTrue(app.staticTexts["Anna v Erik"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Anna vs Erik"].waitForExistence(timeout: 5))
         app.buttons["startMatch"].tap()
         XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
         for key in checkout { app.buttons[key].tap() }              // Leg 1: Anna starts.
@@ -383,7 +392,7 @@ final class DartsUITests: XCTestCase {
         app.buttons["Done"].tap()
 
         XCTAssertTrue(app.staticTexts["Champion"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Anna wins Friday Cup."].exists)
+        XCTAssertTrue(app.staticTexts["Anna"].exists)
         screenshot(app, "tn-2-champion")
 
         // History lists the completed tournament.

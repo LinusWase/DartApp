@@ -147,7 +147,7 @@ nonisolated enum TournamentError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .matchNotPlayable: "The players of this match are not known yet."
+        case .matchNotPlayable: "The players of this game are not known yet."
         }
     }
 }

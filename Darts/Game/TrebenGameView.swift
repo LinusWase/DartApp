@@ -189,7 +189,7 @@ struct TrebenBoard: View {
                 Text(lastVisitText(index))
                     .font(.subheadline).monospacedDigit()
                     .foregroundStyle(player.lastResult == .lostLife ? Color.red
-                                     : player.lastResult == .beat && state.isHill ? Color.green : .secondary)
+                                     : player.lastResult == .beat && state.isHill ? Color.primary : .secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)

@@ -35,11 +35,9 @@ struct X01SetupView: View {
             let analyses = stats.analyses
             let ids = Set(analyses.flatMap { $0.players.map(\.playerID) })
             let samples = await Task.detached(priority: .userInitiated) {
-                Dictionary(uniqueKeysWithValues: ids.compactMap { id in
-                    Handicap.recentSample(playerID: id, analyses: analyses).map { (id, $0) }
-                })
+                Dictionary(uniqueKeysWithValues: ids.map { id in (id, Handicap.recentSample(playerID: id, analyses: analyses)) })
             }.value
-            handicap.averages = samples.mapValues(\.average)
+            handicap.averages = samples.compactMapValues(\.average)
             handicap.darts = samples.mapValues(\.darts)
             handicap.hasLoaded = true
         }
@@ -98,8 +96,6 @@ private struct HandicapSection: View {
                     Button("Use the Suggested Scores") { input.changed = [:] }
                 }
             }
-        } header: {
-            Text("Handicap")
         } footer: {
             Text(footer)
         }
@@ -107,23 +103,22 @@ private struct HandicapSection: View {
 
     private var footer: String {
         guard isOn else { return "Off: all players start at \(base)." }
-        let formula = "Start = \(base) × player average ÷ best average, from the X01 average of the last 10 sessions."
-        if !input.hasLoaded { return formula + " Loading the averages." }
-        if input.suggested(base: base, playerIDs: playerIDs) == nil {
-            return formula + " A player has fewer than \(Gate.trendX01Darts.minimum) X01 darts in those sessions,"
-                + " so there is no suggestion. Set the start scores with the steppers."
+        let formula = "Start = \(base) × average ÷ best average (X01, last 10 sessions)."
+        if input.hasLoaded, input.suggested(base: base, playerIDs: playerIDs) == nil {
+            return formula + " No suggestion without the average of each player: set the scores."
         }
-        return formula + " Change a score with its stepper."
+        return formula
     }
 
     private func name(_ id: UUID) -> String { players.first { $0.id == id }?.name ?? "Player" }
 
     private func averageText(_ id: UUID) -> String {
         guard input.hasLoaded else { return "Loading the average" }
+        let darts = input.darts[id] ?? 0
         return input.averages[id].map {
-            "Average " + $0.formatted(.number.precision(.fractionLength(1))) + " · \(input.darts[id] ?? 0) darts"
+            "Average " + $0.formatted(.number.precision(.fractionLength(1))) + " · \(darts) darts"
         }
-            ?? "Not enough X01 darts yet"
+            ?? "Not enough data yet (\(darts)/\(Gate.trendX01Darts.minimum))"
     }
 
     private func binding(for id: UUID, current: Int) -> Binding<Int> {
