@@ -19,6 +19,8 @@ struct InputPadView: View {
     var highlightedNumbers: Set<Int> = []
     let onDart: (Segment) -> Void
     let onUndo: () -> Void
+    /// Undo of the last visit (G6): a long press on the Undo key.
+    var onUndoVisit: (() -> Void)?
 
     enum Modifier {
         case single, double, triple
@@ -61,6 +63,17 @@ struct InputPadView: View {
                     }, accessibility: "Undo", style: .tinted(.red), enabled: canUndo) {
                     modifier = .single
                     onUndo()
+                }
+                .contextMenu {
+                    if let onUndoVisit, canUndo {
+                        Button("Undo Last Visit", systemImage: "arrow.uturn.backward.circle") {
+                            modifier = .single
+                            onUndoVisit()
+                        }
+                    }
+                }
+                .accessibilityActions {
+                    if let onUndoVisit, canUndo { Button("Undo Last Visit", action: onUndoVisit) }
                 }
                 .padding(.leading, 6)
             }

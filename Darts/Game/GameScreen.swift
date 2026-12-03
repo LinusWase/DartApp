@@ -60,7 +60,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
                     accessory()
                         .environment(\.padModifier, modifier)
                     InputPadView(modifier: $modifier, canUndo: session.canUndo, highlightedNumbers: highlightedNumbers,
-                                 onDart: session.throwDart, onUndo: session.undo)
+                                 onDart: session.throwDart, onUndo: session.undo, onUndoVisit: session.undoVisit)
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
@@ -141,8 +141,10 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             let nextText = turnChanged(feedback) ? " · Next: \(next)" : ""
             return GameMessage(id: id, text: "Bust – \(detail)" + nextText, style: .bust)
         case .undo:
-            guard let segment = feedback.segment else { return nil }
-            return GameMessage(id: id, text: "Undid \(segment.label) · \(thrower)", style: .undo)
+            guard !feedback.undone.isEmpty else { return nil }
+            let darts = feedback.undone.map(\.label).joined(separator: " ")
+            let text = feedback.undone.count == 1 ? "Undid \(darts)" : "Undid visit \(darts)"
+            return GameMessage(id: id, text: "\(text) · \(thrower)", style: .undo)
         case .dart:
             return turnChanged(feedback) ? GameMessage(id: id, text: "Next: \(next)", style: .info) : nil
         case .playerFinished:
@@ -177,7 +179,8 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             ? "Draw. \(session.winnerNames) share the win."
             : "\(session.winnerNames) wins."
         case .placed: session.lastPlacementText
-        case .undo: feedback.segment.map { "Undid \($0.spokenName), \(thrower)." }
+        case .undo: feedback.undone.isEmpty ? nil
+            : "Undid \(feedback.undone.map(\.spokenName).formatted(.list(type: .and))), \(thrower)."
         case .dart: turnChanged(feedback) ? "\(next) to throw." : nil
         }
         if let text { AccessibilityNotification.Announcement(text).post() }
@@ -204,7 +207,17 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
                 Text(progress).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer()
-            Color.clear.frame(width: 44, height: 44)
+            // More actions. A menu needs 2 taps, so that a slip does not undo a visit.
+            Menu {
+                Button("Undo Last Visit", systemImage: "arrow.uturn.backward.circle", action: session.undoVisit)
+                    .disabled(!session.canUndo || session.showsResult)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More")
         }
         .padding(.horizontal, 8)
     }

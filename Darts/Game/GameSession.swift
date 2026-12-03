@@ -12,8 +12,8 @@ struct GameFeedback: Equatable {
     var kind = Kind.dart
     /// The player who threw the dart (for undo: the player of the removed dart).
     var playerIndex = 0
-    /// For undo: the removed dart.
-    var segment: Segment?
+    /// For undo: the removed darts, in throw order (1 dart, or the darts of the last visit).
+    var undone: [Segment] = []
 }
 
 /// The view model of a running game of any mode.
@@ -121,12 +121,29 @@ final class GameSession<State: DartGame>: Identifiable {
     }
 
     /// Deletes the last dart of the log, replays and saves. Reopens a completed game.
-    func undo() {
-        guard let last = darts.popLast() else { return }
-        let removed = segments.removeLast()
-        suggestions.removeLast()
+    func undo() { removeLast(1) }
+
+    /// The number of darts in the visit of the last dart (1 to 3), or 0 without darts.
+    var lastVisitDartCount: Int {
+        guard let last = darts.last else { return 0 }
+        return darts.suffix(3).reversed().prefix { dart in
+            dart.playerID == last.playerID && dart.setIndex == last.setIndex && dart.legIndex == last.legIndex
+                && dart.visitIndex == last.visitIndex
+        }.count
+    }
+
+    /// Deletes the darts of the last visit (G6): the same undo as for one dart, for each dart of the visit.
+    func undoVisit() { removeLast(lastVisitDartCount) }
+
+    /// Deletes the last `count` darts of the log, replays one time and saves. Reopens a completed game.
+    private func removeLast(_ count: Int) {
+        guard count > 0, count <= darts.count, let last = darts.last else { return }
         let removedPlayer = players.firstIndex { $0.id == last.playerID } ?? 0
-        context.delete(last)
+        let removed = Array(segments.suffix(count))
+        for dart in darts.suffix(count) { context.delete(dart) }
+        darts.removeLast(count)
+        segments.removeLast(count)
+        suggestions.removeLast(count)
         game.updatedAt = .now
         state = State.replay(config: config, playerCount: players.count, darts: segments)
         continuedAtDartCount = nil
@@ -138,7 +155,7 @@ final class GameSession<State: DartGame>: Identifiable {
             game.winnerIDs = []
             TournamentService.refreshTournament(of: game, context: context)
         }
-        feedback = GameFeedback(id: feedback.id + 1, kind: .undo, playerIndex: removedPlayer, segment: removed)
+        feedback = GameFeedback(id: feedback.id + 1, kind: .undo, playerIndex: removedPlayer, undone: removed)
         save()
     }
 

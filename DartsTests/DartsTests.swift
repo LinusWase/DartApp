@@ -79,6 +79,35 @@ import Testing
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<DartThrow>()) == 2)
     }
 
+    @Test func undoVisitRemovesTheDartsOfTheLastVisit() throws {
+        let model = try start(X01Config())
+        for dart: Segment in [.triple(20), .triple(20), .triple(20), .single(1), .single(5)] { model.throwDart(dart) }
+        // The last visit is the open visit of player B: 2 darts.
+        #expect(model.lastVisitDartCount == 2)
+        model.undoVisit()
+        #expect(model.dartCount == 3 && model.state.currentPlayerIndex == 1 && model.state.currentVisit.count == 0)
+        #expect(model.feedback.undone == [.single(1), .single(5)])
+        // Now the last visit is the complete 180 of player A.
+        #expect(model.lastVisitDartCount == 3)
+        model.undoVisit()
+        #expect(model.dartCount == 0 && model.state.players[0].remaining == 501)
+        #expect(!model.canUndo && model.lastVisitDartCount == 0)
+        model.undoVisit()
+        #expect(model.dartCount == 0)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<DartThrow>()) == 0)
+    }
+
+    @Test func undoVisitStopsAtTheLegStart() throws {
+        // A won leg, then 1 dart of the next leg: the visit is only that dart.
+        let model = try start(X01Config(startScore: 40, format: MatchFormat(legs: .firstTo(2))))
+        model.throwDart(.double(20))
+        model.throwDart(.single(20))
+        #expect(model.lastVisitDartCount == 1)
+        model.undoVisit()
+        #expect(model.dartCount == 1)
+        #expect(try reload(model).state == model.state)
+    }
+
     @Test func winningCompletesTheGameAndUndoReopensIt() throws {
         let model = try start(X01Config(startScore: 40))
         model.throwDart(.double(20))
