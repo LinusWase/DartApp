@@ -57,7 +57,22 @@ public enum StatsEngine {
                 record.games += 1
                 let mine = me.place ?? Int.max
                 let theirs = opponent.place ?? Int.max
-                if mine < theirs { record.wins += 1 } else if mine > theirs { record.losses += 1 } else { record.draws += 1 }
+                if mine < theirs {
+                    record.wins += 1
+                    record.results.append(.win)
+                } else if mine > theirs {
+                    record.losses += 1
+                    record.results.append(.loss)
+                } else {
+                    record.draws += 1
+                    record.results.append(.draw)
+                }
+                if let x01 = me.x01, let other = opponent.x01 {
+                    record.x01.add(x01)
+                    record.opponentX01.add(other)
+                    record.legsWon += x01.legsWon
+                    record.legsLost += other.legsWon
+                }
                 records[opponent.playerID] = record
             }
         }

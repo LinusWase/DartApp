@@ -6,17 +6,130 @@ import SwiftUI
 struct X01SetupView: View {
     let onStart: (X01Config, [UUID]) -> Void
 
+    @Environment(StatsStore.self) private var stats
+    @Environment(\.modelContext) private var context
+    @AppStorage(SettingsKeys.setup(X01State.modeID, "handicap")) private var handicapOn = false
+    @State private var handicap = HandicapInput()
+
     var body: some View {
         ModeSetupView(modeID: X01State.modeID, title: "X01", defaultConfig: X01Config(), summary: \.summary,
-                      onStart: onStart) { config in
+                      onStart: onStart, options: { config in
             X01StartScore(config: config)
-        } moreOptions: { config in
+        }, moreOptions: { config in
             X01MoreOptions(config: config)
+        }, playerOptions: { config, ids in
+            AnyView(HandicapSection(base: config.startScore, playerIDs: ids, isOn: $handicapOn, input: $handicap))
+        }, finalize: { config, ids in
+            var config = config
+            config.startScores = handicapOn ? handicap.startScores(base: config.startScore, playerIDs: ids) : nil
+            return config
+        })
+        // The averages of the last 10 X01 sessions, for the suggested start scores.
+        .task(id: stats.version) {
+            await stats.refreshIfNeeded(container: context.container)
+            let analyses = stats.analyses
+            let ids = Set(analyses.flatMap { $0.players.map(\.playerID) })
+            handicap.averages = await Task.detached(priority: .userInitiated) {
+                Dictionary(uniqueKeysWithValues: ids.compactMap { id in
+                    Handicap.recentAverage(playerID: id, analyses: analyses).map { (id, $0) }
+                })
+            }.value
+            handicap.hasLoaded = true
         }
     }
 }
 
-private struct X01StartScore: View {
+/// The handicap values of the setup: the averages and the start scores that the owner changed.
+struct HandicapInput {
+    var averages: [UUID: Double] = [:]
+    var hasLoaded = false
+    /// Changed start scores, for `changedBase` only. A new base score clears them.
+    var changed: [UUID: Int] = [:]
+    var changedBase: Int?
+
+    /// The suggested start scores (`Handicap`), or `nil` if a player has no average.
+    func suggested(base: Int, playerIDs: [UUID]) -> [Int]? {
+        Handicap.suggestedStartScores(base: base, averages: playerIDs.map { averages[$0] })
+    }
+
+    /// The start score of each player: a changed value, else the suggestion, else the base score.
+    func startScores(base: Int, playerIDs: [UUID]) -> [Int]? {
+        let suggestion = suggested(base: base, playerIDs: playerIDs)
+        let scores = playerIDs.enumerated().map { index, id in
+            (changedBase == base ? changed[id] : nil) ?? suggestion?[index] ?? base
+        }
+        return Set(scores).count > 1 || scores.first != base ? scores : nil
+    }
+}
+
+/// The X01 handicap (C2): one start score for each player, with the formula before the start.
+private struct HandicapSection: View {
+    let base: Int
+    let playerIDs: [UUID]
+    @Binding var isOn: Bool
+    @Binding var input: HandicapInput
+
+    @Query(sort: \Player.createdAt) private var players: [Player]
+
+    var body: some View {
+        Section {
+            Toggle("Handicap", isOn: $isOn.animation())
+            if isOn {
+                let scores = input.startScores(base: base, playerIDs: playerIDs) ?? playerIDs.map { _ in base }
+                ForEach(Array(playerIDs.enumerated()), id: \.element) { index, id in
+                    Stepper(value: binding(for: id, current: scores[index]), in: X01Config.startScoreRange, step: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(name(id)) · starts at \(scores[index])").monospacedDigit()
+                            Text(averageText(id)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("handicap-\(index)")
+                }
+                if input.changedBase == base, !input.changed.isEmpty {
+                    Button("Use the Suggested Scores") { input.changed = [:] }
+                }
+            }
+        } header: {
+            Text("Handicap")
+        } footer: {
+            Text(footer)
+        }
+    }
+
+    private var footer: String {
+        guard isOn else { return "Off: all players start at \(base)." }
+        let formula = "Start = \(base) × player average ÷ best average, from the X01 average of the last 10 sessions."
+        if !input.hasLoaded { return formula + " Loading the averages." }
+        if input.suggested(base: base, playerIDs: playerIDs) == nil {
+            return formula + " A player has fewer than \(Gate.trendX01Darts.minimum) X01 darts in those sessions,"
+                + " so there is no suggestion. Set the start scores with the steppers."
+        }
+        return formula + " Change a score with its stepper."
+    }
+
+    private func name(_ id: UUID) -> String { players.first { $0.id == id }?.name ?? "Player" }
+
+    private func averageText(_ id: UUID) -> String {
+        guard input.hasLoaded else { return "Loading the average" }
+        return input.averages[id].map { "Average " + $0.formatted(.number.precision(.fractionLength(1))) }
+            ?? "Not enough X01 darts yet"
+    }
+
+    private func binding(for id: UUID, current: Int) -> Binding<Int> {
+        Binding {
+            current
+        } set: { value in
+            if input.changedBase != base {
+                input.changed = [:]
+                input.changedBase = base
+            }
+            input.changed[id] = value
+        }
+    }
+}
+
+/// The start score: a standard score or a custom score.
+struct X01StartScore: View {
     @Binding var config: X01Config
     @State private var customChosen = false
 
@@ -105,7 +218,7 @@ private struct X01MoreOptions: View {
 }
 
 /// Two form rows: the kind (First to / Best of), then the count with a stepper.
-private struct MatchTargetEditor: View {
+struct MatchTargetEditor: View {
     let title: String
     let unit: String
     @Binding var target: MatchTarget

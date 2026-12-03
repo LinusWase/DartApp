@@ -75,25 +75,45 @@ struct KlockanSetupView: View {
     }
 }
 
-/// The Treben setup: the lives and the rule for equal scores.
+/// The Treben setup: the variant (lives or King of the Hill), the lives or points, and the rule for equal scores.
 struct TrebenSetupView: View {
     let onStart: (TrebenConfig, [UUID]) -> Void
+
+    private func footer(_ config: TrebenConfig) -> String {
+        let equal = config.equalIsEnoughFrom100
+            ? "When the score to beat is 100 or more, an equal score is enough."
+            : "An equal score is never enough."
+        switch config.variant {
+        case .lives:
+            return "Score more than the player before you, or lose a life. \(equal) The last player with lives wins."
+        case .kingOfTheHill:
+            return "Score more than the player before you to win a point and take the hill. \(equal) "
+                + "No lives. When a player has \(config.pointsToWin) points, the round ends and the most points win."
+        }
+    }
 
     var body: some View {
         ModeSetupView(modeID: TrebenState.modeID, title: "Treben", defaultConfig: TrebenConfig(),
                       summary: \.summary, onStart: onStart) { $config in
             Section {
-                Stepper(config.lives == 1 ? "1 life" : "\(config.lives) lives", value: $config.lives,
-                        in: TrebenConfig.livesRange)
+                Picker("Variant", selection: $config.variant.animation()) {
+                    Text("Lives").tag(TrebenVariant.lives)
+                    Text("King of the Hill").tag(TrebenVariant.kingOfTheHill)
+                }
+                .pickerStyle(.segmented)
+                switch config.variant {
+                case .lives:
+                    Stepper(config.lives == 1 ? "1 life" : "\(config.lives) lives", value: $config.lives,
+                            in: TrebenConfig.livesRange)
+                case .kingOfTheHill:
+                    Stepper(config.pointsToWin == 1 ? "First to 1 point" : "First to \(config.pointsToWin) points",
+                            value: $config.pointsToWin, in: TrebenConfig.pointsRange)
+                }
                 Toggle("Equal Is Enough from 100", isOn: $config.equalIsEnoughFrom100)
             } header: {
-                Text("Lives")
+                Text("Game")
             } footer: {
-                Text("Score more than the player before you, or lose a life. "
-                     + (config.equalIsEnoughFrom100
-                        ? "When the score to beat is 100 or more, an equal score is enough."
-                        : "An equal score always loses a life.")
-                     + " The last player with lives wins.")
+                Text(footer(config))
             }
         }
     }

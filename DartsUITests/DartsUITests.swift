@@ -282,6 +282,69 @@ final class DartsUITests: XCTestCase {
         screenshot(app, "rm-1-play")
     }
 
+    /// A knockout tournament of 3 players (C5): a bye for seed 1, the semi-final, the final and the champion.
+    @MainActor
+    func testTournament() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.tabBars.buttons["Players"].tap()
+        for name in ["Anna", "Erik", "Sara"] {
+            app.buttons["Add Player"].firstMatch.tap()
+            let field = app.textFields["Name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 3))
+            field.tap()
+            field.typeText(name)
+            app.buttons["Save"].tap()
+        }
+        app.tabBars.buttons["Play"].tap()
+        tapWhenReachable(app, app.staticTexts["New Tournament"].firstMatch)
+        let name = app.textFields["tournamentName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap()
+        name.typeText("Friday Cup\n")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Start score'")).firstMatch.tap()
+        let score101 = app.buttons["101"].firstMatch
+        XCTAssertTrue(score101.waitForExistence(timeout: 3))
+        score101.tap()
+        // Seeds: Anna 1, Erik 2, Sara 3. The setup defaults: semi-finals first to 2 legs, final first to 3 legs.
+        for player in ["Anna", "Erik", "Sara"] { tapWhenReachable(app, app.buttons["Add \(player)"]) }
+        app.buttons["Start"].tap()
+
+        // Anna has a bye. The next match is Erik v Sara.
+        XCTAssertTrue(app.staticTexts["Erik v Sara"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Bye"].exists)
+        screenshot(app, "tn-1-bracket")
+        app.buttons["startMatch"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        let checkout = ["Triple", "Triple 20", "1", "Double", "Double 20"]
+        // Leg 1: Erik T20 1 D20. Leg 2: Sara starts and misses, Erik checks out.
+        for key in checkout { app.buttons[key].tap() }
+        for _ in 0..<3 { app.buttons["Miss"].tap() }
+        for key in checkout { app.buttons[key].tap() }
+        XCTAssertTrue(app.buttons["Rematch"].exists == false, "A tournament match has no rematch")
+        app.buttons["Done"].tap()
+
+        // The final: Anna v Erik, first to 3 legs. Anna wins 3-0.
+        XCTAssertTrue(app.staticTexts["Anna v Erik"].waitForExistence(timeout: 5))
+        app.buttons["startMatch"].tap()
+        XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 3))
+        for key in checkout { app.buttons[key].tap() }              // Leg 1: Anna starts.
+        for _ in 0..<3 { app.buttons["Miss"].tap() }                 // Leg 2: Erik starts and misses.
+        for key in checkout { app.buttons[key].tap() }
+        for key in checkout { app.buttons[key].tap() }              // Leg 3: Anna starts.
+        app.buttons["Done"].tap()
+
+        XCTAssertTrue(app.staticTexts["Champion"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Anna wins Friday Cup."].exists)
+        screenshot(app, "tn-2-champion")
+
+        // History lists the completed tournament.
+        app.tabBars.buttons["History"].tap()
+        app.buttons["Tournaments"].tap()
+        XCTAssertTrue(app.staticTexts["Champion: Anna"].waitForExistence(timeout: 3))
+    }
+
     /// The core flow (UX §11): start, darts with doubles and triples, undo, save and exit, resume, finish.
     @MainActor
     func testCoreFlow() throws {

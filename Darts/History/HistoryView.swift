@@ -52,6 +52,13 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink(value: HistoryRoute.tournaments) {
+                        Label("Tournaments", systemImage: "trophy")
+                    }
+                }
+            }
             .navigationDestination(for: HistoryRoute.self) { route in
                 switch route {
                 case .game(let id):
@@ -60,6 +67,12 @@ struct HistoryView: View {
                     }
                 case .session(let day):
                     SessionSummaryView(day: day)
+                case .tournaments:
+                    TournamentListView()
+                case .tournament(let id):
+                    if let tournament = try? context.fetch(FetchDescriptor<Tournament>(predicate: #Predicate { $0.id == id })).first {
+                        TournamentView(tournament: tournament, onOpenGame: resume)
+                    }
                 }
             }
             .alert("Error", isPresented: Binding(presenting: $errorMessage)) {
@@ -134,6 +147,8 @@ enum HistoryRoute: Hashable {
     case game(UUID)
     /// The session summary of a day (start of the day).
     case session(Date)
+    case tournaments
+    case tournament(UUID)
 }
 
 /// A row of the history list with its own delete confirmation, so that the dialog shows at the row.
@@ -149,8 +164,10 @@ private struct HistoryListRow: View {
         }
         .swipeActions(edge: .trailing) {
             // No destructive role: the row stays until the user confirms.
-            Button("Delete", systemImage: "trash") { confirmDelete = true }
-                .tint(.red)
+            if game.canDeleteFromHistory {
+                Button("Delete", systemImage: "trash") { confirmDelete = true }
+                    .tint(.red)
+            }
         }
         .deleteGameConfirmation(game.deleteTitle(playerNames: players.map(\.name)), isPresented: $confirmDelete,
                                 onDelete: onDelete)

@@ -147,6 +147,18 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 - The screens say "lives", not "legs", because "leg" is a part of an X01 game.
 - Scoreboard: one row for each player with the lives as hearts and the last visit. The panel shows "Beat 87" (or "Equal 120 to stay") and the visit total.
 - Statistics: visit average, survival % (visits that kept the life ÷ visits with a score to beat), lives lost per game, highest visit, win %.
+- **King of the Hill** (variant, C3): no lives. A visit that beats the score to beat (the same rule, also "equal is enough") wins 1 point, and the player takes the hill (a crown on the board). A visit that does not beat it wins nothing. Each visit is the next score to beat. The streak counts the visits in sequence that beat the score. When a player has the points target (1 to 20, default 5), the round ends, so that all players have the same number of visits. Then the players place by points. Equal points share a place. Lives lost per game uses only games with lives.
+
+### 6.6 Tournament (knockout, C5)
+- 3 to 8 players. Each match is a normal X01 game of 2 players. The winner goes to the next round. The loser is out. The winner of the final is the champion.
+- All matches use one start score and one in and out rule. Each round has its own legs target ("First to N" or "Best of N"). A tournament has no sets and no handicap.
+- The player order of the setup is the seeding (seed 1 first). "Random order" draws the seeding.
+- The bracket has 4 places for 3–4 players (semi-finals and final) and 8 places for 5–8 players (also quarter-finals). The first round uses the standard seeding: 1 v 4 and 2 v 3, or 1 v 8, 4 v 5, 2 v 7 and 3 v 6. A place without a player is a bye: the top seeds go to the next round without a match.
+- The winner of match `i` of a round plays match `i / 2` of the next round. The higher seed throws first.
+- Progression is automatic: the bracket comes only from the seeding and the completed match games. Nothing else is stored. The tournament screen shows the next playable match with "Start Match" (or "Resume Match"), the rounds with the legs won, and the champion.
+- A match has no rematch. A completed match game cannot be deleted from History while its tournament exists, because later matches depend on its winner. A match in progress can be discarded. Delete Tournament deletes the matches in progress; the completed matches stay as normal games.
+- Statistics: the match games are normal X01 games and count in all statistics.
+- Active tournaments show in the Play tab. All tournaments show in History (toolbar button "Tournaments").
 
 ---
 

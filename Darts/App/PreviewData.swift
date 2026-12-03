@@ -7,7 +7,7 @@ enum PreviewData {
     static let names = [("Anna Berg", "green", nil), ("Erik", "orange", "🦊"), ("Sara Lind", "blue", nil),
                         ("Johan", "purple", "🎯")] as [(String, String, String?)]
 
-    /// An in-memory container with 4 players and one X01 game in progress.
+    /// An in-memory container with 4 players, one X01 game in progress and a tournament.
     static let container: ModelContainer = {
         let container = try! ModelContainer.makeDarts(inMemory: true)
         let context = container.mainContext
@@ -26,6 +26,13 @@ enum PreviewData {
                                                         playerIDs: players.prefix(2).map(\.id), context: context)
         for dart: Segment in [.single(20), .triple(19), .single(1), .triple(20), .triple(20), .miss,
                               .triple(20), .single(1), .double(10), .double(20)] { finished.throwDart(dart) }
+        // A tournament of 3 players with a completed semi-final, for the tournament previews.
+        let config = TournamentConfig(x01: X01Config(startScore: 101), rounds: [.firstTo(1), .firstTo(1)])
+        let tournament = try! TournamentService.create(name: "Friday Cup", config: config,
+                                                       seeds: players.prefix(3).map(\.id), context: context)
+        let semi = try! TournamentService.startMatch(MatchKey(round: 0, index: 1), of: tournament, context: context)
+        let match = try! GameSession<X01State>(game: semi, context: context)
+        for dart: Segment in [.triple(20), .single(1), .double(20)] { match.throwDart(dart) }
         return container
     }()
 

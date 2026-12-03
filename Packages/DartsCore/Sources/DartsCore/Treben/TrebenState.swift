@@ -1,27 +1,46 @@
+/// The variant of Treben. The raw value is stored; do not change it.
+public enum TrebenVariant: String, Hashable, Sendable, Codable, CaseIterable {
+    /// Lose a life when a visit does not beat the score. The last player with lives wins.
+    case lives
+    /// King of the Hill (C3): no lives. A visit that beats the score wins a point. The first to the points target
+    /// wins at the end of the round.
+    case kingOfTheHill
+}
+
 /// The configuration of a Treben game.
 public struct TrebenConfig: GameConfig {
     /// The permitted numbers of lives for each player.
     public static let livesRange = 1...9
+    /// The permitted points targets of King of the Hill.
+    public static let pointsRange = 1...20
 
-    /// The lives of each player at the start.
+    /// The lives of each player at the start (variant `lives`).
     public var lives: Int
     /// If true, an equal score is enough when the score to beat is 100 or more (Swedish rules).
     /// If false, a player must always score more.
     public var equalIsEnoughFrom100: Bool
+    public var variant: TrebenVariant
+    /// The points that win King of the Hill.
+    public var pointsToWin: Int
 
-    public init(lives: Int = 3, equalIsEnoughFrom100: Bool = true) {
+    public init(lives: Int = 3, equalIsEnoughFrom100: Bool = true, variant: TrebenVariant = .lives, pointsToWin: Int = 5) {
         self.lives = lives
         self.equalIsEnoughFrom100 = equalIsEnoughFrom100
+        self.variant = variant
+        self.pointsToWin = pointsToWin
     }
 
-    public var isValid: Bool { Self.livesRange.contains(lives) }
+    public var isValid: Bool { Self.livesRange.contains(lives) && Self.pointsRange.contains(pointsToWin) }
 
-    private enum CodingKeys: String, CodingKey { case lives, equalIsEnoughFrom100 }
+    private enum CodingKeys: String, CodingKey { case lives, equalIsEnoughFrom100, variant, pointsToWin }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         lives = try container.decode(Int.self, forKey: .lives)
         equalIsEnoughFrom100 = try container.decode(Bool.self, forKey: .equalIsEnoughFrom100)
+        // Configs from before King of the Hill have no variant.
+        variant = try container.decodeIfPresent(TrebenVariant.self, forKey: .variant) ?? .lives
+        pointsToWin = try container.decodeIfPresent(Int.self, forKey: .pointsToWin) ?? 5
         guard isValid else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Invalid Treben configuration"))
         }
@@ -36,6 +55,8 @@ public enum TrebenVisitResult: Hashable, Sendable {
     case beat
     /// The visit did not beat the score. The player lost a life.
     case lostLife
+    /// King of the Hill: the visit did not beat the score. The player loses nothing.
+    case notBeaten
 }
 
 /// The state of one player in Treben.
@@ -45,6 +66,12 @@ public struct TrebenPlayerState: Hashable, Sendable {
     public internal(set) var lastVisit: Visit?
     /// The result of the last complete visit, or `nil` before the first one.
     public internal(set) var lastResult: TrebenVisitResult?
+    /// King of the Hill: the points (visits that beat the score).
+    public internal(set) var points = 0
+    /// King of the Hill: the visits in sequence that beat the score, up to the last visit.
+    public internal(set) var streak = 0
+    /// King of the Hill: the longest streak of the game.
+    public internal(set) var bestStreak = 0
 
     /// True when the player has no lives left.
     public var isOut: Bool { lives == 0 }
@@ -60,6 +87,12 @@ public struct TrebenPlayerState: Hashable, Sendable {
 /// - A visit that does not beat the score loses a life. Its score is the next score to beat all the same.
 /// - A player with no lives is out, and the turn skips the player. The last player with lives wins.
 ///   The other places go in the reverse order of the knock-outs.
+///
+/// King of the Hill (`TrebenVariant.kingOfTheHill`, SPEC §6.5):
+/// - No lives. A visit that beats the score to beat (the same rule, also "equal is enough") wins 1 point, and the
+///   player becomes the king. A visit that does not beat it wins nothing. Each visit is the next score to beat.
+/// - When a player has `pointsToWin` points, the round ends (so that all players have the same visits). Then the
+///   players place by points; equal points share a place.
 public struct TrebenState: DartGame {
     public static let modeID = "treben"
     public static let playerCountRange = 2...8
@@ -78,6 +111,14 @@ public struct TrebenState: DartGame {
     public private(set) var scoreToBeat: Int?
     /// The players who are out, in the sequence of the knock-outs.
     public private(set) var knockedOut: [Int] = []
+    /// King of the Hill: the player who beat the score last, or `nil`.
+    public private(set) var king: Int?
+
+    /// King of the Hill: the players with the most points (more than 0), or empty.
+    public var leaders: [Int] {
+        guard let top = players.map(\.points).max(), top > 0 else { return [] }
+        return players.indices.filter { players[$0].points == top }
+    }
 
     public init(config: TrebenConfig, playerCount: Int) {
         precondition(Self.playerCountRange.contains(playerCount), "Treben needs 2 to 8 players")
@@ -119,6 +160,7 @@ public struct TrebenState: DartGame {
     }
 
     private mutating func endVisit() -> GameEvent {
+        if config.variant == .kingOfTheHill { return endHillVisit() }
         let p = currentPlayerIndex
         let total = currentVisit.points
         var event = GameEvent.scored
@@ -150,6 +192,41 @@ public struct TrebenState: DartGame {
         var next = (p + 1) % n
         while players[next].isOut { next = (next + 1) % n }
         if next <= p { round += 1 }
+        currentPlayerIndex = next
+        return event
+    }
+
+    private mutating func endHillVisit() -> GameEvent {
+        let p = currentPlayerIndex
+        let total = currentVisit.points
+        var event = GameEvent.scored
+        if scoreToBeat == nil {
+            players[p].lastResult = .setTarget
+        } else if keepsLife(with: total) {
+            players[p].lastResult = .beat
+            players[p].points += 1
+            players[p].streak += 1
+            players[p].bestStreak = max(players[p].bestStreak, players[p].streak)
+            king = p
+            event = .pointScored
+        } else {
+            players[p].lastResult = .notBeaten
+            players[p].streak = 0
+        }
+        scoreToBeat = total
+        players[p].lastVisit = currentVisit
+        currentVisit = Visit()
+
+        let next = (p + 1) % players.count
+        let roundEnds = next == 0
+        if roundEnds, players.contains(where: { $0.points >= config.pointsToWin }) {
+            let byPoints = Dictionary(grouping: players.indices, by: { players[$0].points })
+            placements = byPoints.keys.sorted(by: >).map { byPoints[$0]! }
+            dartCountAtLastPlacement = dartCount
+            isOver = true
+            return .gameWon
+        }
+        if roundEnds { round += 1 }
         currentPlayerIndex = next
         return event
     }

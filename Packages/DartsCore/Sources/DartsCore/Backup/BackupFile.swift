@@ -16,15 +16,19 @@ public struct BackupFile: Hashable, Sendable, Codable {
     public var games: [BackupGame]
     /// The imported old-app stats (SPEC §7.4), or `nil` in files from before this feature.
     public var legacyStats: [BackupLegacyStats]?
+    /// The knockout tournaments (C5), or `nil` in files from before this feature.
+    public var tournaments: [BackupTournament]?
 
     public init(formatVersion: Int = BackupFile.currentFormatVersion, exportedAt: Date, appVersion: String,
-                players: [BackupPlayer], games: [BackupGame], legacyStats: [BackupLegacyStats]? = nil) {
+                players: [BackupPlayer], games: [BackupGame], legacyStats: [BackupLegacyStats]? = nil,
+                tournaments: [BackupTournament]? = nil) {
         self.formatVersion = formatVersion
         self.exportedAt = exportedAt
         self.appVersion = appVersion
         self.players = players
         self.games = games
         self.legacyStats = legacyStats
+        self.tournaments = tournaments
     }
 
     /// Encodes the file as compact JSON with sorted keys.
@@ -118,9 +122,12 @@ public struct BackupGame: Hashable, Sendable, Codable {
     public var isImported: Bool
     /// The dart log, sorted by `sequence`.
     public var darts: [BackupDart]
+    /// The tournament match of the game, or `nil` for a normal game.
+    public var tournament: BackupTournamentMatch?
 
     public init(id: UUID, mode: String, config: JSONValue, playerIDs: [UUID], status: String, createdAt: Date,
-                updatedAt: Date, completedAt: Date?, winnerIDs: [UUID], isImported: Bool, darts: [BackupDart]) {
+                updatedAt: Date, completedAt: Date?, winnerIDs: [UUID], isImported: Bool, darts: [BackupDart],
+                tournament: BackupTournamentMatch? = nil) {
         self.id = id
         self.mode = mode
         self.config = config
@@ -132,6 +139,47 @@ public struct BackupGame: Hashable, Sendable, Codable {
         self.winnerIDs = winnerIDs
         self.isImported = isImported
         self.darts = darts
+        self.tournament = tournament
+    }
+}
+
+/// The link of a game to its tournament match.
+public struct BackupTournamentMatch: Hashable, Sendable, Codable {
+    public var tournamentID: UUID
+    /// The round (0 is the first round).
+    public var round: Int
+    /// The match index in the round.
+    public var match: Int
+
+    public init(tournamentID: UUID, round: Int, match: Int) {
+        self.tournamentID = tournamentID
+        self.round = round
+        self.match = match
+    }
+
+    public var key: MatchKey { MatchKey(round: round, index: match) }
+}
+
+/// A knockout tournament. The bracket comes from the seeding and the linked games.
+public struct BackupTournament: Hashable, Sendable, Codable {
+    public var id: UUID
+    public var name: String
+    public var config: TournamentConfig
+    /// The players in seed order.
+    public var playerIDs: [UUID]
+    public var createdAt: Date
+    public var completedAt: Date?
+    public var winnerID: UUID?
+
+    public init(id: UUID, name: String, config: TournamentConfig, playerIDs: [UUID], createdAt: Date,
+                completedAt: Date?, winnerID: UUID?) {
+        self.id = id
+        self.name = name
+        self.config = config
+        self.playerIDs = playerIDs
+        self.createdAt = createdAt
+        self.completedAt = completedAt
+        self.winnerID = winnerID
     }
 }
 

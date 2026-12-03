@@ -136,6 +136,8 @@ enum StatsCatalog {
         StatItem(id: "v140", title: "140+", format: .integer, higherIsBetter: true) { int($0.x01.visits140to179) },
         StatItem(id: "v180", title: "180", format: .integer, higherIsBetter: true) { int($0.x01.visits180) },
         StatItem(id: "highVisit", title: "Highest Visit", format: .integer, higherIsBetter: true) { nonZero($0.x01.highestVisit) },
+        StatItem(id: "comebackLegs", title: "Leg Comebacks", format: .integer, higherIsBetter: true) { int($0.x01.comebackLegs) },
+        StatItem(id: "comebackGames", title: "Game Comebacks", format: .integer, higherIsBetter: true) { int($0.x01.comebackGames) },
         StatItem(id: "busts", title: "Busts", format: .integer, higherIsBetter: false) { int($0.x01.busts) },
         StatItem(id: "legsPlayed", title: "Legs Played", format: .integer, higherIsBetter: true) { int($0.x01.legsPlayed) },
         StatItem(id: "legsWon", title: "Legs Won", format: .integer, higherIsBetter: true) { int($0.x01.legsWon) },

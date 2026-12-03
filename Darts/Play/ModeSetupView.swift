@@ -13,6 +13,15 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
     @ViewBuilder let options: (Binding<Config>) -> Options
     /// The options that most games do not change. They show after the players.
     @ViewBuilder let moreOptions: (Binding<Config>) -> MoreOptions
+    /// Options for the selected players (in throw order), for example the X01 handicap. They show after the players.
+    var playerOptions: ((Config, [UUID]) -> AnyView)?
+    /// Changes the configuration for the players in the final throw order when the game starts
+    /// (for example the start score of each player). The remembered configuration does not include the change.
+    var finalize: ((Config, [UUID]) -> Config)?
+    /// The meaning of the player order, for the texts: "throw order", or "seed order" for a tournament.
+    var orderName = "throw order"
+    /// The rules for the "?" button when the screen has no game mode (a tournament).
+    var rules: RulesView?
 
     @Environment(\.modelContext) private var context
 
@@ -34,10 +43,16 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
 
     init(modeID: String, title: String, defaultConfig: Config, summary: @escaping (Config) -> String,
          onStart: @escaping (Config, [UUID]) -> Void, @ViewBuilder options: @escaping (Binding<Config>) -> Options,
-         @ViewBuilder moreOptions: @escaping (Binding<Config>) -> MoreOptions) {
+         @ViewBuilder moreOptions: @escaping (Binding<Config>) -> MoreOptions,
+         playerOptions: ((Config, [UUID]) -> AnyView)? = nil, finalize: ((Config, [UUID]) -> Config)? = nil,
+         playerRange: ClosedRange<Int>? = nil, orderName: String = "throw order", rules: RulesView? = nil) {
+        self.playerOptions = playerOptions
+        self.orderName = orderName
+        self.rules = rules
+        self.finalize = finalize
         self.title = title
         self.mode = GameMode(rawValue: modeID)
-        self.playerRange = GameModes.type(for: modeID)?.playerCountRange ?? 1...8
+        self.playerRange = playerRange ?? GameModes.type(for: modeID)?.playerCountRange ?? 1...8
         self.summary = summary
         self.onStart = onStart
         self.options = options
@@ -61,7 +76,11 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
             .map(\.element)
     }
 
-    private var canStart: Bool { config.isValid && playerRange.contains(selectedPlayers.count) }
+    private var canStart: Bool {
+        let ids = selectedPlayers.map(\.id)
+        let final = finalize?(config, ids) ?? config
+        return config.isValid && final.isValid(playerCount: ids.count) && playerRange.contains(ids.count)
+    }
 
     var body: some View {
         Form {
@@ -89,11 +108,15 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
                 }
                 Toggle("Random Order", isOn: $randomOrder)
             } header: {
-                Text("Players in Throw Order")
+                Text("Players in \(orderName.capitalized)")
             } footer: {
                 Text(randomOrder
-                     ? "The app draws a random throw order when you tap Start. \(playerRangeText)."
-                     : "Touch and hold a player, then drag to change the throw order. \(playerRangeText).")
+                     ? "The app draws a random \(orderName) when you tap Start. \(playerRangeText)."
+                     : "Touch and hold a player, then drag to change the \(orderName). \(playerRangeText).")
+            }
+
+            if let playerOptions, !selectedPlayers.isEmpty {
+                playerOptions(config, selectedPlayers.map(\.id))
             }
 
             Section("Add Players") {
@@ -140,14 +163,18 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
             }
         }
         .toolbar {
-            if mode != nil {
+            if mode != nil || rules != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Rules", systemImage: "questionmark.circle") { showRules = true }
                 }
             }
         }
         .sheet(isPresented: $showRules) {
-            if let mode { RulesView(mode: mode) }
+            if let rules {
+                rules
+            } else if let mode {
+                RulesView(mode: mode)
+            }
         }
         .onAppear(perform: loadLastSettings)
         .task { recentGameCounts = loadRecentGameCounts() }
@@ -194,7 +221,8 @@ struct ModeSetupView<Config: GameConfig, Options: View, MoreOptions: View>: View
         let ids = selectedPlayers.map(\.id)
         storedConfig = (try? JSONEncoder().encode(config)) ?? Data()
         storedPlayers = (try? JSONEncoder().encode(ids)) ?? Data()
-        onStart(config, randomOrder ? ids.shuffled() : ids)
+        let order = randomOrder ? ids.shuffled() : ids
+        onStart(finalize?(config, order) ?? config, order)
     }
 }
 

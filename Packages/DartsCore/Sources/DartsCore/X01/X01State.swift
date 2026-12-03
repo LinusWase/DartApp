@@ -121,12 +121,12 @@ public struct X01State: Hashable, Sendable {
 
     public init(config: X01Config, playerCount: Int) {
         precondition(Self.playerCountRange.contains(playerCount), "X01 needs 1 to 8 players")
-        precondition(config.isValid, "Invalid X01 configuration")
+        precondition(config.isValid(playerCount: playerCount), "Invalid X01 configuration")
         self.config = config
         let opened = config.inRule == .straight
-        players = Array(repeating: X01PlayerState(remaining: config.startScore, hasOpened: opened), count: playerCount)
+        players = (0..<playerCount).map { X01PlayerState(remaining: config.startScore(forPlayer: $0), hasOpened: opened) }
         currentPlayerIndex = 0
-        visitStartRemaining = config.startScore
+        visitStartRemaining = config.startScore(forPlayer: 0)
         visitStartOpened = opened
     }
 
@@ -300,7 +300,7 @@ public struct X01State: Hashable, Sendable {
     private mutating func startLeg(newSet: Bool) {
         let opened = config.inRule == .straight
         for i in players.indices {
-            players[i].remaining = config.startScore
+            players[i].remaining = config.startScore(forPlayer: i)
             players[i].hasOpened = opened
             players[i].dartsThisLeg = 0
             players[i].lastVisit = nil

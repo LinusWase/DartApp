@@ -148,7 +148,7 @@ public struct PlayerStats: Hashable, Sendable {
     }
 
     /// Treben lives lost per game = lives lost ÷ games.
-    public var trebenLivesLostPerGame: Double? { Self.ratio(treben.livesLost, treben.games) }
+    public var trebenLivesLostPerGame: Double? { Self.ratio(treben.livesLost, treben.livesGames) }
 
     // MARK: - Klockan
 
@@ -177,4 +177,34 @@ public struct HeadToHead: Hashable, Sendable {
     public var losses = 0
     /// Games with the same place, or with no place for both.
     public var draws = 0
+    /// X01 legs that the player won in the games against the opponent (`C8-H2H`).
+    public var legsWon = 0
+    /// X01 legs that the opponent won in those games. Legs that a third player won do not count.
+    public var legsLost = 0
+    /// The X01 counters of the player in the X01 games against the opponent.
+    public var x01 = X01Counters()
+    /// The X01 counters of the opponent in the same games.
+    public var opponentX01 = X01Counters()
+    /// The results of the games in date order.
+    public var results: [Result] = []
+
+    public enum Result: String, Hashable, Sendable { case win, loss, draw }
+
+    /// The leg difference: legs won − legs lost.
+    public var legDifference: Int { legsWon - legsLost }
+
+    /// The X01 3-dart average of the player minus the average of the opponent, in the same games.
+    /// `nil` without X01 darts of both.
+    public var averageDifference: Double? {
+        guard x01.darts > 0, opponentX01.darts > 0 else { return nil }
+        return Double(x01.points) / Double(x01.darts) * 3 - Double(opponentX01.points) / Double(opponentX01.darts) * 3
+    }
+
+    /// The checkout % of the player in these games (`X01-CO`), or `nil` without darts at a finish.
+    public var checkoutPercentage: Double? {
+        x01.finishDarts == 0 ? nil : Double(x01.checkoutLegs) / Double(x01.finishDarts) * 100
+    }
+
+    /// The last 5 results, the most recent first.
+    public var recentForm: [Result] { Array(results.suffix(5).reversed()) }
 }

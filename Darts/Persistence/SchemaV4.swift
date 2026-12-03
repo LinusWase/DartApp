@@ -196,7 +196,3 @@ enum SchemaV4: VersionedSchema {
     }
 }
 
-typealias Player = SchemaV4.Player
-typealias Game = SchemaV4.Game
-typealias DartThrow = SchemaV4.DartThrow
-typealias LegacyPlayerStats = SchemaV4.LegacyPlayerStats

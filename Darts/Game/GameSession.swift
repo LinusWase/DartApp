@@ -7,7 +7,7 @@ import SwiftUI
 /// A haptic or visual signal for one change in a game. `id` changes each time, so that
 /// the same kind twice in a row also triggers.
 struct GameFeedback: Equatable {
-    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, lifeLost, knockedOut, attemptFailed, matchWon, placed, undo }
+    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, lifeLost, knockedOut, attemptFailed, pointScored, matchWon, placed, undo }
     var id = 0
     var kind = Kind.dart
     /// The player who threw the dart (for undo: the player of the removed dart).
@@ -51,7 +51,7 @@ final class GameSession<State: DartGame>: Identifiable {
         self.game = game
         self.context = context
         let config: State.Config = try game.decodedConfig()
-        guard config.isValid, State.playerCountRange.contains(game.playerIDs.count) else {
+        guard config.isValid(playerCount: game.playerIDs.count), State.playerCountRange.contains(game.playerIDs.count) else {
             throw GameDataError.badConfig
         }
         self.config = config
@@ -112,6 +112,7 @@ final class GameSession<State: DartGame>: Identifiable {
             game.status = .completed
             game.completedAt = now
             game.winnerIDs = next.winnerIndices.map { players[$0].id }
+            TournamentService.refreshTournament(of: game, context: context)
         }
         state = next
         feedback = GameFeedback(id: feedback.id + 1, kind: Self.feedbackKind(for: outcome.event),
@@ -135,6 +136,7 @@ final class GameSession<State: DartGame>: Identifiable {
             game.status = .inProgress
             game.completedAt = nil
             game.winnerIDs = []
+            TournamentService.refreshTournament(of: game, context: context)
         }
         feedback = GameFeedback(id: feedback.id + 1, kind: .undo, playerIndex: removedPlayer, segment: removed)
         save()
@@ -170,7 +172,8 @@ final class GameSession<State: DartGame>: Identifiable {
     }
 
     /// True if all players of the game exist and none is archived, so that a rematch can start.
-    var canRematch: Bool { ActiveGame.playersAreActive(game.playerIDs, context: context) }
+    /// A tournament match has no rematch: the next match comes from the bracket.
+    var canRematch: Bool { game.tournamentID == nil && ActiveGame.playersAreActive(game.playerIDs, context: context) }
 
     /// Deletes the game and its darts. Returns false, and keeps the game, if the save fails.
     func discard() -> Bool {
@@ -203,6 +206,7 @@ final class GameSession<State: DartGame>: Identifiable {
         case .lifeLost: .lifeLost
         case .knockedOut: .knockedOut
         case .attemptFailed: .attemptFailed
+        case .pointScored: .pointScored
         case .gameWon: .matchWon
         case .placed: .placed
         }
@@ -241,7 +245,13 @@ enum ActiveGame: Identifiable {
         let ids = game.playerIDs
         guard playersAreActive(ids, context: context) else { throw GameDataError.playersNotActive }
         let rotated = Array(ids.dropFirst()) + Array(ids.prefix(1))
-        let configData = try againConfig(of: game).map { try JSONEncoder().encode($0) } ?? game.configData
+        var configData = try againConfig(of: game).map { try JSONEncoder().encode($0) } ?? game.configData
+        // The handicap start scores follow their players into the new throw order.
+        if game.mode == .x01, var config = try? game.decodedConfig() as X01Config, let scores = config.startScores,
+           !scores.isEmpty {
+            config.startScores = Array(scores.dropFirst()) + Array(scores.prefix(1))
+            configData = try JSONEncoder().encode(config)
+        }
         let new = Game(modeRaw: game.modeRaw, configData: configData, playerIDs: rotated,
                        statusRaw: GameStatus.inProgress.rawValue)
         context.insert(new)

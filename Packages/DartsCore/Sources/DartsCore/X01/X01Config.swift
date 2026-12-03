@@ -99,22 +99,43 @@ public struct X01Config: Hashable, Sendable, Codable {
     /// The permitted range for the start score.
     public static let startScoreRange = 2...9999
 
+    /// The start score of the game. Without a handicap, all players start with it.
     public var startScore: Int
     public var inRule: InRule
     public var outRule: OutRule
     public var format: MatchFormat
+    /// The handicap (C2): the start score of each player in throw order, or `nil` when all players
+    /// start with `startScore`. The count must be the number of players.
+    public var startScores: [Int]?
 
     public init(startScore: Int = 501, inRule: InRule = .straight, outRule: OutRule = .double,
-                format: MatchFormat = MatchFormat(legs: .firstTo(1))) {
+                format: MatchFormat = MatchFormat(legs: .firstTo(1)), startScores: [Int]? = nil) {
         self.startScore = startScore
         self.inRule = inRule
         self.outRule = outRule
         self.format = format
+        self.startScores = startScores
     }
 
-    public var isValid: Bool { Self.startScoreRange.contains(startScore) && format.isValid }
+    public var isValid: Bool {
+        Self.startScoreRange.contains(startScore) && format.isValid
+            && (startScores ?? []).allSatisfy(Self.startScoreRange.contains)
+    }
 
-    private enum CodingKeys: String, CodingKey { case startScore, inRule, outRule, format }
+    public func isValid(playerCount: Int) -> Bool {
+        isValid && (startScores == nil || startScores?.count == playerCount)
+    }
+
+    /// The start score of the player at `index` in throw order.
+    public func startScore(forPlayer index: Int) -> Int {
+        guard let startScores, startScores.indices.contains(index) else { return startScore }
+        return startScores[index]
+    }
+
+    /// True if the players start with different scores.
+    public var hasHandicap: Bool { startScores.map { Set($0 + [startScore]).count > 1 } ?? false }
+
+    private enum CodingKeys: String, CodingKey { case startScore, inRule, outRule, format, startScores }
 
     /// Decodes a config and rejects a config that is not valid, so that a bad stored game
     /// gives an error and not a crash.
@@ -124,6 +145,7 @@ public struct X01Config: Hashable, Sendable, Codable {
         inRule = try container.decode(InRule.self, forKey: .inRule)
         outRule = try container.decode(OutRule.self, forKey: .outRule)
         format = try container.decode(MatchFormat.self, forKey: .format)
+        startScores = try container.decodeIfPresent([Int].self, forKey: .startScores)
         guard isValid else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Invalid X01 configuration"))
         }

@@ -34,10 +34,12 @@ struct GameDetailView: View {
         .navigationTitle(game.createdAt.formatted(date: .abbreviated, time: .shortened))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .destructiveAction) {
-                Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                    .deleteGameConfirmation(game.deleteTitle(playerNames: snapshots.map(\.name)),
-                                            isPresented: $confirmDelete, onDelete: onDelete)
+            if game.canDeleteFromHistory {
+                ToolbarItem(placement: .destructiveAction) {
+                    Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        .deleteGameConfirmation(game.deleteTitle(playerNames: snapshots.map(\.name)),
+                                                isPresented: $confirmDelete, onDelete: onDelete)
+                }
             }
         }
     }

@@ -68,7 +68,7 @@ public struct AdvancedStats: Hashable, Sendable {
             }
             guard game.modeID == X01State.modeID, let x01 = player.x01 else { continue }
             let checkoutGame = game.x01OutRule.map { $0 != .straight } ?? false
-            if let start = game.x01StartScore {
+            if let start = game.x01StartScore(of: playerID) {
                 legDarts[start, default: []] += x01.wonLegDarts.map(Double.init)
             }
 

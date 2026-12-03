@@ -2,13 +2,24 @@ import SwiftUI
 
 /// The rules of a game mode, for the "?" button on the setup screen.
 struct RulesView: View {
-    let mode: GameMode
+    let title: String
+    let sections: [RuleSection]
     @Environment(\.dismiss) private var dismiss
+
+    init(mode: GameMode) {
+        title = "\(mode.title) Rules"
+        sections = Self.sections(for: mode)
+    }
+
+    init(title: String, sections: [RuleSection]) {
+        self.title = title
+        self.sections = sections
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(Self.sections(for: mode), id: \.title) { section in
+                ForEach(sections, id: \.title) { section in
                     Section(section.title) {
                         ForEach(section.rules, id: \.self) { rule in
                             Text(rule)
@@ -16,7 +27,7 @@ struct RulesView: View {
                     }
                 }
             }
-            .navigationTitle("\(mode.title) Rules")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -30,6 +41,25 @@ struct RulesView: View {
         let title: String
         let rules: [String]
     }
+
+    /// The rules of a knockout tournament (`docs/SPEC.md` §6.6).
+    static let tournament = RulesView(title: "Tournament Rules", sections: [
+        RuleSection(title: "Knockout", rules: [
+            "3 to 8 players play X01 matches of 2 players. The winner of a match goes to the next round. The loser is out.",
+            "The winner of the final wins the tournament.",
+        ]),
+        RuleSection(title: "Seeding and byes", rules: [
+            "The order of the players is the seeding: the first player is seed 1. Random Order draws the seeding.",
+            "The bracket has 4 places for 3 or 4 players and 8 places for 5 to 8 players. Seed 1 meets the lowest seed.",
+            "A place without a player is a bye. The top seeds get the byes and go to the next round without a match.",
+        ]),
+        RuleSection(title: "Matches", rules: [
+            "All matches use the same start score and in and out rules. Each round has its own number of legs.",
+            "The higher seed throws first in each match. The first player then rotates each leg.",
+            "The next match starts from the tournament screen. A match in progress can be resumed from the Play tab.",
+            "A tournament has no handicap and no rematch.",
+        ]),
+    ])
 
     private static let common = RuleSection(title: "All modes", rules: [
         "Enter each dart on the pad. Tap DOUBLE or TRIPLE before the number. DOUBLE + 25 is the bull (50).",
@@ -129,6 +159,12 @@ struct RulesView: View {
             RuleSection(title: "Out", rules: [
                 "A player with no lives left is out. The turn skips that player.",
                 "The places after 1st go in the reverse order of the players who went out.",
+            ]),
+            RuleSection(title: "King of the Hill", rules: [
+                "A variant without lives. A visit that beats the score wins 1 point, and the player takes the hill (the crown).",
+                "A visit that does not beat the score wins nothing. Each visit is the next score to beat.",
+                "The streak counts the visits in sequence that beat the score.",
+                "When a player has the points to win, the round ends, so that all players have the same number of visits. The most points win. Equal points share the place.",
             ]),
         ]
         case .drill: [

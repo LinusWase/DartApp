@@ -16,6 +16,8 @@ public enum GameEvent: Hashable, Sendable {
     case knockedOut
     /// The attempt at a number ended without a finish: the dart limit is used (checkout trainer).
     case attemptFailed
+    /// The visit beat the score and won a point (King of the Hill).
+    case pointScored
     /// The dart decided 1st place. `winnerIndices` of the state has the winners.
     /// With 3 or more players, the others can play on for the next places.
     case gameWon
@@ -41,6 +43,13 @@ public struct GameDartOutcome: Hashable, Sendable {
 public protocol GameConfig: Hashable, Sendable, Codable {
     /// False for a configuration that the engine cannot play.
     var isValid: Bool { get }
+    /// False for a configuration that the engine cannot play with `playerCount` players
+    /// (for example X01 start scores for another number of players).
+    func isValid(playerCount: Int) -> Bool
+}
+
+extension GameConfig {
+    public func isValid(playerCount: Int) -> Bool { isValid }
 }
 
 /// The state of a game of one mode. The state comes only from the dart log:

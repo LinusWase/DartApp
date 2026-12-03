@@ -45,6 +45,7 @@ nonisolated enum BackupService {
         gamesDescriptor.relationshipKeyPathsForPrefetching = [\Game.darts]
         let games = try context.fetch(gamesDescriptor)
         let legacy = try context.fetch(FetchDescriptor<LegacyPlayerStats>(sortBy: [SortDescriptor(\.importedAt)]))
+        let tournaments = try context.fetch(FetchDescriptor<Tournament>(sortBy: [SortDescriptor(\.createdAt)]))
         return BackupFile(
             exportedAt: now,
             appVersion: appVersion,
@@ -66,12 +67,19 @@ nonisolated enum BackupService {
                                    legIndex: $0.legIndex, visitIndex: $0.visitIndex, dartInVisit: $0.dartInVisit,
                                    segment: $0.segmentCode, timestamp: $0.timestamp,
                                    suggestedTarget: $0.suggestedTargetCode)
-                    })
+                    },
+                    tournament: game.tournamentLink)
             },
             // Always written (an empty list means: no old-app stats). A file without the key is from before the feature.
             legacyStats: legacy.map {
                 BackupLegacyStats(id: $0.id, playerID: $0.playerID, legacyName: $0.legacyName, source: $0.source,
                                   capturedAt: $0.capturedAt, importedAt: $0.importedAt, stats: $0.stats)
+            },
+            tournaments: try tournaments.map {
+                BackupTournament(id: $0.id, name: $0.name,
+                                 config: try JSONDecoder().decode(TournamentConfig.self, from: $0.configData),
+                                 playerIDs: $0.playerIDs, createdAt: $0.createdAt, completedAt: $0.completedAt,
+                                 winnerID: $0.winnerID)
             })
     }
 
@@ -144,9 +152,11 @@ nonisolated enum BackupService {
         var result = ImportResult()
         var existingPlayers = Set<UUID>()
         var existingGames = Set<UUID>()
+        var existingTournaments = Set<UUID>()
         switch mode {
         case .replaceAll:
             for game in try context.fetch(FetchDescriptor<Game>()) { context.delete(game) }
+            for tournament in try context.fetch(FetchDescriptor<Tournament>()) { context.delete(tournament) }
             for player in try context.fetch(FetchDescriptor<Player>()) { context.delete(player) }
             // A backup from before the old-app stats feature has no list: keep the records on this iPhone.
             if file.legacyStats != nil {
@@ -155,6 +165,7 @@ nonisolated enum BackupService {
         case .merge:
             existingPlayers = Set(try context.fetch(FetchDescriptor<Player>()).map(\.id))
             existingGames = Set(try context.fetch(FetchDescriptor<Game>()).map(\.id))
+            existingTournaments = Set(try context.fetch(FetchDescriptor<Tournament>()).map(\.id))
             // A unique ID upserts in SwiftData, so a dart ID that exists must stop the import.
             let newDartIDs = file.games.filter { !existingGames.contains($0.id) }.flatMap { $0.darts.map(\.id) }
             if !newDartIDs.isEmpty {
@@ -188,6 +199,9 @@ nonisolated enum BackupService {
             game.updatedAt = backupGame.updatedAt
             game.completedAt = backupGame.completedAt
             game.winnerIDs = backupGame.winnerIDs
+            game.tournamentID = backupGame.tournament?.tournamentID
+            game.tournamentRound = backupGame.tournament?.round
+            game.tournamentMatch = backupGame.tournament?.match
             context.insert(game)
             for dart in backupGame.darts {
                 let stored = DartThrow(id: dart.id, playerID: dart.playerID, sequence: dart.sequence,
@@ -198,6 +212,15 @@ nonisolated enum BackupService {
                 stored.game = game
             }
             result.gamesAdded += 1
+        }
+        // A merge keeps a tournament that is on this iPhone; its games in the file are new or already here.
+        for tournament in file.tournaments ?? [] where !existingTournaments.contains(tournament.id) {
+            let stored = Tournament(id: tournament.id, name: tournament.name,
+                                    configData: try JSONEncoder().encode(tournament.config),
+                                    playerIDs: tournament.playerIDs, createdAt: tournament.createdAt)
+            stored.completedAt = tournament.completedAt
+            stored.winnerID = tournament.winnerID
+            context.insert(stored)
         }
         // Old-app stats: Replace All takes all records of the file. Merge adds a record only for a player
         // without old-app stats on this iPhone (a unique ID upserts, so a known record ID is skipped too).

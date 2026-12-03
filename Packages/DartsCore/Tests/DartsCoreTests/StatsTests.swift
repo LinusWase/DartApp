@@ -174,7 +174,8 @@ private func stats(_ inputs: [StatsGameInput], type: StatsGameType = .all, playe
         let games = [input("x01", X01Config(startScore: 40), [d(20)]),
                      input("x01", X01Config(startScore: 40), [.miss, .miss, .miss, d(20)])]
         let records = StatsEngine.headToHead(StatsEngine.analyze(games), playerID: anna, filter: StatsFilter())
-        #expect(records == [HeadToHead(opponentID: erik, games: 2, wins: 1, losses: 1, draws: 0)])
+        #expect(records.map(\.opponentID) == [erik])
+        #expect(records.first.map { [$0.games, $0.wins, $0.losses, $0.draws] } == [2, 1, 1, 0])
     }
 
     @Test func timelineByGameAndWeek() {

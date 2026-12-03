@@ -17,6 +17,7 @@ extension X01Config {
         parts.append(outRule.title + " Out")
         if let sets = format.sets { parts.append(sets.summary(unit: "set")) }
         parts.append(format.legs.summary(unit: "leg"))
+        if hasHandicap { parts.append("Handicap") }
         return parts.joined(separator: " · ")
     }
 }
@@ -76,8 +77,13 @@ extension TrainingDifficulty {
 }
 
 extension TrebenConfig {
-    /// For example "Treben · 3 lives".
-    nonisolated var summary: String { "Treben · " + (lives == 1 ? "1 life" : "\(lives) lives") }
+    /// For example "Treben · 3 lives" or "King of the Hill · 5 points".
+    nonisolated var summary: String {
+        switch variant {
+        case .lives: "Treben · " + (lives == 1 ? "1 life" : "\(lives) lives")
+        case .kingOfTheHill: "King of the Hill · " + (pointsToWin == 1 ? "1 point" : "\(pointsToWin) points")
+        }
+    }
 }
 
 extension KlockanConfig.Variant {

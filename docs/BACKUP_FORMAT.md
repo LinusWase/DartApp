@@ -36,6 +36,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `players` | array of player | All players, also archived players. |
 | `games` | array of game | All games, completed and in progress. |
 | `legacyStats` | array of legacy record, or absent | The imported statistics of the old app (SPEC §7.4). An empty list means: no old-app stats. Files from before this feature do not have the key. |
+| `tournaments` | array of tournament, or absent | The knockout tournaments (SPEC §6.6). Files from before this feature do not have the key. |
 
 ## Player
 
@@ -67,6 +68,27 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `winnerIDs` | array of UUID strings | The players in 1st place. Empty for a game in progress. More than one for a shared win. For Klockan, the order is by darts used (fewest first). |
 | `isImported` | boolean | Reserved for a future import of old statistics. |
 | `darts` | array of dart | The dart log, in throw order. |
+| `tournament` | tournament match, or absent | The tournament match of the game. Absent for a normal game. |
+
+## Tournament match
+
+| Key | Type | Description |
+|---|---|---|
+| `tournamentID` | UUID string | The tournament. It must be in `tournaments`. |
+| `round` | integer | The round, 0 is the first round. |
+| `match` | integer | The index of the match in its round, from the top of the bracket. |
+
+## Tournament
+
+| Key | Type | Description |
+|---|---|---|
+| `id` | UUID string | The unique ID of the tournament. |
+| `name` | string | The name. |
+| `config` | object | `x01`: an X01 configuration (start score, in and out rule; no `startScores`). `rounds`: one legs target for each round, from the first round to the final (2 rounds for 3–4 players, 3 rounds for 5–8 players). |
+| `playerIDs` | array of UUID strings | 3 to 8 different players, in seed order. Each ID must be in `players`. |
+| `createdAt` | date | The time when the tournament was made. |
+| `completedAt` | date or absent | The time when the final was won. |
+| `winnerID` | UUID string or absent | The champion. |
 
 ## Dart
 
@@ -104,6 +126,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `outRule` | string | `straight`, `double` or `master`. |
 | `format.legs` | object | `{"kind": "firstTo" or "bestOf", "count": N}`. With `bestOf`, N must be odd. |
 | `format.sets` | object or absent | The same structure as `format.legs`. Absent for a match without sets. |
+| `startScores` | array of integers or absent | The handicap: the start score of each player in the order of `playerIDs`, each 2 to 9999. Absent when all players start with `startScore`. |
 
 ## Cricket configuration
 
@@ -131,6 +154,8 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 |---|---|---|
 | `lives` | integer | 1 to 9. The lives of each player at the start. |
 | `equalIsEnoughFrom100` | boolean | True if an equal score keeps the life when the score to beat is 100 or more (Swedish rules). |
+| `variant` | string or absent | `lives` or `kingOfTheHill`. Absent means `lives`. |
+| `pointsToWin` | integer or absent | 1 to 20. The points that win King of the Hill. Absent means 5. |
 
 ## Drill configuration
 
@@ -175,12 +200,21 @@ The app examines the complete file before it changes data. If one check fails, t
 6. The app replays each game with the rules engine. The player and the position of each dart must agree with the engine. No dart can come after the end of the match.
 7. A completed game must have the stored winners in 1st place and must have `completedAt`. A game in progress must not have a 1st place and must not have `completedAt`.
 8. A completed game can have darts after the dart that decided 1st place. These darts are the play on for the next places. The app replays them with the rules engine.
+9. Each tournament has 3 to 8 different players from the file and a valid configuration for that number of players.
+10. Each game with `tournament` is an X01 game with the rules of its round. It has the 2 players of its match, and the match must be playable when the completed matches of the earlier rounds are known. A match has at most one game.
+11. The `winnerID` and `completedAt` of a tournament agree with the winner of the final.
 
 ## Old-app stats in an import
 
 - **Merge**: the app adds a legacy record only for a player who has no old-app stats on the iPhone.
 - **Replace all**: the app replaces all old-app stats with the records of the file. If the file has no `legacyStats` key (a backup from an older app version), the app keeps the old-app stats on the iPhone.
 - An older app version that does not know `legacyStats` ignores the key. The format version stays 1, because the key is optional.
+
+## Tournaments in an import
+
+- **Merge**: the app adds the tournaments whose IDs are not on the iPhone, and the new games with their tournament match.
+- **Replace all**: the app deletes all tournaments, then adds the tournaments of the file.
+- An older app version ignores the `tournaments` key and the `tournament` key of a game. It imports the matches as normal X01 games.
 
 ## Import
 

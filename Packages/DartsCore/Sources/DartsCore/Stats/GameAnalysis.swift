@@ -39,10 +39,16 @@ public struct X01Counters: Hashable, Sendable {
     /// Triples in the scoring phase (more than 170 left, after the opening), index 1...20.
     /// The number with the most triples is the number that the player aims at to score.
     public var scoringTriples = [Int](repeating: 0, count: 21)
+    /// Leg comebacks (`C7-LEG`): legs won after the player trailed by 100 or more with the leader on a finish.
+    public var comebackLegs = 0
+    /// Game comebacks (`C7-GAME`): games won after the player trailed by 2 legs (1 set in a game with sets).
+    public var comebackGames = 0
 
     public init() {}
 
     public mutating func add(_ other: X01Counters) {
+        comebackLegs += other.comebackLegs
+        comebackGames += other.comebackGames
         points += other.points
         darts += other.darts
         first9Points += other.first9Points
@@ -150,6 +156,8 @@ public struct TrebenCounters: Hashable, Sendable {
     /// Visits with a score to beat that kept the life.
     public var visitsBeaten = 0
     public var livesLost = 0
+    /// Games with lives (not King of the Hill), for the lives lost per game.
+    public var livesGames = 0
     /// The highest visit total.
     public var highestVisit = 0
 
@@ -162,6 +170,7 @@ public struct TrebenCounters: Hashable, Sendable {
         visitsWithTarget += other.visitsWithTarget
         visitsBeaten += other.visitsBeaten
         livesLost += other.livesLost
+        livesGames += other.livesGames
         highestVisit = max(highestVisit, other.highestVisit)
     }
 }
@@ -249,9 +258,19 @@ public struct GameAnalysis: Hashable, Sendable {
     public var x01OutRule: OutRule? = nil
     /// The players in throw order.
     public var players: [PlayerGameAnalysis]
+    /// The handicap start scores of an X01 game in throw order, else `nil` (`X01Config.startScores`).
+    public var x01StartScores: [Int]? = nil
 
     /// The analysis of one player, or `nil` if the player did not play.
     public func player(_ id: UUID) -> PlayerGameAnalysis? { players.first { $0.playerID == id } }
+
+    /// The start score of a player in an X01 game: the handicap start score, else the start score of the game.
+    /// The values for each start score (records, leg consistency) use it; the game filter uses `x01StartScore`.
+    public func x01StartScore(of playerID: UUID) -> Int? {
+        guard let scores = x01StartScores, let index = players.firstIndex(where: { $0.playerID == playerID }),
+              scores.indices.contains(index) else { return x01StartScore }
+        return scores[index]
+    }
 
     /// True for a training game (`docs/STATS_DEFINITIONS.md` §1.8).
     public var isTraining: Bool { TrainingModes.ids.contains(modeID) }
@@ -298,7 +317,8 @@ extension GameAnalysis {
                                                    x01OutRule: OutRule? = nil,
                                                    perDart: (inout [PlayerGameAnalysis], G, Segment, GameDartOutcome) -> Void,
                                                    finish: (inout [PlayerGameAnalysis], G) -> Void) -> GameAnalysis? {
-        guard config.isValid, G.playerCountRange.contains(input.playerIDs.count) else { return nil }
+        guard config.isValid(playerCount: input.playerIDs.count), G.playerCountRange.contains(input.playerIDs.count)
+        else { return nil }
         var state = G(config: config, playerCount: input.playerIDs.count)
         var players = input.playerIDs.map { PlayerGameAnalysis(playerID: $0) }
         var lastVisitKey: DartPosition?
@@ -338,8 +358,10 @@ extension GameAnalysis {
         var openVisit: X01VisitSummary? // the summary of the visit in progress
         var first9Pending: [(player: Int, points: Int)] = [] // darts of the current visit within the first 9
         var openVisitPlayer: Int? // the player of a visit that did not end yet
+        var trailedLegs = Set<PlayedLeg>() // C7-LEG: the player trailed by 100+ with the leader on a finish
+        var trailedGame = Set<Int>() // C7-GAME: the player trailed by 2 legs (1 set)
 
-        return analyzeCommon(input, config: config, as: X01State.self, x01StartScore: config.startScore,
+        var analysis = analyzeCommon(input, config: config, as: X01State.self, x01StartScore: config.startScore,
                              x01OutRule: config.outRule, perDart: { players, before, segment, outcome in
             let p = outcome.position.playerIndex
             if players[p].x01 == nil { players[p].x01 = X01Counters() }
@@ -356,6 +378,22 @@ extension GameAnalysis {
             let remaining = before.players[p].remaining
             let opened = before.players[p].hasOpened
             if position.dartInVisit == 0 {
+                // C7: the deficits of all players at the start of each visit.
+                let active = players.indices.filter { !before.isPlaced($0) }
+                for i in active {
+                    let others = active.filter { $0 != i }
+                    if let leader = others.min(by: { before.players[$0].remaining < before.players[$1].remaining }),
+                       before.players[i].remaining - before.players[leader].remaining >= 100,
+                       X01Phase.of(remaining: before.players[leader].remaining, opened: before.players[leader].hasOpened,
+                                   outRule: config.outRule) == .finish {
+                        trailedLegs.insert(PlayedLeg(player: i, set: position.setIndex, leg: position.legIndex))
+                    }
+                    if before.placements.isEmpty, let best = others.map({
+                        config.format.sets == nil ? before.players[$0].legsWon : before.players[$0].setsWon }).max() {
+                        let mine = config.format.sets == nil ? before.players[i].legsWon : before.players[i].setsWon
+                        if best - mine >= (config.format.sets == nil ? 2 : 1) { trailedGame.insert(i) }
+                    }
+                }
                 visitDarts = []
                 first9Pending = []
                 let opponentOnFinish = players.indices.contains { i in
@@ -422,7 +460,7 @@ extension GameAnalysis {
                 first9Pending = [] // A busted visit scores 0, also in the first 9 darts.
             case .legWon, .setWon, .gameWon, .placed:
                 visitEnded = true
-            case .scored, .playerFinished, .lifeLost, .knockedOut, .attemptFailed:
+            case .scored, .playerFinished, .lifeLost, .knockedOut, .attemptFailed, .pointScored:
                 visitEnded = position.dartInVisit == 2
             }
             if visitEnded, var visit = openVisit {
@@ -468,7 +506,13 @@ extension GameAnalysis {
                 counters.wonLegDarts.append(result.winnerDarts)
                 counters.highestCheckout = max(counters.highestCheckout, result.checkout)
                 if checkoutGame { counters.checkoutLegs += 1 }
+                if trailedLegs.contains(PlayedLeg(player: result.winnerIndex, set: result.setIndex, leg: result.legIndex)) {
+                    counters.comebackLegs += 1
+                }
                 players[result.winnerIndex].x01 = counters
+            }
+            if let winner = state.winnerIndex, trailedGame.contains(winner) {
+                players[winner].x01?.comebackGames += 1
             }
             let winners = Dictionary(state.legResults.map { (PlayedLeg(player: $0.winnerIndex, set: $0.setIndex, leg: $0.legIndex), true) },
                                      uniquingKeysWith: { a, _ in a })
@@ -479,6 +523,8 @@ extension GameAnalysis {
                 players[p].x01LegOutcomes.append(winners[leg] != nil)
             }
         })
+        analysis?.x01StartScores = config.startScores
+        return analysis
     }
 
     // MARK: - Cricket
@@ -567,7 +613,11 @@ extension GameAnalysis {
                 counters.highestVisit = max(counters.highestVisit, total)
                 if before.scoreToBeat != nil {
                     counters.visitsWithTarget += 1
-                    if before.keepsLife(with: total) { counters.visitsBeaten += 1 } else { counters.livesLost += 1 }
+                    if before.keepsLife(with: total) {
+                        counters.visitsBeaten += 1
+                    } else if before.config.variant == .lives {
+                        counters.livesLost += 1
+                    }
                 }
             }
             players[p].treben = counters
@@ -575,6 +625,7 @@ extension GameAnalysis {
             for i in players.indices {
                 var counters = players[i].treben ?? TrebenCounters()
                 counters.games = 1
+                if config.variant == .lives { counters.livesGames = 1 }
                 players[i].treben = counters
             }
         })

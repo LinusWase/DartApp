@@ -243,26 +243,122 @@ struct HeadToHeadView: View {
         List {
             Section {
                 ForEach(records, id: \.opponentID) { record in
-                    HStack(spacing: 12) {
-                        PlayerAvatarView(player: names.snapshot(record.opponentID), size: 30)
-                        VStack(alignment: .leading) {
-                            Text("vs \(names.name(record.opponentID))").font(.headline)
-                            Text(record.games == 1 ? "1 game" : "\(record.games) games")
-                                .font(.caption).foregroundStyle(.secondary)
+                    NavigationLink {
+                        HeadToHeadDetailView(record: record, names: names)
+                    } label: {
+                        HStack(spacing: 12) {
+                            PlayerAvatarView(player: names.snapshot(record.opponentID), size: 30)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("vs \(names.name(record.opponentID))").font(.headline)
+                                Text(record.games == 1 ? "1 game" : "\(record.games) games")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                FormView(results: record.recentForm)
+                            }
+                            Spacer()
+                            Text("\(record.wins)–\(record.losses)" + (record.draws > 0 ? "–\(record.draws)" : ""))
+                                .font(.title3.weight(.bold).monospacedDigit())
                         }
-                        Spacer()
-                        Text("\(record.wins)–\(record.losses)" + (record.draws > 0 ? "–\(record.draws)" : ""))
-                            .font(.title3.weight(.bold).monospacedDigit())
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Against \(names.name(record.opponentID)): \(record.wins) wins, "
                                         + "\(record.losses) losses, \(record.draws) draws, in \(record.games) games")
+                    .accessibilityAddTraits(.isButton)
                 }
             } footer: {
-                Text("Wins – losses – draws. The better place in a game wins.")
+                Text("Wins – losses – draws. The better place in a game wins. Form: the last 5 games, the most recent first.")
             }
         }
         .navigationTitle("Head-to-Head")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The last results as small letters: W (win, green), L (loss, red), D (draw, grey). Text and colour together.
+struct FormView: View {
+    let results: [HeadToHead.Result]
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(results.enumerated()), id: \.offset) { _, result in
+                Text(letter(result))
+                    .font(.caption2.weight(.bold))
+                    .frame(width: 18, height: 18)
+                    .foregroundStyle(.white)
+                    .background(colour(result), in: RoundedRectangle(cornerRadius: 4))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Form: " + results.map(word).joined(separator: ", "))
+    }
+
+    private func letter(_ result: HeadToHead.Result) -> String {
+        switch result {
+        case .win: "W"
+        case .loss: "L"
+        case .draw: "D"
+        }
+    }
+
+    private func word(_ result: HeadToHead.Result) -> String {
+        switch result {
+        case .win: "win"
+        case .loss: "loss"
+        case .draw: "draw"
+        }
+    }
+
+    private func colour(_ result: HeadToHead.Result) -> Color {
+        switch result {
+        case .win: .green
+        case .loss: .red
+        case .draw: .gray
+        }
+    }
+}
+
+/// The record against one opponent (C8): games, X01 legs, averages, checkout %, 180s, comebacks and the form.
+struct HeadToHeadDetailView: View {
+    let record: HeadToHead
+    let names: StatsPlayers
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Games", value: "\(record.games)")
+                LabeledContent("Won – Lost – Drawn", value: "\(record.wins) – \(record.losses) – \(record.draws)")
+                LabeledContent("Form") { FormView(results: record.recentForm) }
+            } header: {
+                Text("vs \(names.name(record.opponentID))")
+            }
+            if record.x01.darts > 0 {
+                Section {
+                    LabeledContent("Legs", value: "\(record.legsWon) – \(record.legsLost)"
+                                   + " (" + (record.legDifference > 0 ? "+" : "") + "\(record.legDifference))")
+                    LabeledContent("3-Dart Average", value: average(record.x01) + " vs " + average(record.opponentX01))
+                    if let difference = record.averageDifference {
+                        LabeledContent("Average Difference",
+                                       value: (difference > 0 ? "+" : "") + difference.formatted(.number.precision(.fractionLength(2))))
+                    }
+                    LabeledContent("Checkout %", value: record.checkoutPercentage.map {
+                        $0.formatted(.number.precision(.fractionLength(1))) + " % (\(record.x01.checkoutLegs)/\(record.x01.finishDarts))"
+                    } ?? "–")
+                    LabeledContent("180s", value: "\(record.x01.visits180) vs \(record.opponentX01.visits180)")
+                    LabeledContent("Comebacks", value: "\(record.x01.comebackLegs) legs · \(record.x01.comebackGames) games")
+                } header: {
+                    Text("X01")
+                } footer: {
+                    Text("Only the X01 games of both players. A leg comeback: the leg won after you trailed by 100 or more "
+                         + "while the leader was on a finish. A game comeback: the game won after you trailed by 2 legs "
+                         + "(1 set in a game with sets).")
+                }
+            }
+        }
+        .navigationTitle("Head-to-Head")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func average(_ counters: X01Counters) -> String {
+        counters.darts == 0 ? "–"
+            : (Double(counters.points) / Double(counters.darts) * 3).formatted(.number.precision(.fractionLength(2)))
     }
 }

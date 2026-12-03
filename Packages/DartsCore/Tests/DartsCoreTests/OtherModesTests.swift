@@ -362,6 +362,7 @@ private let misses: [Segment] = [.miss, .miss, .miss]
         if players >= 2 {
             check(TrebenConfig(), players: players, seed: 5, as: TrebenState.self)
             check(TrebenConfig(lives: 1, equalIsEnoughFrom100: false), players: players, seed: 6, as: TrebenState.self)
+            check(TrebenConfig(variant: .kingOfTheHill, pointsToWin: 3), players: players, seed: 7, as: TrebenState.self)
         }
     }
 

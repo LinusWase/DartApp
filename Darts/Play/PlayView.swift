@@ -13,6 +13,8 @@ struct PlayView: View {
     @Query private var players: [Player]
     /// The last completed game, for the Rematch card. Only one game is fetched.
     @Query(PlayView.lastCompletedDescriptor) private var lastCompleted: [Game]
+    @Query(filter: #Predicate<Tournament> { $0.completedAt == nil }, sort: \Tournament.createdAt, order: .reverse)
+    private var activeTournaments: [Tournament]
 
     private static var lastCompletedDescriptor: FetchDescriptor<Game> {
         var descriptor = FetchDescriptor<Game>(predicate: #Predicate { $0.statusRaw == completedRaw },
@@ -72,6 +74,17 @@ struct PlayView: View {
                         }
                     }
                 }
+                Section("Tournament") {
+                    ForEach(activeTournaments) { tournament in
+                        NavigationLink(value: PlayRoute.tournament(tournament.id)) {
+                            TournamentRow(tournament: tournament, players: players)
+                        }
+                    }
+                    NavigationLink(value: PlayRoute.newTournament) {
+                        ModeRow(title: "New Tournament", detail: "Knockout for 3 to 8 players, X01 matches.",
+                                systemImage: "trophy")
+                    }
+                }
                 Section("Train") {
                     ForEach(TrainingRoute.allCases, id: \.self) { route in
                         NavigationLink(value: PlayRoute.training(route)) {
@@ -99,6 +112,12 @@ struct PlayView: View {
                 case .mode(.scoringDrill), .training(.beatAverage):
                     BeatAverageSetupView { start(ScoringDrillState.self, $0, [$1], as: ActiveGame.scoringDrill) }
                 case .training(.history): TrainingHistoryView()
+                case .newTournament:
+                    TournamentSetupView { name, config, seeds in createTournament(name: name, config: config, seeds: seeds) }
+                case .tournament(let id):
+                    if let tournament = activeTournaments.first(where: { $0.id == id }) ?? fetchTournament(id) {
+                        TournamentView(tournament: tournament, onOpenGame: open)
+                    }
                 }
             }
         }
@@ -133,6 +152,7 @@ struct PlayView: View {
     /// The players of a rematch in the new throw order, or `nil` if a player is archived or deleted.
     private func rematchPlayers(for game: Game) -> [PlayerSnapshot]? {
         let byID = Dictionary(players.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard game.tournamentID == nil else { return nil }
         let ids = game.playerIDs
         let rotated = Array(ids.dropFirst()) + Array(ids.prefix(1))
         let found = rotated.compactMap { byID[$0] }
@@ -149,6 +169,20 @@ struct PlayView: View {
         }
     }
 
+    private func createTournament(name: String, config: TournamentConfig, seeds: [UUID]) {
+        do {
+            let tournament = try TournamentService.create(name: name, config: config, seeds: seeds, context: context)
+            path = [.tournament(tournament.id)]
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// A completed tournament is not in `activeTournaments`, but its screen stays open after the final.
+    private func fetchTournament(_ id: UUID) -> Tournament? {
+        try? context.fetch(FetchDescriptor<Tournament>(predicate: #Predicate { $0.id == id })).first
+    }
+
     private func open(_ game: Game) {
         do {
             activeGame = try ActiveGame(game: game, context: context)
@@ -162,6 +196,8 @@ struct PlayView: View {
 enum PlayRoute: Hashable {
     case mode(GameMode)
     case training(TrainingRoute)
+    case newTournament
+    case tournament(UUID)
 }
 
 private struct ModeRow: View {

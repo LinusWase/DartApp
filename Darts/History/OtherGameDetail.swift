@@ -89,6 +89,7 @@ struct OtherGameDetail {
                     case .setTarget: "\(record.points) · first score"
                     case .beat: "\(record.points) · beat \(target ?? 0)"
                     case .lostLife: "\(record.points) · " + (player.isOut ? "out" : "lost a life")
+                    case .notBeaten: "\(record.points) · did not beat \(target ?? 0)"
                     case nil: "\(record.points)"
                     }
                     visits.append(VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
@@ -99,8 +100,10 @@ struct OtherGameDetail {
                     standings: state.players.indices.map { i in
                         let p = state.players[i]
                         let lives = p.lives == 1 ? "1 life left" : "\(p.lives) lives left"
-                        return Standing(playerIndex: i, place: state.place(of: i),
-                                        line: (p.isOut ? "Out" : lives) + " · \(p.darts) darts")
+                        let status = config.variant == .kingOfTheHill
+                            ? (p.points == 1 ? "1 point" : "\(p.points) points") + " · best streak \(p.bestStreak)"
+                            : (p.isOut ? "Out" : lives)
+                        return Standing(playerIndex: i, place: state.place(of: i), line: status + " · \(p.darts) darts")
                     },
                     visits: visits)
             case .drill:

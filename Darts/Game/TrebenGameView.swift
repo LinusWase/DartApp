@@ -27,10 +27,44 @@ extension TrebenState {
         return equalIsEnough(against: target) ? "Equal \(target) to stay" : "Beat \(target)"
     }
 
-    /// The lives of a player as text, for example "2 lives".
+    /// The lives of a player as text, for example "2 lives", or the points in King of the Hill ("3 points").
     func livesText(_ index: Int) -> String {
+        if config.variant == .kingOfTheHill {
+            let points = players[index].points
+            return points == 1 ? "1 point" : "\(points) points"
+        }
         let lives = players[index].lives
         return lives == 1 ? "1 life" : "\(lives) lives"
+    }
+
+    var isHill: Bool { config.variant == .kingOfTheHill }
+}
+
+/// The status of a player: the lives as hearts, or in King of the Hill the points, the crown of the king
+/// and the streak.
+struct TrebenStatusView: View {
+    let state: TrebenState
+    let index: Int
+
+    var body: some View {
+        if state.isHill {
+            let player = state.players[index]
+            HStack(spacing: 6) {
+                if state.king == index {
+                    Image(systemName: "crown.fill").foregroundStyle(.yellow)
+                        .accessibilityLabel("King")
+                }
+                if player.streak >= 2 {
+                    Label("\(player.streak)", systemImage: "flame.fill")
+                        .labelStyle(.titleAndIcon).foregroundStyle(.orange)
+                        .accessibilityLabel("Streak \(player.streak)")
+                }
+                Text("\(player.points)/\(state.config.pointsToWin)").monospacedDigit().fontWeight(.semibold)
+                    .accessibilityLabel(state.livesText(index) + " of \(state.config.pointsToWin)")
+            }
+        } else {
+            LivesView(lives: state.players[index].lives, maximum: state.config.lives)
+        }
     }
 }
 
@@ -62,7 +96,7 @@ struct TrebenActivePanel: View {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                                 .accessibilityHidden(true)
                         }
-                        LivesView(lives: state.players[state.currentPlayerIndex].lives, maximum: state.config.lives)
+                        TrebenStatusView(state: state, index: state.currentPlayerIndex)
                     }
                 }
                 .layoutPriority(1)
@@ -152,7 +186,8 @@ struct TrebenBoard: View {
                 Text(players[index].name).font(.title3.weight(.semibold)).lineLimit(1)
                 Text(lastVisitText(index))
                     .font(.subheadline).monospacedDigit()
-                    .foregroundStyle(player.lastResult == .lostLife ? Color.red : .secondary)
+                    .foregroundStyle(player.lastResult == .lostLife ? Color.red
+                                     : player.lastResult == .beat && state.isHill ? Color.green : .secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -161,7 +196,7 @@ struct TrebenBoard: View {
             } else if player.isOut {
                 Text("Out").font(.headline).foregroundStyle(.secondary)
             } else {
-                LivesView(lives: player.lives, maximum: state.config.lives).font(.title3)
+                TrebenStatusView(state: state, index: index).font(.title3)
             }
         }
         .padding(.horizontal, 12)
@@ -183,8 +218,9 @@ struct TrebenBoard: View {
         guard let visit = state.players[index].lastVisit else { return "No visit yet" }
         let result: String = switch state.players[index].lastResult {
         case .setTarget: "First score"
-        case .beat: "Beat"
+        case .beat: state.isHill ? "Beat · +1 point" : "Beat"
         case .lostLife: state.players[index].isOut ? "Out" : "Lost a life"
+        case .notBeaten: "Not beaten"
         case nil: ""
         }
         return "Last \(visit.points) · \(result)"
@@ -216,7 +252,8 @@ struct TrebenResultView: View {
             Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 8) {
                 GridRow {
                     Text("Player").gridColumnAlignment(.leading)
-                    Text("Lives")
+                    Text(state.isHill ? "Points" : "Lives")
+                    if state.isHill { Text("Streak") }
                     Text("Darts")
                 }
                 .font(.caption.weight(.semibold))
@@ -225,7 +262,8 @@ struct TrebenResultView: View {
                 ForEach(state.placements.flatMap { $0 }, id: \.self) { index in
                     GridRow {
                         Text(players[index].name).lineLimit(1).gridColumnAlignment(.leading)
-                        Text("\(state.players[index].lives)")
+                        Text("\(state.isHill ? state.players[index].points : state.players[index].lives)")
+                        if state.isHill { Text("\(state.players[index].bestStreak)") }
                         Text("\(state.players[index].darts)")
                     }
                     .font(.body.monospacedDigit())
@@ -241,5 +279,14 @@ struct TrebenResultView: View {
     VStack {
         TrebenBoard(players: PreviewData.snapshots(3), state: state)
         TrebenActivePanel(player: PreviewData.snapshots(3)[2], state: state).padding()
+    }
+}
+
+#Preview("King of the Hill") {
+    let darts: [Segment] = [.single(20), .single(5), .miss, .single(20), .single(10), .miss, .triple(20), .miss, .miss]
+    let state = TrebenState.replay(config: TrebenConfig(variant: .kingOfTheHill), playerCount: 3, darts: darts)
+    VStack {
+        TrebenBoard(players: PreviewData.snapshots(3), state: state)
+        TrebenActivePanel(player: PreviewData.snapshots(3)[0], state: state).padding()
     }
 }

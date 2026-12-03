@@ -37,6 +37,19 @@ import Testing
         #expect(first.dartCount == 1, "The first game does not change")
     }
 
+    @Test func handicapFollowsThePlayers() throws {
+        let config = X01Config(startScore: 501, startScores: [501, 401, 301])
+        let first = try GameSession<X01State>.start(config: config, playerIDs: players.map(\.id), context: context)
+        #expect(first.state.players.map(\.remaining) == [501, 401, 301])
+        guard case .x01(let session) = try ActiveGame.rematch(of: first.game, context: context) else {
+            Issue.record("The rematch is not an X01 game")
+            return
+        }
+        // Erik (401), Sara (301), Anna (501).
+        #expect(session.config.startScores == [401, 301, 501])
+        #expect(session.state.players.map(\.remaining) == [401, 301, 501])
+    }
+
     @Test func rematchOfTheRematchRotatesAgain() throws {
         let first = try GameSession<CricketState>.start(config: CricketConfig(), playerIDs: players.map(\.id),
                                                         context: context)

@@ -37,13 +37,8 @@ public struct ScoringDrillConfig: GameConfig {
     /// The suggested target (`TR-BEAT`): the 3-dart average of the last 10 X01 sessions × 1.05, rounded to 0.1.
     /// `nil` when those sessions have fewer darts than `Gate.trendX01Darts`: then the player enters the target.
     public static func suggestedTarget(playerID: UUID, analyses: [GameAnalysis], calendar: Calendar = .current) -> Double? {
-        let x01 = analyses.filter { $0.modeID == X01State.modeID }
-        let sessions = Sessions.sessions(of: playerID, in: x01, calendar: calendar).suffix(10)
-        var stats = PlayerStats(playerID: playerID)
-        for game in sessions.flatMap(\.games) {
-            if let player = game.player(playerID) { stats.add(player) }
-        }
-        guard Gate.trendX01Darts.passes(stats.x01.darts), let average = stats.threeDartAverage else { return nil }
+        guard let average = Handicap.recentAverage(playerID: playerID, analyses: analyses, calendar: calendar)
+        else { return nil }
         let target = (average * targetFactor * 10).rounded() / 10
         return min(max(target, targetRange.lowerBound), targetRange.upperBound)
     }
