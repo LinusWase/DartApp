@@ -85,9 +85,6 @@ struct PlayerSessionSection: View {
                     AdviceText.decimal($0) + " % · \(stats.x01.checkoutLegs)/\(stats.x01.finishDarts) darts"
                 } ?? "–")
                 LabeledContent("Legs Won", value: "\(stats.x01.legsWon) of \(stats.x01.legsPlayed)")
-                LabeledContent("100+ / 140+ / 180",
-                               value: "\(stats.x01.visits100to139 + stats.x01.visits140to179 + stats.x01.visits180)"
-                                   + " / \(stats.x01.visits140to179 + stats.x01.visits180) / \(stats.x01.visits180)")
             }
             ForEach(summary.records, id: \.self) { record in
                 HStack(spacing: 12) {
