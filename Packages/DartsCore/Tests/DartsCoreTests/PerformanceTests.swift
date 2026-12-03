@@ -47,13 +47,32 @@ import Testing
             combos = CombinationStats.calculate(playerID: playerIDs[0], analyses: analyses, exactOrder: false)
         }
 
+        // Phase 5: the planners of a learned player at the start of an X01 game, and the Strategy screen.
+        var planner: CheckoutPlanner?
+        let checkout = clock.measure {
+            let model = SegmentModel.learned(playerID: playerIDs[0], analyses: analyses)
+            planner = CheckoutPlanner(outRule: .double, profile: nil,
+                                      finish: FinishPlanner(outRule: .double, model: model))
+        }
+        let strategy = clock.measure {
+            _ = ScoringTargets.calculate(playerID: playerIDs[0], analyses: analyses)
+            _ = CheckoutComparison.calculate(playerID: playerIDs[0], analyses: analyses)
+        }
+        var achievements = 0
+        let records = clock.measure {
+            achievements = PersonalRecords.detect(playerID: playerIDs[0], analyses: analyses).events
+                .filter(\.kind.isFirstTime).count
+        }
+
         print("""
         PERF games=\(inputs.count) darts=\(darts)
+        PERF checkoutPlanner=\(checkout) strategy=\(strategy) records=\(records) achievements=\(achievements)
         PERF generate=\(generation) analyze=\(analysis) playerStats=\(stats) timeline=\(chart) combinations=\(combinations)
         PERF timelinePoints=\(timeline.count) combinations=\(combos?.ranked.count ?? 0) visits=\(combos?.visitCount ?? 0)
         """)
         #expect(inputs.count > 3500)
         #expect(report.allSatisfy { $0.gamesPlayed > 0 })
+        #expect(planner?.route(remaining: 40, dartsLeft: 3) != nil)
     }
 }
 
