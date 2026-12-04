@@ -44,6 +44,59 @@ enum SampleDataLoader {
         try context.save()
     }
 
+    /// An X01 501 game in progress for the scoreboard screenshots (`-uiTestingScoreboardGame <players>`).
+    /// Anna throws 9-dart legs (far above her average), Erik scores low (far below), Sara and Johan score in between.
+    /// Each player throws more than 90 darts. In the last leg Erik throws D16 T5 1 and Anna busts; then the game stops.
+    static func addScoreboardGame(_ context: ModelContext, playerCount: Int) throws {
+        let all = try context.fetch(FetchDescriptor<Player>())
+        let players = names.prefix(playerCount).compactMap { name in all.first { $0.name == name.0 } }
+        guard players.count == playerCount, playerCount >= 2 else { return }
+        let config = X01Config(startScore: 501, format: MatchFormat(legs: .firstTo(25)))
+        var state = X01State(config: config, playerCount: playerCount)
+        var segments: [Segment] = []
+        var visits = [Int](repeating: 0, count: playerCount)
+        var lastLeg = false
+        generation: while segments.count < 2_000 {
+            let player = state.currentPlayerIndex
+            let remaining = state.players[player].remaining
+            let visit: [Segment] = switch player {
+            case 0: !lastLeg && remaining == 141 ? [.triple(20), .triple(19), .double(12)] : [.triple(20), .triple(20), .triple(20)]
+            case 1: lastLeg ? [.double(16), .triple(5), .single(1)] : [.single(1), .single(1), .single(5)]
+            case 2: [.single(20), .single(20), .single(5)]
+            default: [.triple(19), .single(19), .single(3)]
+            }
+            visits[player] += 1
+            for segment in visit {
+                guard let outcome = state.play(segment) else { break generation }
+                segments.append(segment)
+                if outcome.event == .bust, lastLeg, player == 0 { break generation }
+                if outcome.event == .legWon {
+                    lastLeg = visits.allSatisfy { $0 >= 33 }
+                    break
+                }
+                if state.currentPlayerIndex != player { break }
+            }
+        }
+        let ids = players.map(\.id)
+        let game = try Game(x01: config, playerIDs: ids)
+        context.insert(game)
+        var replay = X01State(config: config, playerCount: playerCount)
+        var time = Date.now.addingTimeInterval(-Double(segments.count) * 4)
+        for (index, segment) in segments.enumerated() {
+            guard let outcome = replay.play(segment) else { break }
+            time = time.addingTimeInterval(4)
+            let p = outcome.position
+            let dart = DartThrow(playerID: ids[p.playerIndex], sequence: index, setIndex: p.setIndex,
+                                 legIndex: p.legIndex, visitIndex: p.visitIndex, dartInVisit: p.dartInVisit,
+                                 segmentCode: segment.code, timestamp: time)
+            context.insert(dart)
+            dart.game = game
+        }
+        // The first row of "Resume".
+        game.updatedAt = .now.addingTimeInterval(60)
+        try context.save()
+    }
+
     private static func insertDarts<G: DartGame>(_: G.Type, sample: SampleGame, game: Game, ids: [UUID],
                                                  context: ModelContext) {
         guard let config = try? JSONDecoder().decode(G.Config.self, from: sample.configData) else { return }

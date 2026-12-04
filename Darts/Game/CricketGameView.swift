@@ -1,10 +1,16 @@
 import DartsCore
+import SwiftData
 import SwiftUI
 
 /// The Cricket game: the classic marks board, the current visit and the result screen.
 struct CricketGameView: View {
     let session: GameSession<CricketState>
     let onClose: () -> Void
+
+    @Environment(StatsStore.self) private var stats
+    @Environment(\.modelContext) private var context
+    /// The all-time MPR of each player, for the colour of "MPR" in the columns.
+    @State private var baselines: [UUID: FormBaseline] = [:]
 
     private var state: CricketState { session.state }
 
@@ -13,7 +19,7 @@ struct CricketGameView: View {
                    highlightedNumbers: openTargets, onClose: onClose) {
             // Up to 5 players, the columns fill the width. More players scroll sideways.
             ScrollView(session.players.count > 5 ? [.vertical, .horizontal] : .vertical) {
-                CricketBoard(players: session.players, state: state)
+                CricketBoard(players: session.players, state: state, baselines: baselines)
                     .padding(12)
             }
             .defaultScrollAnchor(.top)
@@ -24,6 +30,16 @@ struct CricketGameView: View {
             CricketResultView(players: session.players, state: state, onContinue: session.continuePlaying,
                               onUndo: session.undo, onDone: onClose)
         }
+        .task(id: stats.version) {
+            let ids = session.players.map(\.id)
+            let history = stats.analyses
+            let made = await Task.detached(priority: .userInitiated) {
+                FormComparison.cricketBaselines(history, playerIDs: ids)
+            }.value
+            guard !Task.isCancelled else { return }
+            baselines = made
+        }
+        .task { await stats.refreshIfNeeded(container: context.container) }
     }
 
     private var progressText: String {
@@ -45,6 +61,8 @@ struct CricketGameView: View {
 struct CricketBoard: View {
     let players: [PlayerSnapshot]
     let state: CricketState
+    /// The all-time MPR of each player. Empty before the stats load.
+    var baselines: [UUID: FormBaseline] = [:]
 
     /// The width of the target column. It grows with the text size, so that "Bull" fits.
     @ScaledMetric(relativeTo: .headline) private var targetWidth: CGFloat = 44
@@ -61,6 +79,8 @@ struct CricketBoard: View {
                         Text("\(state.players[index].points)")
                             .font(.title3.weight(.bold)).monospacedDigit()
                             .contentTransition(.numericText(value: Double(state.players[index].points)))
+                        FormStatItem(form: mpr(index), font: .caption)
+                            .minimumScaleFactor(0.7)
                     }
                     .frame(minWidth: 56, maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -69,6 +89,7 @@ struct CricketBoard: View {
                     .accessibilityLabel("\(players[index].name), "
                                         + (state.place(of: index).map { "\(ordinal($0)) place, " } ?? "")
                                         + "\(state.players[index].points) points"
+                                        + spokenMPR(index)
                                         + (isActive(index) ? ", throwing now" : ""))
                 }
             }
@@ -94,6 +115,19 @@ struct CricketBoard: View {
                 }
             }
         }
+    }
+
+    /// The MPR of the game in progress against the all-time MPR of the player.
+    private func mpr(_ index: Int) -> FormValue {
+        let player = state.players[index]
+        return FormValue(label: "MPR", spokenName: "marks per round", value: player.marksPerRound, fractionDigits: 2,
+                         gameDarts: player.darts, baseline: baselines[players[index].id],
+                         threshold: FormComparison.cricketThreshold, gameGate: FormComparison.cricketGameGate)
+    }
+
+    private func spokenMPR(_ index: Int) -> String {
+        let text = mpr(index).spoken
+        return text.isEmpty ? "" : ", " + text
     }
 
     private func isActive(_ index: Int) -> Bool { !state.isOver && state.currentPlayerIndex == index }
@@ -153,8 +187,7 @@ struct CricketResultView: View {
                         Text(players[index].name).lineLimit(1).gridColumnAlignment(.leading)
                         Text("\(player.points)")
                         Text("\(player.totalMarks)")
-                        Text(player.darts == 0 ? "–" : (Double(player.totalMarks) / Double(player.darts) * 3)
-                            .formatted(.number.precision(.fractionLength(2))))
+                        Text(player.marksPerRound.map { $0.formatted(.number.precision(.fractionLength(2))) } ?? "–")
                     }
                     .font(.body.monospacedDigit())
                 }

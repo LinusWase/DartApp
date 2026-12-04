@@ -56,6 +56,9 @@ public struct CricketPlayerState: Hashable, Sendable {
     /// The marks on the board, at most 3 for each target.
     public var closingMarks: Int { marks.reduce(0, +) }
     public var hasClosedAll: Bool { marks.allSatisfy { $0 >= 3 } }
+
+    /// MPR of the game = all marks ÷ darts × 3 (extra marks count), or `nil` before the first dart.
+    public var marksPerRound: Double? { darts == 0 ? nil : Double(totalMarks) / Double(darts) * 3 }
 }
 
 /// The state of a Cricket game.

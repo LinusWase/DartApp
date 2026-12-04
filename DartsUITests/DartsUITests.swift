@@ -818,6 +818,38 @@ final class DartsUITests: XCTestCase {
         shot("8-tournament-setup")
     }
 
+    /// The X01 scoreboard cards with 2 and 4 players (seeded game, `-uiTestingScoreboardGame`): darts with D and T,
+    /// a bust, one player far above and one far below the all-time average.
+    @MainActor
+    func testScoreboardScreens() throws {
+        let large = ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil
+        let prefix = ProcessInfo.processInfo.environment["SCREENSHOT_PREFIX"] ?? "sb"
+        for count in [2, 4] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData", "-uiTestingScoreboardGame", "\(count)"]
+            if large {
+                app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+            }
+            app.launch()
+            app.tabBars.buttons["Play"].tap()
+            let resume = app.buttons.matching(NSPredicate(format: "label CONTAINS '25 legs'")).firstMatch
+            XCTAssertTrue(resume.waitForExistence(timeout: 10), "The seeded game is in Resume")
+            resume.tap()
+            XCTAssertTrue(app.buttons["Miss"].waitForExistence(timeout: 5))
+            // The all-time averages load in the background. Anna is far above her average, Erik far below.
+            let above = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH 'Anna' AND label CONTAINS 'above your all-time average'"))
+                .firstMatch
+            let below = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label BEGINSWITH 'Erik' AND label CONTAINS 'below your all-time average'"))
+                .firstMatch
+            XCTAssertTrue(above.waitForExistence(timeout: 20), "Anna's average is above the all-time average")
+            XCTAssertTrue(below.waitForExistence(timeout: 5), "Erik's average is below the all-time average")
+            screenshot(app, "\(prefix)-\(count)p")
+            app.terminate()
+        }
+    }
+
     /// Phase 2: the insights and the aiming advice on the player profile, a detail sheet, the advanced statistics
     /// and the session summary in History.
     @MainActor

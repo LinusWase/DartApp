@@ -15,6 +15,10 @@ struct DartsApp: App {
         // Sample games for UI tests, only in the in-memory store.
         if inMemory, arguments.contains("-uiTestingSampleData"), case .success(let container) = container {
             try? SampleDataLoader.fill(container.mainContext)
+            if let index = arguments.firstIndex(of: "-uiTestingScoreboardGame"), arguments.indices.contains(index + 1),
+               let count = Int(arguments[index + 1]) {
+                try? SampleDataLoader.addScoreboardGame(container.mainContext, playerCount: count)
+            }
         }
         #endif
     }

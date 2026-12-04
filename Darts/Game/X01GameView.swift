@@ -18,6 +18,8 @@ struct X01GameView: View {
     @State private var newRecords: [UUID: [RecordEvent]] = [:]
     /// The session insights of the players after this game (A9). Only on the result screen, never during play.
     @State private var insights: [UUID: [Insight]] = [:]
+    /// The all-time X01 average of each player (with the old-app stats), for the colour of "Avg" on the cards.
+    @State private var baselines: [UUID: FormBaseline] = [:]
 
     var body: some View {
         GameScreen(session: session, title: session.config.summary, progress: progressText,
@@ -53,6 +55,16 @@ struct X01GameView: View {
             insights = result?.1 ?? [:]
         }
         // The learned profiles change when the statistics load. A planner builds its tables off the main thread.
+        .task(id: stats.version) {
+            let ids = session.players.map(\.id)
+            let history = stats.analyses
+            let legacy = stats.legacy
+            let made = await Task.detached(priority: .userInitiated) {
+                FormComparison.x01Baselines(history, legacy: legacy, playerIDs: ids)
+            }.value
+            guard !Task.isCancelled else { return }
+            baselines = made
+        }
         .task(id: stats.version) {
             let outRule = session.config.outRule
             let requests = session.players.map(\.checkoutProfileRequest)
@@ -104,9 +116,11 @@ struct X01GameView: View {
     private var scoreboard: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 6) {
+                LazyVStack(spacing: 12) {
                     ForEach(session.players.indices, id: \.self) { index in
-                        X01ScoreboardRow(player: session.players[index], index: index, state: session.state)
+                        X01ScoreboardRow(player: session.players[index], index: index, state: session.state,
+                                         baseline: baselines[session.players[index].id],
+                                         isRoomy: session.players.count <= 3)
                             .id(index)
                     }
                 }

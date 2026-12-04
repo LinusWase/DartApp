@@ -33,7 +33,7 @@ struct OtherGameDetail {
                     summary: config.summary,
                     standings: state.players.indices.map { i in
                         let p = state.players[i]
-                        let mpr = p.darts == 0 ? 0 : Double(p.totalMarks) / Double(p.darts) * 3
+                        let mpr = p.marksPerRound ?? 0
                         return Standing(playerIndex: i, place: state.place(of: i),
                                         line: "\(p.points) points · \(p.closingMarks) of 21 marks · MPR "
                                             + mpr.formatted(.number.precision(.fractionLength(2))))

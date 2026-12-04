@@ -75,17 +75,10 @@ struct X01ActivePanel: View {
         HStack(spacing: 5) {
             switch hint {
             case .route(let route):
-                // A checkered flag and outlined chips: the route is a suggestion, not darts of the visit.
-                Image(systemName: "flag.checkered")
-                    .font(.headline).foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                ForEach(Array(route.enumerated()), id: \.offset) { _, segment in
-                    Text(segment.label)
-                        .font(.title3.weight(.bold)).monospacedDigit()
-                        .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 1)
-                        .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: 2))
+                // The word "Checkout" goes first when the space is not enough, before the chips get smaller.
+                ViewThatFits(in: .horizontal) {
+                    routeRow(route, showsWord: true)
+                    routeRow(route, showsWord: false)
                 }
             case .noCheckout:
                 Text("No checkout").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
@@ -94,6 +87,26 @@ struct X01ActivePanel: View {
             }
         }
         .minimumScaleFactor(0.5)
+    }
+
+    /// A checkered flag and outlined chips: the route is a suggestion, not darts of the visit.
+    private func routeRow(_ route: [Segment], showsWord: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "flag.checkered")
+                .font(.headline).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            if showsWord {
+                Text("Checkout").font(.headline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            ForEach(Array(route.enumerated()), id: \.offset) { _, segment in
+                Text(segment.label)
+                    .font(.title3.weight(.bold)).monospacedDigit()
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 1)
+                    .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: 2))
+            }
+        }
     }
 
     private var accessibilityText: String {
@@ -173,6 +186,21 @@ extension Color {
     static let goodText = Color(UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.62, green: 0.95, blue: 0.66, alpha: 1)
         : UIColor(red: 0.05, green: 0.38, blue: 0.12, alpha: 1) })
+
+    /// Red text with enough contrast (a bust, a worse value). The system red is too light for small text on white.
+    static let badText = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 1.0, green: 0.56, blue: 0.54, alpha: 1)
+        : UIColor(red: 0.70, green: 0.07, blue: 0.07, alpha: 1) })
+
+    /// The text of a double dart: the orange of the DOUBLE key, dark enough to read.
+    static let doubleText = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 1.0, green: 0.72, blue: 0.42, alpha: 1)
+        : UIColor(red: 0.54, green: 0.24, blue: 0.0, alpha: 1) })
+
+    /// The text of a triple dart: the purple of the TRIPLE key, dark enough to read.
+    static let tripleText = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.86, green: 0.70, blue: 1.0, alpha: 1)
+        : UIColor(red: 0.45, green: 0.18, blue: 0.66, alpha: 1) })
 }
 
 #Preview {
