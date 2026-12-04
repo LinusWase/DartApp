@@ -25,11 +25,11 @@ public enum FormComparison {
     public static let x01Threshold = 1.0
     /// Cricket: the MPR must differ from the all-time MPR by 0.1 mark or more.
     public static let cricketThreshold = 0.1
-    /// X01: the game in progress needs 90 darts of the player.
-    public static let x01GameGate = Gate.trendX01Darts
-    /// Cricket: the game in progress needs 30 darts of the player (10 rounds). A default Cricket game
-    /// ends after 20 rounds (60 darts), so 90 darts never occur.
-    public static let cricketGameGate = Gate(30)
+    /// X01: the game in progress needs 9 darts of the player (3 visits, `Gate.gameDarts`), so that the colour
+    /// shows early in a normal game (owner decision: 90 darts showed no colour in most games).
+    public static let x01GameGate = Gate.gameDarts
+    /// Cricket: the game in progress needs 9 darts of the player (3 rounds).
+    public static let cricketGameGate = Gate.gameDarts
     /// The all-time value needs 300 darts of the player.
     public static let allTimeGate = Gate(300)
 

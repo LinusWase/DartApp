@@ -6,17 +6,17 @@ import SwiftUI
 struct LastVisitChips: View {
     let visit: Visit?
 
-    @ScaledMetric(relativeTo: .caption) private var resultWidth: CGFloat = 46
+    @ScaledMetric(relativeTo: .caption) private var resultWidth: CGFloat = 32
 
     private var hasDarts: Bool { (visit?.count ?? 0) > 0 }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             ForEach(0..<3, id: \.self) { slot in
                 DartChip(segment: hasDarts ? visit?[slot] : nil)
             }
             Text(resultText)
-                .font(.subheadline.weight(.bold)).monospacedDigit()
+                .font(.caption.weight(.bold)).monospacedDigit()
                 .foregroundStyle(visit?.isBust == true ? Color.badText : Color.primary)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: resultWidth, alignment: .trailing)
@@ -34,17 +34,17 @@ struct LastVisitChips: View {
 struct DartChip: View {
     let segment: Segment?
 
-    @ScaledMetric(relativeTo: .caption) private var width: CGFloat = 44
-    @ScaledMetric(relativeTo: .caption) private var height: CGFloat = 24
+    @ScaledMetric(relativeTo: .caption2) private var width: CGFloat = 28
+    @ScaledMetric(relativeTo: .caption2) private var height: CGFloat = 18
 
     var body: some View {
         Text(segment.map(Self.label) ?? "–")
-            .font(.caption.weight(.semibold)).monospacedDigit()
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .padding(.horizontal, 2)
+            .font(.caption2.weight(.semibold)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, 1)
             .foregroundStyle(foreground)
             .frame(width: width, height: height)
-            .background(background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(background, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 
     /// The full name of the segment: "9", "D16", "T20", "25", "Bull", "Miss", "Bounce".
@@ -71,21 +71,6 @@ struct DartChip: View {
         case .triple: AnyShapeStyle(Color.purple.opacity(0.16))
         default: AnyShapeStyle(.fill.tertiary)
         }
-    }
-}
-
-/// A label in the secondary colour and a value in the primary colour, for example "Legs 2".
-struct LabeledStat: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(label).foregroundStyle(.secondary)
-            Text(value).fontWeight(.semibold)
-        }
-        .font(.subheadline).monospacedDigit()
-        .lineLimit(1)
     }
 }
 
@@ -139,17 +124,17 @@ struct FormValue {
 struct FormStatItem: View {
     let form: FormValue
     var font: Font = .subheadline
+    /// Labelled values before the form value, for example ("Legs", "2"). The line is one text, so that it
+    /// gets smaller as a whole when the space is not enough (the last value is never cut off).
+    var leading: [(label: String, value: String)] = []
 
     @State private var showsDetail = false
 
     var body: some View {
         Button { showsDetail = true } label: {
-            HStack(spacing: 4) {
-                Text(form.label).foregroundStyle(.secondary)
-                Text((form.value.map(form.format) ?? "–") + arrow).fontWeight(.semibold).foregroundStyle(valueColor)
-            }
-            .font(font).monospacedDigit()
-            .lineLimit(1)
+            line
+                .font(font).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.7)
             // A larger tap area without a change to the layout.
             .padding(.vertical, 12)
             .contentShape(Rectangle())
@@ -157,6 +142,7 @@ struct FormStatItem: View {
         }
         .buttonStyle(.plain)
         .disabled(form.value == nil)
+        .accessibilityHidden(true)
         .popover(isPresented: $showsDetail) {
             Text(form.detailText)
                 .font(.subheadline).monospacedDigit()
@@ -169,6 +155,24 @@ struct FormStatItem: View {
             showsDetail = false
         }
         .onChange(of: form.gameDarts) { showsDetail = false }
+    }
+
+    /// One text with grey labels and bright values, so that it scales as a whole.
+    private var line: Text {
+        var text = AttributedString()
+        func add(_ string: String, _ color: Color, bold: Bool) {
+            var run = AttributedString(string)
+            run.foregroundColor = color
+            run.font = bold ? font.weight(.semibold).monospacedDigit() : font.monospacedDigit()
+            text += run
+        }
+        for item in leading {
+            add(item.label + " ", .secondary, bold: false)
+            add(item.value + "   ", .primary, bold: true)
+        }
+        add(form.label + " ", .secondary, bold: false)
+        add((form.value.map(form.format) ?? "–") + arrow, valueColor, bold: true)
+        return Text(text)
     }
 
     private var arrow: String {
@@ -185,55 +189,5 @@ struct FormStatItem: View {
         case .below: .badText
         default: .primary
         }
-    }
-}
-
-/// Places the subviews in rows from the leading edge, and starts a new row when the width is used.
-struct FlowRow: Layout {
-    var spacing: CGFloat = 12
-    var lineSpacing: CGFloat = 4
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
-        let width = rows.map(\.width).max() ?? 0
-        let height = rows.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(rows.count - 1, 0))
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for index in row.indexes {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: .unspecified)
-                x += size.width + spacing
-            }
-            y += row.height + lineSpacing
-        }
-    }
-
-    private struct Row {
-        var indexes: [Int] = []
-        var width: CGFloat = 0
-        var height: CGFloat = 0
-    }
-
-    private func rows(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = []
-        var row = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            let needed = row.indexes.isEmpty ? size.width : row.width + spacing + size.width
-            if !row.indexes.isEmpty, needed > width {
-                rows.append(row)
-                row = Row()
-            }
-            row.width = row.indexes.isEmpty ? size.width : row.width + spacing + size.width
-            row.height = max(row.height, size.height)
-            row.indexes.append(index)
-        }
-        if !row.indexes.isEmpty { rows.append(row) }
-        return rows
     }
 }

@@ -8,7 +8,7 @@ import Testing
     private let erik = UUID()
     private let enough = FormBaseline(value: 30, darts: 300)
 
-    private func trend(_ current: Double, gameDarts: Int = 90, baseline: FormBaseline? = nil) -> FormTrend? {
+    private func trend(_ current: Double, gameDarts: Int = 9, baseline: FormBaseline? = nil) -> FormTrend? {
         FormComparison.trend(current: current, gameDarts: gameDarts, baseline: baseline ?? enough,
                              threshold: FormComparison.x01Threshold, gameGate: FormComparison.x01GameGate)
     }
@@ -16,8 +16,8 @@ import Testing
     @Test func constants() {
         #expect(FormComparison.x01Threshold == 1.0)
         #expect(FormComparison.cricketThreshold == 0.1)
-        #expect(FormComparison.x01GameGate.minimum == 90)
-        #expect(FormComparison.cricketGameGate.minimum == 30)
+        #expect(FormComparison.x01GameGate.minimum == 9)
+        #expect(FormComparison.cricketGameGate.minimum == 9)
         #expect(FormComparison.allTimeGate.minimum == 300)
     }
 
@@ -32,7 +32,7 @@ import Testing
     }
 
     @Test func notEnoughData() {
-        #expect(trend(40, gameDarts: 89) == nil)
+        #expect(trend(40, gameDarts: 8) == nil)
         #expect(trend(40, baseline: FormBaseline(value: 30, darts: 299)) == nil)
         #expect(FormComparison.trend(current: nil, gameDarts: 120, baseline: enough, threshold: 1,
                                      gameGate: FormComparison.x01GameGate) == nil)
@@ -42,12 +42,12 @@ import Testing
 
     @Test func cricketThreshold() {
         let baseline = FormBaseline(value: 2.0, darts: 300)
-        func cricket(_ mpr: Double, darts: Int = 30) -> FormTrend? {
+        func cricket(_ mpr: Double, darts: Int = 9) -> FormTrend? {
             FormComparison.trend(current: mpr, gameDarts: darts, baseline: baseline,
                                  threshold: FormComparison.cricketThreshold, gameGate: FormComparison.cricketGameGate)
         }
         #expect(cricket(2.125) == .above)
-        #expect(cricket(2.125, darts: 29) == nil)
+        #expect(cricket(2.125, darts: 8) == nil)
         #expect(cricket(2.0625) == .level)
         #expect(cricket(1.875) == .below)
     }

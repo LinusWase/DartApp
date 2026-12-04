@@ -824,7 +824,7 @@ final class DartsUITests: XCTestCase {
     func testScoreboardScreens() throws {
         let large = ProcessInfo.processInfo.environment["LARGE_TEXT"] != nil
         let prefix = ProcessInfo.processInfo.environment["SCREENSHOT_PREFIX"] ?? "sb"
-        for count in [2, 4] {
+        for count in [2, 3, 4] {
             let app = XCUIApplication()
             app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData", "-uiTestingScoreboardGame", "\(count)"]
             if large {

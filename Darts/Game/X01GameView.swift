@@ -116,11 +116,10 @@ struct X01GameView: View {
     private var scoreboard: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 6) {
                     ForEach(session.players.indices, id: \.self) { index in
                         X01ScoreboardRow(player: session.players[index], index: index, state: session.state,
-                                         baseline: baselines[session.players[index].id],
-                                         isRoomy: session.players.count <= 3)
+                                         baseline: baselines[session.players[index].id])
                             .id(index)
                     }
                 }

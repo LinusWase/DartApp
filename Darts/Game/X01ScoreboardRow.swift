@@ -1,20 +1,16 @@
 import DartsCore
 import SwiftUI
 
-/// One player's card on the X01 scoreboard: the name and the remaining score, then the labelled numbers
-/// and the darts of the last visit. The panel above the pad shows the active player, so the active card
-/// has only the border and "▶".
+/// One player's row on the X01 scoreboard: the name and the labelled numbers on the left, the remaining score
+/// and the darts of the last visit on the right. The row stays compact, so that 4 players fit without a scroll.
 struct X01ScoreboardRow: View {
     let player: PlayerSnapshot
     let index: Int
     let state: X01State
     /// The all-time X01 average of the player, or `nil` before the stats load.
     var baseline: FormBaseline?
-    /// True with 2 or 3 players: the cards have space for a larger remaining score.
-    var isRoomy = false
 
-    @ScaledMetric(relativeTo: .title) private var compactScoreSize: CGFloat = 30
-    @ScaledMetric(relativeTo: .largeTitle) private var roomyScoreSize: CGFloat = 52
+    @ScaledMetric(relativeTo: .title) private var scoreSize: CGFloat = 28
 
     private var playerState: X01PlayerState { state.players[index] }
     private var isActive: Bool { !state.isOver && state.currentPlayerIndex == index }
@@ -26,46 +22,48 @@ struct X01ScoreboardRow: View {
                   gameGate: FormComparison.x01GameGate)
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        VStack(alignment: .leading, spacing: isRoomy ? 10 : 6) {
-            HStack(alignment: .center, spacing: 10) {
-                PlayerAvatarView(player: player, size: isRoomy ? 40 : 32)
-                HStack(spacing: 4) {
-                    if isActive {
-                        Image(systemName: "arrowtriangle.right.fill")
-                            .font(.caption)
-                            .foregroundStyle(Color.accentColor)
-                            .accessibilityHidden(true)
+        Group {
+            // At accessibility text sizes the chips have no space next to the name: stack the parts.
+            // The choice comes from the text size only, so that a row never changes its layout during play.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 10) {
+                        PlayerAvatarView(player: player, size: 32)
+                        nameLine.layoutPriority(1)
+                        Spacer(minLength: 4)
+                        score
                     }
-                    Text(player.name).font(isRoomy ? .title3.weight(.semibold) : .headline).lineLimit(1)
-                    if let place = state.place(of: index) { PlaceBadge(place: place) }
+                    statsLine
+                    LastVisitChips(visit: visit)
                 }
-                .layoutPriority(1)
-                Spacer(minLength: 4)
-                Text("\(playerState.remaining)")
-                    .font(.system(size: isRoomy ? roomyScoreSize : compactScoreSize, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText(value: Double(playerState.remaining)))
-                    .layoutPriority(2)
-            }
-            Divider()
-            // Always two lines, so that the card keeps its height when the numbers get longer.
-            // At large text the numbers wrap.
-            VStack(alignment: .leading, spacing: 8) {
-                FlowRow(spacing: 12) { statItems }
-                LastVisitChips(visit: visit)
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    PlayerAvatarView(player: player, size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        nameLine
+                        statsLine
+                    }
+                    .layoutPriority(1)
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        score
+                        LastVisitChips(visit: visit)
+                    }
+                }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(isActive ? AnyShapeStyle(Color.accentColor.opacity(0.14)) : AnyShapeStyle(.background.secondary))
         }
         .overlay {
             if isActive {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
             }
         }
         .opacity(state.isPlaced(index) ? 0.6 : 1)
@@ -73,11 +71,38 @@ struct X01ScoreboardRow: View {
         .accessibilityLabel(accessibilityText)
     }
 
-    @ViewBuilder private var statItems: some View {
-        if state.config.format.sets != nil { LabeledStat(label: "Sets", value: "\(playerState.setsWon)") }
-        LabeledStat(label: "Legs", value: "\(playerState.legsWon)")
-        LabeledStat(label: "Darts", value: "\(playerState.dartsThisLeg)")
-        FormStatItem(form: average)
+    private var nameLine: some View {
+        HStack(spacing: 4) {
+            if isActive {
+                Image(systemName: "arrowtriangle.right.fill")
+                    .font(.caption2)
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+            }
+            Text(player.name).font(.headline).lineLimit(1)
+            if let place = state.place(of: index) { PlaceBadge(place: place) }
+        }
+    }
+
+    private var statsLine: some View {
+        FormStatItem(form: average, font: .caption, leading: leadingStats)
+    }
+
+    private var score: some View {
+        Text("\(playerState.remaining)")
+            .font(.system(size: scoreSize, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .contentTransition(.numericText(value: Double(playerState.remaining)))
+            .fixedSize()
+    }
+
+    /// "Sets" (only with sets), "Legs" and the darts of the leg, before "Avg".
+    private var leadingStats: [(label: String, value: String)] {
+        var items: [(label: String, value: String)] = []
+        if state.config.format.sets != nil { items.append(("Sets", "\(playerState.setsWon)")) }
+        items.append(("Legs", "\(playerState.legsWon)"))
+        items.append(("Darts", "\(playerState.dartsThisLeg)"))
+        return items
     }
 
     private var spokenStats: String {
