@@ -11,13 +11,16 @@ struct StatsFilterValues: Equatable {
     var customStart = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now
     var customEnd = Date.now
 
-    func filter(playerIDs: [UUID]) -> StatsFilter {
-        StatsFilter(gameType: gameType, period: period.range(custom: customRange), playerIDs: playerIDs)
+    /// The views give a fixed `now` (see `StatsView.now`), so that the filter is the same at each redraw.
+    func filter(playerIDs: [UUID], now: Date) -> StatsFilter {
+        StatsFilter(gameType: gameType, period: period.range(custom: customRange, now: now), playerIDs: playerIDs)
     }
 
     /// The filter of the previous period, for the change of the key numbers. `nil` for all time.
-    func previousFilter(playerIDs: [UUID]) -> StatsFilter? {
-        period.previousRange(custom: customRange).map {
+    /// The previous period stops at the same point as `now` in the current period, so the views must give
+    /// a fixed `now`: with `Date.now` the filter changed at each redraw, and the report never stopped.
+    func previousFilter(playerIDs: [UUID], now: Date) -> StatsFilter? {
+        period.previousRange(custom: customRange, now: now).map {
             StatsFilter(gameType: gameType, period: $0, playerIDs: playerIDs)
         }
     }
@@ -191,9 +194,11 @@ struct StatsView: View {
     @State private var granularityChosen = false
     @State private var model = StatsReportModel()
     @State private var showFilters = false
+    /// The time of the periods. It changes only at appear and after a load, so that the report key is stable.
+    @State private var now = Date.now
     @AppStorage(SettingsKeys.statsFilter) private var storedFilter = ""
 
-    private var filter: StatsFilter { values.filter(playerIDs: selectedIDs) }
+    private var filter: StatsFilter { values.filter(playerIDs: selectedIDs, now: now) }
 
     var body: some View {
         NavigationStack {
@@ -220,6 +225,7 @@ struct StatsView: View {
         }
         .task { await store.refreshIfNeeded(container: context.container) }
         .onAppear {
+            now = .now
             selectDefaultPlayers()
             // The Stats tab and the player statistics share the remembered filter: read it at each appear.
             values.restore(storedFilter)
@@ -229,13 +235,14 @@ struct StatsView: View {
             model.update(analyses: store.analyses, legacy: store.legacy, key: key)
         }
         .onChange(of: store.version, initial: true) {
+            now = .now
             if !granularityChosen { granularity = defaultGranularity(gameCount: store.analyses.count) }
         }
     }
 
     private var reportKey: StatsReportModel.Key {
         StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity,
-                             includeLegacy: values.includeLegacy, previous: values.previousFilter(playerIDs: selectedIDs))
+                             includeLegacy: values.includeLegacy, previous: values.previousFilter(playerIDs: selectedIDs, now: now))
     }
 
     /// For example "X01 (all) · All Time · 4 Players · Old App Stats".
@@ -322,15 +329,17 @@ struct PlayerStatsView: View {
     @State private var showEditor = false
     @State private var showFilters = false
     @State private var profile = PersonalStatsModel()
+    /// The time of the periods, as in `StatsView`.
+    @State private var now = Date.now
     @AppStorage(SettingsKeys.statsFilter) private var storedFilter = ""
     @AppStorage(SettingsKeys.profilePeriod) private var profilePeriod = ProfilePeriod.lastTenSessions
 
-    private var filter: StatsFilter { values.filter(playerIDs: [player.id]) }
+    private var filter: StatsFilter { values.filter(playerIDs: [player.id], now: now) }
 
     private var profileKey: PersonalStatsModel.Key {
         PersonalStatsModel.Key(playerID: player.id, period: profilePeriod, version: store.version,
                                includeLegacy: values.includeLegacy, usualTarget: player.usualScoringTargetCode,
-                               day: Calendar.current.startOfDay(for: .now))
+                               day: Calendar.current.startOfDay(for: now))
     }
 
     var body: some View {
@@ -368,6 +377,7 @@ struct PlayerStatsView: View {
                              hasLegacy: store.legacy[player.id] != nil) { EmptyView() }
         }
         .onAppear {
+            now = .now
             // The Stats tab and the player statistics share the remembered filter: read it at each appear.
             values.restore(storedFilter)
         }
@@ -383,7 +393,7 @@ struct PlayerStatsView: View {
         .task { await store.refreshIfNeeded(container: context.container) }
         .onChange(of: StatsReportModel.Key(filter: filter, version: store.version, granularity: granularity,
                                            includeLegacy: values.includeLegacy,
-                                           previous: values.previousFilter(playerIDs: [player.id])),
+                                           previous: values.previousFilter(playerIDs: [player.id], now: now)),
                   initial: true) { _, key in
             model.update(analyses: store.analyses, legacy: store.legacy, key: key)
         }
@@ -391,6 +401,7 @@ struct PlayerStatsView: View {
             profile.update(analyses: store.analyses, legacy: store.legacy[player.id], key: key)
         }
         .onChange(of: store.version, initial: true) {
+            now = .now
             if !granularityChosen {
                 let games = store.analyses.filter { $0.player(player.id) != nil }.count
                 granularity = defaultGranularity(gameCount: games)

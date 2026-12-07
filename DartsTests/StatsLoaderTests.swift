@@ -79,6 +79,24 @@ import Testing
         #expect(before.upperBound.timeIntervalSince(before.lowerBound) == custom.upperBound.timeIntervalSince(custom.lowerBound))
     }
 
+    /// The report key of the stats screens contains the previous filter. With the same `now` it must not change,
+    /// else each redraw starts a new report and the screen does not stop (the freeze in Stats and the profile).
+    @Test func filterKeyIsStableForOneNow() throws {
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-02T10:00:00Z"))
+        let later = now.addingTimeInterval(0.5)
+        let players = [UUID()]
+        for period in [StatsPeriod.today, .thisWeek, .thisMonth, .thisYear] {
+            var values = StatsFilterValues()
+            values.period = period
+            #expect(values.filter(playerIDs: players, now: now) == values.filter(playerIDs: players, now: now))
+            #expect(values.previousFilter(playerIDs: players, now: now)
+                    == values.previousFilter(playerIDs: players, now: now))
+            // The previous period ends at "the same point so far": it moves with `now`, so the views fix `now`.
+            #expect(values.previousFilter(playerIDs: players, now: now)
+                    != values.previousFilter(playerIDs: players, now: later))
+        }
+    }
+
     @Test func rememberedFilterRoundTrip() {
         for type in [StatsGameType.all, .x01Combined, .x01(startScore: 301), .cricket, .shanghai, .klockan, .treben] {
             var values = StatsFilterValues()
