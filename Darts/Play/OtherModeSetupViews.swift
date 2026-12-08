@@ -52,6 +52,27 @@ struct ShanghaiSetupView: View {
     }
 }
 
+/// The Colours setup: 1 to 20 rounds. Each game gets new random colours at Start.
+struct ColoursSetupView: View {
+    let onStart: (ColoursConfig, [UUID]) -> Void
+
+    var body: some View {
+        ModeSetupView(modeID: ColoursState.modeID, title: "Colours", defaultConfig: ColoursConfig(),
+                      summary: \.summary, onStart: { config, players in
+                          onStart(ColoursConfig.random(rounds: config.rounds), players)
+                      }) { $config in
+            Section {
+                Stepper(config.rounds == 1 ? "1 round" : "\(config.rounds) rounds", value: $config.rounds,
+                        in: ColoursConfig.roundRange)
+            } header: {
+                Text("Rounds")
+            } footer: {
+                Text("Each round gets a random colour: white, dark, green or red. Only darts on that colour score.")
+            }
+        }
+    }
+}
+
 /// The Klockan setup: the variant.
 struct KlockanSetupView: View {
     let onStart: (KlockanConfig, [UUID]) -> Void

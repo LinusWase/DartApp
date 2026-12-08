@@ -130,6 +130,12 @@ struct StatsDashboard: View {
             }
         } else {
             keyNumbers(report)
+            // 60+, 100+, 140+ and 180 of each player, for X01 and "All Modes" with X01 visits.
+            if showsVisitCounts, report.players.contains(where: { $0.x01.darts > 0 }) {
+                Section("Scoring") {
+                    ComparisonTable(items: StatsCatalog.visitCounts, players: report.players, names: names)
+                }
+            }
             if filter.gameType.modeID != nil, !report.timeline.isEmpty {
                 Section {
                     Picker("Group by", selection: $granularity) {
@@ -252,7 +258,15 @@ struct StatsDashboard: View {
         case .shanghai: "Average Score"
         case .klockan: "Darts to Finish"
         case .treben: "Visit Average"
+        case .colours: "Points per Round"
         case .all: ""
+        }
+    }
+
+    private var showsVisitCounts: Bool {
+        switch filter.gameType {
+        case .all, .x01Combined, .x01: true
+        case .cricket, .shanghai, .klockan, .treben, .colours: false
         }
     }
 
@@ -262,7 +276,7 @@ struct StatsDashboard: View {
         case .cricket: "Marks per Target"
         case .shanghai: "Hit % per Number"
         case .klockan: "Hit % per Target"
-        case .treben, .all: nil
+        case .treben, .colours, .all: nil
         }
     }
 }

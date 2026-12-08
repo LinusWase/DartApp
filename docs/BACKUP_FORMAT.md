@@ -58,7 +58,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | Key | Type | Description |
 |---|---|---|
 | `id` | UUID string | The unique ID of the game. |
-| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
+| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
 | `config` | object | The configuration of the mode. See the configuration sections. |
 | `playerIDs` | array of UUID strings | 1 to 8 different players, in throw order. Each ID must be in `players`. |
 | `status` | string | `inProgress` or `completed`. |
@@ -156,6 +156,13 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `equalIsEnoughFrom100` | boolean | True if an equal score keeps the life when the score to beat is 100 or more (Swedish rules). |
 | `variant` | string or absent | `lives` or `kingOfTheHill`. Absent means `lives`. |
 | `pointsToWin` | integer or absent | 1 to 20. The points that win King of the Hill. Absent means 5. |
+
+## Colours configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `rounds` | integer | 1 to 20. |
+| `seed` | integer | 0 to 4294967295. The seed of the colour draw (`ColoursConfig.colours`). The same seed always gives the same colours. |
 
 ## Drill configuration
 

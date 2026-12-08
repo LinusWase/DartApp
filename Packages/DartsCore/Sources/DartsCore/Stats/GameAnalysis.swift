@@ -29,6 +29,12 @@ public struct X01Counters: Hashable, Sendable {
     public var visits100to139 = 0
     public var visits140to179 = 0
     public var visits180 = 0
+    /// Visits of 60 or more (60+ includes 100+, 140+ and 180), for the "60+" statistic.
+    public var visits60Plus: Int { visits60to99 + visits100Plus }
+    /// Visits of 100 or more (100+ includes 140+ and 180).
+    public var visits100Plus: Int { visits100to139 + visits140Plus }
+    /// Visits of 140 or more (140+ includes 180).
+    public var visits140Plus: Int { visits140to179 + visits180 }
     /// The highest visit that did not bust.
     public var highestVisit = 0
     public var busts = 0
@@ -124,6 +130,31 @@ public struct ShanghaiCounters: Hashable, Sendable {
     }
 }
 
+/// The Colours counters of one player.
+public struct ColoursCounters: Hashable, Sendable {
+    /// The sum of the game totals.
+    public var totalScore = 0
+    public var games = 0
+    /// The rounds of the games (the configured rounds of each game).
+    public var rounds = 0
+    public var bestScore = 0
+    /// The darts of the player in Colours games.
+    public var darts = 0
+    /// The darts that hit the colour of their round.
+    public var colourHits = 0
+
+    public init() {}
+
+    public mutating func add(_ other: ColoursCounters) {
+        totalScore += other.totalScore
+        games += other.games
+        rounds += other.rounds
+        bestScore = max(bestScore, other.bestScore)
+        darts += other.darts
+        colourHits += other.colourHits
+    }
+}
+
 /// The Klockan counters of one player.
 public struct KlockanCounters: Hashable, Sendable {
     /// The darts used for each finish.
@@ -190,6 +221,7 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var shanghai: ShanghaiCounters?
     public var klockan: KlockanCounters?
     public var treben: TrebenCounters?
+    public var colours: ColoursCounters?
     /// The result of a training game (drill, checkout trainer, scoring drill).
     public var training: TrainingCounters?
     /// The darts with a known or suggested target, in throw order (`TargetLevel`).
@@ -300,6 +332,9 @@ extension GameAnalysis {
         case TrebenState.modeID:
             guard let config = try? decoder.decode(TrebenConfig.self, from: input.configData) else { return nil }
             return analyzeTreben(input, config: config)
+        case ColoursState.modeID:
+            guard let config = try? decoder.decode(ColoursConfig.self, from: input.configData) else { return nil }
+            return analyzeColours(input, config: config)
         case DrillState.modeID:
             guard let config = try? decoder.decode(DrillConfig.self, from: input.configData) else { return nil }
             return analyzeDrill(input, config: config)
@@ -588,6 +623,28 @@ extension GameAnalysis {
                 counters.bestScore = state.players[i].total
                 counters.shanghais = state.shanghaiPlayerIndices.filter { $0 == i }.count
                 players[i].shanghai = counters
+            }
+        })
+    }
+
+    // MARK: - Colours
+
+    /// The colour is no single segment, so the darts have no known target (`TargetLevel`).
+    private static func analyzeColours(_ input: StatsGameInput, config: ColoursConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: ColoursState.self, perDart: { players, before, segment, _ in
+            let p = before.currentPlayerIndex
+            var counters = players[p].colours ?? ColoursCounters()
+            counters.darts += 1
+            if BoardColour(of: segment) == before.colour { counters.colourHits += 1 }
+            players[p].colours = counters
+        }, finish: { players, state in
+            for i in players.indices {
+                var counters = players[i].colours ?? ColoursCounters()
+                counters.games = 1
+                counters.rounds = config.rounds
+                counters.totalScore = state.players[i].total
+                counters.bestScore = state.players[i].total
+                players[i].colours = counters
             }
         })
     }

@@ -29,6 +29,7 @@ public struct PlayerStats: Hashable, Sendable {
     public var shanghai = ShanghaiCounters()
     public var klockan = KlockanCounters()
     public var treben = TrebenCounters()
+    public var colours = ColoursCounters()
 
     public init(playerID: UUID) {
         self.playerID = playerID
@@ -55,6 +56,7 @@ public struct PlayerStats: Hashable, Sendable {
         if let counters = game.shanghai { shanghai.add(counters) }
         if let counters = game.klockan { klockan.add(counters) }
         if let counters = game.treben { treben.add(counters) }
+        if let counters = game.colours { colours.add(counters) }
     }
 
     private static func ratio(_ part: Int, _ whole: Int, times factor: Double = 1) -> Double? {
@@ -136,6 +138,15 @@ public struct PlayerStats: Hashable, Sendable {
     public func shanghaiHitPercentage(_ number: Int) -> Double? {
         Self.ratio(shanghai.hits[number], shanghai.attempts[number], times: 100)
     }
+
+    // MARK: - Colours
+
+    /// Colours points per round = the sum of game totals ÷ the rounds of the games. Per round, so that games
+    /// with 5 and 20 rounds compare (the Random mode uses both).
+    public var coloursPointsPerRound: Double? { Self.ratio(colours.totalScore, colours.rounds) }
+
+    /// Colours hit % = darts that hit the round's colour ÷ darts × 100.
+    public var coloursHitPercentage: Double? { Self.ratio(colours.colourHits, colours.darts, times: 100) }
 
     // MARK: - Treben
 

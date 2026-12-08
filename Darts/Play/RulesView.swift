@@ -126,6 +126,22 @@ struct RulesView: View {
                 "Equal totals at the end share the place.",
             ]),
         ]
+        case .colours: [
+            RuleSection(title: "Goal", rules: [
+                "Each round has a random colour: white, dark, green or red. All players throw at the same colour.",
+                "The highest total after the last round wins. Equal totals share the place.",
+            ]),
+            RuleSection(title: "Points", rules: [
+                "A dart on the colour of the round scores its number: a single the number, a double 2 times, a triple 3 times.",
+                "All other darts score 0.",
+            ]),
+            RuleSection(title: "Colours on the board", rules: [
+                "White: the singles of 1, 4, 6, 15, 17, 19, 16, 11, 9 and 5.",
+                "Dark: the singles of 20, 18, 13, 10, 2, 3, 7, 8, 14 and 12.",
+                "Green: the doubles and triples of the white numbers, and the outer bull (25).",
+                "Red: the doubles and triples of the dark numbers, and the bull (50).",
+            ]),
+        ]
         case .klockan: [
             RuleSection(title: "Goal", rules: [
                 "Hit 1, 2, 3 … up to 20 in sequence, then the bull to finish.",

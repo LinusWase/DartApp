@@ -12,7 +12,7 @@ struct ShanghaiGameView: View {
         GameScreen(session: session, title: session.config.summary,
                    progress: "Round \(state.target) of \(state.config.rounds) · Target \(state.target)",
                    highlightedNumbers: [state.target], onClose: onClose) {
-            ShanghaiBoard(players: session.players, state: state)
+            RoundScoreBoard(players: session.players, state: state) { Text("\($0 + 1)") }
         } accessory: {
             VisitStrip(player: session.players[state.currentPlayerIndex], visit: state.currentVisit,
                        resultText: "+\(state.currentVisit.points)")
@@ -23,38 +23,64 @@ struct ShanghaiGameView: View {
     }
 }
 
+/// A game with a score for each player in each round: Shanghai and Colours.
+protocol RoundScoreGame: DartGame {
+    /// The current round, starting at 0.
+    var round: Int { get }
+    var roundCount: Int { get }
+    func total(of player: Int) -> Int
+    func score(of player: Int, round: Int) -> Int
+}
+
+extension ShanghaiState: RoundScoreGame {
+    var roundCount: Int { config.rounds }
+    func total(of player: Int) -> Int { players[player].total }
+    func score(of player: Int, round: Int) -> Int { players[player].roundScores[round] }
+}
+
+extension ColoursState: RoundScoreGame {
+    var roundCount: Int { config.rounds }
+    func total(of player: Int) -> Int { players[player].total }
+    func score(of player: Int, round: Int) -> Int { players[player].roundScores[round] }
+}
+
 /// The score grid: totals at the top, then one row for each round. The current round is highlighted.
-struct ShanghaiBoard: View {
+struct RoundScoreBoard<Game: RoundScoreGame, RoundLabel: View>: View {
     let players: [PlayerSnapshot]
-    let state: ShanghaiState
+    let state: Game
+    /// The label of a round in the first column, for example "3".
+    @ViewBuilder var roundLabel: (Int) -> RoundLabel
+    /// The name of a round for VoiceOver, for example "Round 3" or "Round 3, red".
+    var spokenRound: (Int) -> String = { "Round \($0 + 1)" }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(players.count > 5 ? [.vertical, .horizontal] : .vertical) {
                 Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                     GridRow {
-                        Text("Round").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 52)
+                        Text("Round").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.5).frame(width: 52)
                         ForEach(players.indices, id: \.self) { index in
                             VStack(spacing: 2) {
                                 PlayerAvatarView(player: players[index], size: 28)
                                 Text(players[index].name).font(.caption.weight(.semibold)).lineLimit(1)
                                 if let place = state.place(of: index) { PlaceBadge(place: place) }
-                                Text("\(state.players[index].total)")
+                                Text("\(state.total(of: index))")
                                     .font(.title3.weight(.bold)).monospacedDigit()
-                                    .contentTransition(.numericText(value: Double(state.players[index].total)))
+                                    .contentTransition(.numericText(value: Double(state.total(of: index))))
                             }
                             .frame(minWidth: 56, maxWidth: .infinity)
                             .padding(.vertical, 6)
                             .background(background(player: index, round: nil),
                                         in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel("\(players[index].name), total \(state.players[index].total)"
+                            .accessibilityLabel("\(players[index].name), total \(state.total(of: index))"
                                                 + (isActive(index) ? ", throwing now" : ""))
                         }
                     }
-                    ForEach(0..<state.config.rounds, id: \.self) { round in
+                    ForEach(0..<state.roundCount, id: \.self) { round in
                         GridRow {
-                            Text("\(round + 1)")
+                            roundLabel(round)
                                 .font(.headline.monospacedDigit())
                                 .foregroundStyle(round == state.round ? Color.accentColor : .secondary)
                                 .frame(width: 52, height: 34)
@@ -84,7 +110,7 @@ struct ShanghaiBoard: View {
 
     /// The score of a played round, empty for a future round.
     private func cellText(player: Int, round: Int) -> String {
-        isPlayed(player: player, round: round) ? "\(state.players[player].roundScores[round])" : ""
+        isPlayed(player: player, round: round) ? "\(state.score(of: player, round: round))" : ""
     }
 
     private func isPlayed(player: Int, round: Int) -> Bool {
@@ -95,9 +121,9 @@ struct ShanghaiBoard: View {
     private func rowLabel(_ round: Int) -> String {
         let cells = players.indices.map { index in
             "\(players[index].name) " + (isPlayed(player: index, round: round)
-                ? "\(state.players[index].roundScores[round])" : "not played")
+                ? "\(state.score(of: index, round: round))" : "not played")
         }
-        return "Round \(round + 1)" + (round == state.round ? ", current round" : "") + ": "
+        return spokenRound(round) + (round == state.round ? ", current round" : "") + ": "
             + cells.joined(separator: ", ")
     }
 
@@ -156,5 +182,5 @@ extension ShanghaiResultView {
 #Preview {
     let state = ShanghaiState.replay(config: ShanghaiConfig(), playerCount: 3,
                                      darts: [.single(1), .double(1), .miss, .triple(1), .miss, .miss, .single(1)])
-    ShanghaiBoard(players: PreviewData.snapshots(3), state: state)
+    RoundScoreBoard(players: PreviewData.snapshots(3), state: state) { Text("\($0 + 1)") }
 }

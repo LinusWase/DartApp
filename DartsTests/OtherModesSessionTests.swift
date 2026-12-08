@@ -53,6 +53,27 @@ import Testing
         #expect(session.winnerNames == "A and B")
     }
 
+    @Test func coloursKeepsItsColoursAfterReloadAndRematch() throws {
+        let config = ColoursConfig.random(rounds: 2)
+        let session = try GameSession<ColoursState>.start(config: config, playerIDs: ids, context: context)
+        #expect(session.game.modeRaw == "colours")
+        session.throwDart(.double(20))
+        #expect(try reload(session).state == session.state)
+        #expect(try reload(session).state.colours == config.colours)
+        for _ in 0..<11 { session.throwDart(.miss) }
+        #expect(session.game.status == .completed)
+        session.undo()
+        #expect(session.game.status == .inProgress)
+        session.throwDart(.miss)
+        // A rematch draws new colours with the same number of rounds.
+        guard case .colours(let rematch) = try ActiveGame.rematch(of: session.game, context: context) else {
+            Issue.record("The rematch is not a Colours game")
+            return
+        }
+        #expect(rematch.state.config.rounds == 2)
+        #expect(rematch.game.playerIDs == [ids[1], ids[0]])
+    }
+
     @Test func klockanSessionAndActiveGameLoad() throws {
         let session = try GameSession<KlockanState>.start(config: KlockanConfig(variant: .skip), playerIDs: ids,
                                                           context: context)

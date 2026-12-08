@@ -219,6 +219,9 @@ import Testing
             #expect(stats.x01.highestVisit == s.visits.highest)
             #expect(stats.x01.visits60to99 == s.visits.range60to99 && stats.x01.visits100to139 == s.visits.range100to139)
             #expect(stats.x01.visits140to179 == s.visits.range140to179 && stats.x01.visits180 == s.visits.count180)
+            // The screens add the exclusive ranges of the old app: 60+ includes 100+, 140+ and 180.
+            #expect(stats.x01.visits60Plus == s.visits.range60to99 + s.visits.range100to139 + s.visits.range140to179
+                    + s.visits.count180)
             #expect(stats.x01.highestCheckout == s.checkout.highest)
             #expect(stats.bestLeg == s.checkout.bestLegDarts)
             #expect(near(stats.checkoutPercentage, s.checkout.percent, 0.01), "Checkout % of \(player.name)")

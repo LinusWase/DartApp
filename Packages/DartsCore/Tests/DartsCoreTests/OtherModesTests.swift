@@ -393,6 +393,7 @@ private let misses: [Segment] = [.miss, .miss, .miss]
         check(CricketConfig(), players: players, seed: 1, as: CricketState.self)
         check(CricketConfig(cutThroat: true, roundLimit: nil), players: players, seed: 2, as: CricketState.self)
         check(ShanghaiConfig(rounds: 20), players: players, seed: 3, as: ShanghaiState.self)
+        check(ColoursConfig(rounds: 20, seed: 42), players: players, seed: 8, as: ColoursState.self)
         for (i, variant) in KlockanConfig.Variant.allCases.enumerated() {
             check(KlockanConfig(variant: variant), players: players, seed: UInt64(10 + i), as: KlockanState.self)
         }
@@ -410,6 +411,7 @@ private let misses: [Segment] = [.miss, .miss, .miss]
         #expect(GameModes.type(for: "shanghai") == ShanghaiState.self)
         #expect(GameModes.type(for: "klockan") == KlockanState.self)
         #expect(GameModes.type(for: "treben") == TrebenState.self)
+        #expect(GameModes.type(for: "colours") == ColoursState.self)
         #expect(GameModes.type(for: "golf") == nil)
     }
 

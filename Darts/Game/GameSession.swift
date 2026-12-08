@@ -239,6 +239,7 @@ enum ActiveGame: Identifiable {
     case shanghai(GameSession<ShanghaiState>)
     case klockan(GameSession<KlockanState>)
     case treben(GameSession<TrebenState>)
+    case colours(GameSession<ColoursState>)
     case drill(GameSession<DrillState>)
     case checkoutTrainer(GameSession<CheckoutTrainerState>)
     case scoringDrill(GameSession<ScoringDrillState>)
@@ -250,6 +251,7 @@ enum ActiveGame: Identifiable {
         case .shanghai(let session): session.id
         case .klockan(let session): session.id
         case .treben(let session): session.id
+        case .colours(let session): session.id
         case .drill(let session): session.id
         case .checkoutTrainer(let session): session.id
         case .scoringDrill(let session): session.id
@@ -268,6 +270,10 @@ enum ActiveGame: Identifiable {
            !scores.isEmpty {
             config.startScores = Array(scores.dropFirst()) + Array(scores.prefix(1))
             configData = try JSONEncoder().encode(config)
+        }
+        // A Colours rematch draws new colours.
+        if game.mode == .colours, let config = try? game.decodedConfig() as ColoursConfig {
+            configData = try JSONEncoder().encode(ColoursConfig.random(rounds: config.rounds))
         }
         let new = Game(modeRaw: game.modeRaw, configData: configData, playerIDs: rotated,
                        statusRaw: GameStatus.inProgress.rawValue)
@@ -307,6 +313,7 @@ enum ActiveGame: Identifiable {
         case .shanghai: self = .shanghai(try GameSession(game: game, context: context))
         case .klockan: self = .klockan(try GameSession(game: game, context: context))
         case .treben: self = .treben(try GameSession(game: game, context: context))
+        case .colours: self = .colours(try GameSession(game: game, context: context))
         case .drill: self = .drill(try GameSession(game: game, context: context))
         case .checkoutTrainer: self = .checkoutTrainer(try GameSession(game: game, context: context))
         case .scoringDrill: self = .scoringDrill(try GameSession(game: game, context: context))

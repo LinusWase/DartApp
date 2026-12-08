@@ -160,6 +160,24 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 - Statistics: the match games are normal X01 games and count in all statistics.
 - Active tournaments show in the Play tab. All tournaments show in History (toolbar button "Tournaments").
 
+### 6.7 Colours
+- 1 to 8 players. 1 to 20 rounds (default 10). Mode ID `colours`.
+- Each round has a colour: white, dark, green or red. All players throw at the same colour. The colours come from a seed in the configuration, so that a replay gives the same colours. Start and Rematch make a new random seed.
+- A dart on the colour of the round scores its face value. All other darts score 0.
+- The colours of a standard board: the singles of 20, 18, 13, 10, 2, 3, 7, 8, 14 and 12 are dark, and their double and triple rings are red. The singles of the other numbers are white, and their rings are green. The outer bull (25) is green, the bull (50) is red.
+- After the last round, the players place by total. Equal totals share a place. There is no play on.
+- The game screen shows the colour of the round above the pad, and the pad highlights the numbers with that colour.
+- Statistics: average score, best score, colour hit % (darts on the colour ÷ darts), win %.
+
+### 6.8 Random
+- The "Random" row of New Game. The setup has the players and a difficulty: Easy, Normal or Hard.
+- Start draws one of X01, Cricket, Shanghai, Klockan, Treben and Colours, with equal chances (Treben only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
+- The settings of each difficulty:
+  - X01: Easy 301 Straight Out, Normal 501 Double Out, Hard 501 Double In and Double Out. One leg.
+  - Cricket: Easy and Normal standard, Hard cut-throat.
+  - Shanghai: 7, 10 or 20 rounds. Klockan: Skip, Standard or Doubles only. Treben: standard. Colours: 5, 10 or 20 rounds.
+- The game is a normal game of the drawn mode. Nothing else is stored.
+
 ---
 
 ## 7. Statistics
@@ -177,7 +195,7 @@ Statistics only use **completed** games. All formulas live in `DartsCore`, each 
 - **First-9 average** = average of the first 9 darts of each leg (or fewer if the leg was shorter).
 - **Checkout %** = legs finished ÷ darts thrown at a finish. A "dart at a finish" is a dart thrown when the remaining score can be finished with one dart under the out rule (Double Out: 2–40 even, or 50). Shown only for Double/Master Out games.
 - **Highest checkout**, **best leg** (fewest darts), **average darts per leg**.
-- **Visit counts:** 60+, 100+, 140+, 180, and highest visit (busted visits excluded). The counts are **exclusive ranges**: "60+" = 60–99, "100+" = 100–139, "140+" = 140–179, "180" = 180. Only complete 3-dart visits that did not bust count.
+- **Visit counts:** 60+, 100+, 140+, 180, and highest visit (busted visits excluded). Each count **includes the higher visits** (owner decision, 2026-12-08): "60+" = 60 or more, "100+" = 100 or more, "140+" = 140 or more, "180" = 180. Only complete 3-dart visits that did not bust count. The engine keeps exclusive ranges (60–99, 100–139, 140–179, 180), as the old-app stats do, and adds them for the screens. The Stats tab shows the four counts of each selected player in the "Scoring" card (X01 and All Modes).
 - **Busts** count, **legs played / won / win %** (legs the player took part in), **matches played / won / win %** (completed X01 matches).
 - **Darts per match** = darts thrown ÷ matches played.
 - **Double %** = darts that hit any double (Bull 50 included) ÷ all darts thrown × 100.

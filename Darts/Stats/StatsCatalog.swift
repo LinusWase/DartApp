@@ -78,6 +78,7 @@ extension StatsGameType {
         case .shanghai: "Shanghai"
         case .klockan: "Klockan"
         case .treben: "Treben"
+        case .colours: "Colours"
         }
     }
 }
@@ -130,10 +131,10 @@ enum StatsCatalog {
         StatItem(id: "highOut", title: "Highest Checkout", format: .integer, higherIsBetter: true) { nonZero($0.x01.highestCheckout) },
         StatItem(id: "bestLeg", title: "Best Leg (darts)", format: .integer, higherIsBetter: false) { $0.bestLeg.map(Double.init) },
         StatItem(id: "dartsPerLeg", title: "Darts per Leg", format: .decimal, higherIsBetter: false) { $0.averageDartsPerLeg },
-        // Exclusive ranges: 60–99, 100–139, 140–179, 180 (the titles stay as in the old app).
-        StatItem(id: "v60", title: "60+", format: .integer, higherIsBetter: true) { int($0.x01.visits60to99) },
-        StatItem(id: "v100", title: "100+", format: .integer, higherIsBetter: true) { int($0.x01.visits100to139) },
-        StatItem(id: "v140", title: "140+", format: .integer, higherIsBetter: true) { int($0.x01.visits140to179) },
+        // Each count includes the higher visits: 60+ counts all visits of 60 or more (owner decision).
+        StatItem(id: "v60", title: "60+", format: .integer, higherIsBetter: true) { int($0.x01.visits60Plus) },
+        StatItem(id: "v100", title: "100+", format: .integer, higherIsBetter: true) { int($0.x01.visits100Plus) },
+        StatItem(id: "v140", title: "140+", format: .integer, higherIsBetter: true) { int($0.x01.visits140Plus) },
         StatItem(id: "v180", title: "180", format: .integer, higherIsBetter: true) { int($0.x01.visits180) },
         StatItem(id: "highVisit", title: "Highest Visit", format: .integer, higherIsBetter: true) { nonZero($0.x01.highestVisit) },
         StatItem(id: "comebackLegs", title: "Leg Comebacks", format: .integer, higherIsBetter: true) { int($0.x01.comebackLegs) },
@@ -178,6 +179,16 @@ enum StatsCatalog {
         winPercentage,
     ]
 
+    static let colours: [StatItem] = [
+        StatItem(id: "coAvg", title: "Points per Round", format: .decimal, higherIsBetter: true) { $0.coloursPointsPerRound },
+        StatItem(id: "coBest", title: "Best Score", format: .integer, higherIsBetter: true) { nonZero($0.colours.bestScore) },
+        StatItem(id: "coHit", title: "Colour Hit %", format: .percent, higherIsBetter: true) { $0.coloursHitPercentage },
+        winPercentage,
+    ]
+
+    /// The visit counts of the "Scoring" card: 60+, 100+, 140+ and 180 (each count includes the higher visits).
+    static var visitCounts: [StatItem] { ["v60", "v100", "v140", "v180"].compactMap { id in x01.first { $0.id == id } } }
+
     /// Double % and Triple %: how often a dart hits any double (Bull 50 included) or any triple.
     static let doublePercentage = StatItem(id: "doublePct", title: "Double %", format: .percent, higherIsBetter: true) { $0.doublePercentage }
     static let triplePercentage = StatItem(id: "triplePct", title: "Triple %", format: .percent, higherIsBetter: true) { $0.triplePercentage }
@@ -194,12 +205,13 @@ enum StatsCatalog {
         case .shanghai: shanghai
         case .klockan: klockan
         case .treben: treben
+        case .colours: colours
         }
         var hidden = Set(mode.map(\.id))
         // X01 has its own "Games Played", "Games Won" and "Game Win %" (the leaderboard needs them).
         switch type {
         case .x01Combined, .x01: hidden.formUnion(["games", "wins", "winPct"])
-        case .all, .cricket, .shanghai, .klockan, .treben: break
+        case .all, .cricket, .shanghai, .klockan, .treben, .colours: break
         }
         return mode + common.filter { !hidden.contains($0.id) }
     }
@@ -215,6 +227,7 @@ enum StatsCatalog {
         case .shanghai: ["shAvg", "shBest", "shanghais", "winPct"]
         case .klockan: ["klAvg", "klBest", "winPct", "games"]
         case .treben: ["trSurvive", "trAvg", "winPct", "games"]
+        case .colours: ["coAvg", "coBest", "coHit", "winPct"]
         }
         let all = items(for: type)
         return ids.compactMap { id in all.first { $0.id == id } }

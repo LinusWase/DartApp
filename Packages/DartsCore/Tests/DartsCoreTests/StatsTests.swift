@@ -64,6 +64,8 @@ private func stats(_ inputs: [StatsGameInput], type: StatsGameType = .all, playe
         #expect(a.first9Average == 60)
         #expect(a.threeDartAverage == 90)
         #expect(a.x01.visits180 == 1 && a.x01.visits140to179 == 0 && a.x01.visits60to99 == 3, "Exclusive ranges")
+        // The "60+" statistics include the higher visits: 3 visits of 60 and one 180.
+        #expect(a.x01.visits60Plus == 4 && a.x01.visits100Plus == 1 && a.x01.visits140Plus == 1)
     }
 
     @Test func dartsBeforeOpeningScoreZero() {

@@ -73,6 +73,10 @@ struct PlayView: View {
                             ModeRow(title: mode.title, detail: mode.detail, systemImage: mode.systemImage)
                         }
                     }
+                    NavigationLink(value: PlayRoute.random) {
+                        ModeRow(title: "Random", detail: "Choose the players and the difficulty. Start shows the game.",
+                                systemImage: "dice")
+                    }
                 }
                 Section("Tournament") {
                     ForEach(activeTournaments) { tournament in
@@ -101,6 +105,8 @@ struct PlayView: View {
                 case .mode(.shanghai): ShanghaiSetupView { start(ShanghaiState.self, $0, $1, as: ActiveGame.shanghai) }
                 case .mode(.klockan): KlockanSetupView { start(KlockanState.self, $0, $1, as: ActiveGame.klockan) }
                 case .mode(.treben): TrebenSetupView { start(TrebenState.self, $0, $1, as: ActiveGame.treben) }
+                case .mode(.colours): ColoursSetupView { start(ColoursState.self, $0, $1, as: ActiveGame.colours) }
+                case .random: RandomGameSetupView(onStart: start)
                 case .mode(.drill), .training(.daily):
                     DailyChallengeSetupView { start(DrillState.self, $0, [$1], as: ActiveGame.drill) }
                 case .training(.targetPractice):
@@ -158,6 +164,18 @@ struct PlayView: View {
         }
     }
 
+    /// Starts a game that the Random mode drew.
+    private func start(_ game: RandomGame, _ playerIDs: [UUID]) {
+        switch game {
+        case .x01(let config): start(X01State.self, config, playerIDs, as: ActiveGame.x01)
+        case .cricket(let config): start(CricketState.self, config, playerIDs, as: ActiveGame.cricket)
+        case .shanghai(let config): start(ShanghaiState.self, config, playerIDs, as: ActiveGame.shanghai)
+        case .klockan(let config): start(KlockanState.self, config, playerIDs, as: ActiveGame.klockan)
+        case .treben(let config): start(TrebenState.self, config, playerIDs, as: ActiveGame.treben)
+        case .colours(let config): start(ColoursState.self, config, playerIDs, as: ActiveGame.colours)
+        }
+    }
+
     /// The players of a rematch in the new throw order, or `nil` if a player is archived or deleted.
     private func rematchPlayers(for game: Game) -> [PlayerSnapshot]? {
         let byID = Dictionary(players.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -207,6 +225,8 @@ enum PlayRoute: Hashable {
     case training(TrainingRoute)
     case newTournament
     case tournament(UUID)
+    /// The Random mode: a drawn game of one mode.
+    case random
 }
 
 private struct ModeRow: View {

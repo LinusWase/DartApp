@@ -1,0 +1,67 @@
+import Foundation
+import Testing
+@testable import DartsCore
+
+/// The Random mode: a mode with equal chances, and its configuration for the difficulty.
+@Suite struct RandomGameTests {
+    @Test func configurationsForEachDifficulty() {
+        #expect(RandomGame.game(modeID: "x01", difficulty: .easy) == .x01(X01Config(startScore: 301, outRule: .straight)))
+        #expect(RandomGame.game(modeID: "x01", difficulty: .normal) == .x01(X01Config(startScore: 501, outRule: .double)))
+        #expect(RandomGame.game(modeID: "x01", difficulty: .hard)
+                == .x01(X01Config(startScore: 501, inRule: .double, outRule: .double)))
+        #expect(RandomGame.game(modeID: "cricket", difficulty: .normal) == .cricket(CricketConfig()))
+        #expect(RandomGame.game(modeID: "cricket", difficulty: .hard) == .cricket(CricketConfig(cutThroat: true)))
+        #expect(RandomGame.game(modeID: "shanghai", difficulty: .easy) == .shanghai(ShanghaiConfig(rounds: 7)))
+        #expect(RandomGame.game(modeID: "shanghai", difficulty: .hard) == .shanghai(ShanghaiConfig(rounds: 20)))
+        #expect(RandomGame.game(modeID: "klockan", difficulty: .easy) == .klockan(KlockanConfig(variant: .skip)))
+        #expect(RandomGame.game(modeID: "klockan", difficulty: .hard) == .klockan(KlockanConfig(variant: .doublesOnly)))
+        #expect(RandomGame.game(modeID: "treben", difficulty: .hard) == .treben(TrebenConfig()))
+        #expect(RandomGame.game(modeID: "colours", difficulty: .easy, coloursSeed: 3)
+                == .colours(ColoursConfig(rounds: 5, seed: 3)))
+        #expect(RandomGame.game(modeID: "drill", difficulty: .easy) == nil, "No training modes")
+    }
+
+    @Test func allConfigurationsAreValid() {
+        for modeID in RandomGame.modeIDs {
+            for difficulty in RandomDifficulty.allCases {
+                let game = RandomGame.game(modeID: modeID, difficulty: difficulty)
+                #expect(game?.modeID == modeID)
+                let valid: Bool? = switch game {
+                case .x01(let c): c.isValid
+                case .cricket(let c): c.isValid
+                case .shanghai(let c): c.isValid
+                case .klockan(let c): c.isValid
+                case .treben(let c): c.isValid
+                case .colours(let c): c.isValid
+                case nil: nil
+                }
+                #expect(valid == true, "\(modeID) \(difficulty)")
+            }
+        }
+    }
+
+    @Test func oneOrMorePlayers() {
+        #expect(!RandomGame.modeIDs(playerCount: 1).contains("treben"))
+        #expect(RandomGame.modeIDs(playerCount: 1).count == 5)
+        #expect(RandomGame.modeIDs(playerCount: 2) == RandomGame.modeIDs)
+        var random = SeededRandom(seed: 1)
+        for _ in 0..<200 {
+            #expect(RandomGame.draw(difficulty: .normal, playerCount: 1, using: &random)?.modeID != "treben")
+        }
+    }
+
+    @Test func drawAgainChangesTheMode() {
+        var random = SeededRandom(seed: 4)
+        for modeID in RandomGame.modeIDs {
+            for _ in 0..<30 {
+                #expect(RandomGame.draw(difficulty: .easy, playerCount: 3, excluding: modeID, using: &random)?.modeID != modeID)
+            }
+        }
+    }
+
+    @Test func drawsEveryMode() {
+        var random = SeededRandom(seed: 9)
+        let drawn = Set((0..<300).compactMap { _ in RandomGame.draw(difficulty: .hard, playerCount: 2, using: &random)?.modeID })
+        #expect(drawn == Set(RandomGame.modeIDs))
+    }
+}

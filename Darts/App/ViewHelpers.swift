@@ -36,6 +36,10 @@ extension ShanghaiConfig {
     nonisolated var summary: String { "Shanghai · \(rounds) rounds" }
 }
 
+extension ColoursConfig {
+    nonisolated var summary: String { "Colours · " + (rounds == 1 ? "1 round" : "\(rounds) rounds") }
+}
+
 extension DrillConfig {
     /// For example "Daily Challenge · Doubles Tour", "Target Practice · D16" or "Three-Dart Challenge · Hard".
     nonisolated var summary: String {
