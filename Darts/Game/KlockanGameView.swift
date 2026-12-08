@@ -54,6 +54,8 @@ func klockanTargetText(_ target: Int) -> String {
 }
 
 /// One player in Klockan: the current target, the darts of the last visit (a hit is green) and a 1–20 + Bull track.
+/// The row has the same size for all players and in all turns: the target has one font size, the dart count
+/// never gets smaller, and the dart slots show placeholders before the first visit.
 struct KlockanRow: View {
     let player: PlayerSnapshot
     let state: KlockanPlayerState
@@ -62,42 +64,32 @@ struct KlockanRow: View {
     let isActive: Bool
     var place: Int?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var slotWidth: CGFloat = 40
+    @ScaledMetric(relativeTo: .subheadline) private var slotHeight: CGFloat = 24
+    @ScaledMetric(relativeTo: .largeTitle) private var targetSize: CGFloat = 34
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 PlayerAvatarView(player: player, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        if isActive {
-                            Image(systemName: "arrowtriangle.right.fill").font(.caption2).foregroundStyle(Color.accentColor)
-                        }
-                        Text(player.name).font(.headline).lineLimit(1)
-                        if let place { PlaceBadge(place: place) }
-                    }
-                    HStack(spacing: 4) {
-                        Text(state.darts == 1 ? "1 dart" : "\(state.darts) darts")
-                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                            .padding(.trailing, 4)
-                        if let visit = state.lastVisit {
-                            ForEach(0..<3, id: \.self) { slot in
-                                DartSlot(segment: visit[slot], isHit: lastHits.indices.contains(slot) && lastHits[slot],
-                                         font: .subheadline.weight(.semibold))
-                                    .frame(width: 44, height: 24)
-                            }
+                VStack(alignment: .leading, spacing: 4) {
+                    nameLine
+                    if stacksSlots {
+                        dartCount
+                    } else {
+                        HStack(spacing: 8) {
+                            dartCount
+                            slots
                         }
                     }
                 }
-                Spacer()
-                if state.hasFinished {
-                    Label("Done", systemImage: "checkmark.circle.fill")
-                        .font(.title3.weight(.bold)).foregroundStyle(Color.accentColor)
-                } else {
-                    Text(klockanTargetText(state.target))
-                        .font(.system(size: isActive ? 40 : 30, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .contentTransition(.numericText(value: Double(state.target)))
-                }
+                Spacer(minLength: 8)
+                target
             }
+            // From xxLarge text the slots get their own line with the full width of the row, so that the row
+            // never gets wider than the screen. The text size alone selects the layout (no change during play).
+            if stacksSlots { slots }
             HStack(spacing: 2) {
                 ForEach(1...KlockanState.bullTarget, id: \.self) { target in
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
@@ -123,6 +115,50 @@ struct KlockanRow: View {
         .accessibilityLabel("\(player.name), " + (place.map { "\(ordinal($0)) place, " } ?? "")
             + (state.hasFinished ? "finished" : "target \(klockanTargetText(state.target))")
             + ", \(state.darts) darts" + lastVisitText + (isActive ? ", throwing now" : ""))
+    }
+
+    private var stacksSlots: Bool { dynamicTypeSize >= .xxLarge }
+
+    private var nameLine: some View {
+        HStack(spacing: 4) {
+            if isActive {
+                Image(systemName: "arrowtriangle.right.fill").font(.caption2).foregroundStyle(Color.accentColor)
+            }
+            Text(player.name).font(.headline).lineLimit(1)
+            if let place { PlaceBadge(place: place) }
+        }
+    }
+
+    private var dartCount: some View {
+        Text(state.darts == 1 ? "1 dart" : "\(state.darts) darts")
+            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    /// The 3 darts of the last visit, or placeholders before the first visit.
+    private var slots: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3, id: \.self) { slot in
+                DartSlot(segment: state.lastVisit?[slot], isHit: lastHits.indices.contains(slot) && lastHits[slot],
+                         font: .subheadline.weight(.semibold))
+                    .frame(width: slotWidth, height: slotHeight)
+            }
+        }
+    }
+
+    @ViewBuilder private var target: some View {
+        if state.hasFinished {
+            Label("Done", systemImage: "checkmark.circle.fill")
+                .font(.title3.weight(.bold)).foregroundStyle(Color.accentColor)
+                .lineLimit(1).fixedSize()
+        } else {
+            Text(klockanTargetText(state.target))
+                .font(.system(size: targetSize, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1).fixedSize()
+                .contentTransition(.numericText(value: Double(state.target)))
+        }
     }
 
     private var lastVisitText: String {
