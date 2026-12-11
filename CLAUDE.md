@@ -15,7 +15,7 @@ Personal iOS darts scoring app for one iPhone. The full specification is in `doc
 
 The repository has the remote `origin` on the owner's public GitHub. These rules replace the git steps in `docs/SPEC.md` §12.
 
-- Commit after each completed step (a feature, a fix, or a phase item). Run `swift test` and the simulator build first. Commit only when both pass.
+- Commit after each completed step (a feature, a fix, or a phase item). Run `swift test` and the simulator build first. Commit only when both pass. Also run the other tests that "Build and test" lists for each change. The full UI suite is not necessary for each commit.
 - Push to `origin` only when the owner asks for it in the session.
 - Never commit secrets or personal data. Examples: signing certificates and profiles, `.env` files, backup files (`darts-backup-*.json`, they contain player names), real names of colleagues in sample data, and Xcode file headers with a name or an employer. Use made-up names (Anna, Erik, Sara) in previews and tests.
 - Before each commit, examine `git status` and the staged diff. Stage files by name. Do not use `git add -A` or `git add .`.
@@ -148,10 +148,37 @@ cd Packages/DartsCore && swift test
 xcodebuild -project Darts.xcodeproj -scheme Darts \
   -destination 'platform=iOS Simulator,name=iPhone 17' build
 
-# App unit tests (persistence, undo) and the UI smoke test
+# App unit tests (persistence, undo), without the UI tests
 xcodebuild -project Darts.xcodeproj -scheme Darts \
-  -destination 'platform=iOS Simulator,name=iPhone 17' test
+  -destination 'platform=iOS Simulator,name=iPhone 17' -skip-testing:DartsUITests test
+
+# One UI test class or one UI test (for the screen that the change touches)
+xcodebuild -project Darts.xcodeproj -scheme Darts \
+  -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:DartsUITests/StatsUITests test
+
+# All tests, with the UI test classes in parallel on 4 simulator clones
+xcodebuild -project Darts.xcodeproj -scheme Darts \
+  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -parallel-testing-enabled YES -parallel-testing-worker-count 4 test
 ```
+
+When to run which tests (the UI tests are slow, the other tests are fast):
+
+- After each change: `swift test`, the app build and the app unit tests (`-skip-testing:DartsUITests`). These take about 1 minute.
+- If the change touches a screen: also run the UI test class of that screen with `-only-testing:`.
+- At the end of a phase, and before a push: run all tests in parallel.
+- Do not run the full UI suite after each small change.
+
+Results on 2026-12-11 (iPhone 17 simulator): `swift test` 8 s, app unit tests 35 s (with the build), all tests in parallel 6.8 min. Before the parallel classes, the full run took 28 min.
+
+UI test classes (`DartsUITests/`, all subclasses of `DartsUITestCase`): `DartsUITests` (main X01 flows, rematch, player editor), `ModeUITests` (other modes, play on, delete), `NewModeUITests` (Klockan rows, Colours, Random), `TrainingUITests`, `StatsUITests`, `ProfileUITests` (profile, board, strategy, presets), `PolishUITests`, `CompetitionUITests` (handicap, King of the Hill, tournament, scoreboard) and `ScreenshotTourUITests` (screenshots only). The parallel test runner gives each class to a simulator clone, so a new UI test goes into the class of its area. Keep each class below about 2 minutes.
+
+UI test speed rules:
+
+- Use `element.appears(within:)`, not `waitForExistence(timeout:)`. In the test log, `waitForExistence` checked first after about 1 s, also when the element existed already.
+- To check that an element goes away, use `XCTAssertTrue(element.waitForNonExistence(timeout:))`, not `XCTAssertFalse(element.appears(within:))`.
+- In UI tests (`-uiTestingInMemoryStore`), the app turns off UIKit animations (`DartsApp.init`).
+- Before a screenshot, use `pauseForScreenshot(_:)`, not `sleep`. It waits only when `TEST_RUNNER_SCREENSHOT_DIR` is set.
 
 Performance with about 2 years of daily games (`SampleGames` in DartsCore generates them):
 
@@ -172,10 +199,10 @@ Review screenshots of the main screens with sample data (debug only, in-memory s
 ```sh
 xcrun simctl ui <simulator-id> appearance dark   # or light
 TEST_RUNNER_SCREENSHOT_DIR=<dir> TEST_RUNNER_SCREENSHOT_PREFIX=dark [TEST_RUNNER_LARGE_TEXT=1] \
-  xcodebuild ... -only-testing:DartsUITests/DartsUITests/testReviewScreenshots test
+  xcodebuild ... -only-testing:DartsUITests/ScreenshotTourUITests/testReviewScreenshots test
 ```
 
-The UI test starts the app with `-uiTestingInMemoryStore`, so it does not touch real data. To save screenshots, set `TEST_RUNNER_SCREENSHOT_DIR=<dir>`.
+The UI tests start the app with `-uiTestingInMemoryStore`, so they do not touch real data. To save screenshots, set `TEST_RUNNER_SCREENSHOT_DIR=<dir>`. The tours in `ScreenshotTourUITests` (`testReviewScreenshots`, `testUXAuditTour`) run only when `TEST_RUNNER_SCREENSHOT_DIR` is set. Without it, the test runner skips them.
 
 The `appintentsmetadataprocessor` line "Metadata extraction skipped" is a tool log line, not a compiler warning.
 

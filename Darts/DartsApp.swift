@@ -12,6 +12,8 @@ struct DartsApp: App {
         #if DEBUG
         // UI tests start with the default stats filter, so that a filter from an earlier run does not change them.
         if inMemory { UserDefaults.standard.removeObject(forKey: SettingsKeys.statsFilter) }
+        // UI tests wait until each animation stops. Without UIKit animations (push, sheet, alert), the UI tests run faster.
+        if inMemory { UIView.setAnimationsEnabled(false) }
         // Sample games for UI tests, only in the in-memory store.
         if inMemory, arguments.contains("-uiTestingSampleData"), case .success(let container) = container {
             try? SampleDataLoader.fill(container.mainContext)

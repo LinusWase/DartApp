@@ -6,7 +6,7 @@ This audit examines every screen against the guidelines in `UX_IMPROVEMENTS_PROM
 
 ## Method
 
-- The UI test `DartsUITests/testUXAuditTour` visits each screen with the sample data (`-uiTestingSampleData`, in-memory store) and saves a screenshot of each screen.
+- The UI test `ScreenshotTourUITests/testUXAuditTour` visits each screen with the sample data (`-uiTestingSampleData`, in-memory store) and saves a screenshot of each screen.
 - The screenshots are in `docs/ux-screenshots/before/`. The prefix `light-` is light mode, `dark-` is dark mode, and `large-` is the largest accessibility text size (`AccessibilityXXXL`) in light mode.
 - The UI test takes the screenshots with `XCUIScreen` instead of `xcrun simctl io booted screenshot`. The result is the same image of the simulator screen, and the test can repeat the tour exactly in step 3.
 - Reduce Motion does not change a still screenshot. The audit examines Reduce Motion in the code instead (finding A3).
