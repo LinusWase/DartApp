@@ -171,12 +171,12 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 
 ### 6.8 Random
 - The "Random" row of New Game. The setup has the players and a difficulty: Easy, Normal or Hard.
-- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown, Checkout Clash and Dart Cartographer, with equal chances (Treben, Checkout Clash and Dart Cartographer only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
+- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown, Checkout Clash, Dart Cartographer and The Heist, with equal chances (Treben, Checkout Clash and Dart Cartographer only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
 - The settings of each difficulty:
   - X01: Easy 301 Straight Out, Normal 501 Double Out, Hard 501 Double In and Double Out. One leg.
   - Cricket: Easy and Normal standard, Hard cut-throat.
   - Shanghai: 7, 10 or 20 rounds. Klockan: Skip, Standard or Doubles only. Treben: standard. Colours: 5, 10 or 20 rounds.
-  - Showdown: standard (all difficulties). Checkout Clash: 5 rounds with Easy, Normal or Hard targets. Dart Cartographer: standard (no options).
+  - Showdown: standard (all difficulties). Checkout Clash: 5 rounds with Easy, Normal or Hard targets. Dart Cartographer: standard (no options). The Heist: 3 locks and alarm 25, 5 locks and alarm 25, or 7 locks and alarm 20.
 - The game is a normal game of the drawn mode. Nothing else is stored.
 
 ### 6.9 Showdown (Around the Board: Showdown)
@@ -205,6 +205,17 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 - The other places go by the longest chain, then by the number of wedges. There is no play on.
 - The game screen shows the board with the claimed wedges in the colour and with the initials of the owner, and a row for each player (chain, wedges, wedges with 1 mark). A claim gives a message and a haptic (`GameEvent.claimed`). The pad highlights the free wedges with a mark and the free neighbours of the own wedges.
 - Statistics: wedges per game, darts per wedge (lower is better), average chain, win %.
+
+### 6.12 The Heist (co-operative)
+- 1 to 8 players. Mode ID `heist`. 3 to 10 locks (default 5). Alarm limit 10 to 60 (default 25).
+- The players are one team. They throw in turn, one visit each.
+- Each lock is a target from a seed in the configuration (`HeistConfig.targets`): a number 1 to 20 or the bull. Two locks in sequence never have the same target. Start and Rematch make a new seed.
+- A dart in the target of the current lock gives marks: single 1, double 2, triple 3, outer bull 1, bull 2. 3 marks open the lock. Extra marks are lost. The marks stay on the lock for the next player.
+- Each dart without a mark adds 1 to the alarm.
+- All locks open: the team wins, and all players share 1st place. The alarm reaches its limit: the team loses. The game is completed without a place and without a winner (`DartGame.isFinished` is also true when `isOver` is true).
+- The game screen shows the locks in sequence, the alarm as a bar with numbers, a row for each player, and the current lock with its marks above the pad. An open lock gives a message and a haptic (`GameEvent.claimed`). A lost game gives an error haptic.
+- History shows "Vault cracked" or "Alarm" in place of the winners.
+- Statistics: heists cracked % (in place of the win %), locks open %, lock hit % (darts with a mark ÷ darts). The lock is a known target number. Head-to-head leaves out The Heist (`GameAnalysis.isCoop`).
 
 ---
 

@@ -33,6 +33,7 @@ public struct PlayerStats: Hashable, Sendable {
     public var showdown = KlockanCounters()
     public var checkoutClash = CheckoutClashCounters()
     public var cartographer = CartographerCounters()
+    public var heist = HeistCounters()
 
     public init(playerID: UUID) {
         self.playerID = playerID
@@ -63,6 +64,7 @@ public struct PlayerStats: Hashable, Sendable {
         if let counters = game.showdown { showdown.add(counters) }
         if let counters = game.checkoutClash { checkoutClash.add(counters) }
         if let counters = game.cartographer { cartographer.add(counters) }
+        if let counters = game.heist { heist.add(counters) }
     }
 
     private static func ratio(_ part: Int, _ whole: Int, times factor: Double = 1) -> Double? {
@@ -194,6 +196,17 @@ public struct PlayerStats: Hashable, Sendable {
 
     /// Dart Cartographer average chain = the longest chain at the end of each game ÷ games.
     public var cartographerAverageChain: Double? { Self.ratio(cartographer.chainTotal, cartographer.games) }
+
+    // MARK: - The Heist
+
+    /// Heists cracked % = games where the team opened all locks ÷ games × 100.
+    public var heistCrackedPercentage: Double? { Self.ratio(heist.cracked, heist.games, times: 100) }
+
+    /// Locks opened % = locks that the team opened ÷ locks of the games × 100.
+    public var heistLocksPercentage: Double? { Self.ratio(heist.locksOpened, heist.locks, times: 100) }
+
+    /// Lock hit % = darts of the player that gave a mark ÷ darts of the player × 100.
+    public var heistHitPercentage: Double? { Self.ratio(heist.markDarts, heist.darts, times: 100) }
 
     // MARK: - Treben
 

@@ -262,6 +262,7 @@ struct StatsDashboard: View {
         case .showdown: "Darts to Finish"
         case .checkoutClash: "Checkout %"
         case .cartographer: "Wedges per Game"
+        case .heist: "Lock Hit %"
         case .all: ""
         }
     }
@@ -269,7 +270,7 @@ struct StatsDashboard: View {
     private var showsVisitCounts: Bool {
         switch filter.gameType {
         case .all, .x01Combined, .x01: true
-        case .cricket, .shanghai, .klockan, .treben, .colours, .showdown, .checkoutClash, .cartographer: false
+        case .cricket, .shanghai, .klockan, .treben, .colours, .showdown, .checkoutClash, .cartographer, .heist: false
         }
     }
 
@@ -279,7 +280,7 @@ struct StatsDashboard: View {
         case .cricket: "Marks per Target"
         case .shanghai: "Hit % per Number"
         case .klockan: "Hit % per Target"
-        case .treben, .colours, .showdown, .checkoutClash, .cartographer, .all: nil
+        case .treben, .colours, .showdown, .checkoutClash, .cartographer, .heist, .all: nil
         }
     }
 }

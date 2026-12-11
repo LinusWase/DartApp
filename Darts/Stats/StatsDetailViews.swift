@@ -61,7 +61,7 @@ struct ModeDetailsView: View {
             return (1...KlockanState.bullTarget).map { n in
                 Row(id: "k\(n)", title: klockanTargetText(n)) { percent($0.klockanHitPercentage(n)) }
             }
-        case .treben, .colours, .showdown, .checkoutClash, .cartographer, .all:
+        case .treben, .colours, .showdown, .checkoutClash, .cartographer, .heist, .all:
             return []
         }
     }
@@ -103,7 +103,7 @@ struct ModeDetailsView: View {
         case .cricket: "Marks per Target"
         case .shanghai: "Hit % per Number"
         case .klockan: "Hit % per Target"
-        case .treben, .colours, .showdown, .checkoutClash, .cartographer, .all: ""
+        case .treben, .colours, .showdown, .checkoutClash, .cartographer, .heist, .all: ""
         }
     }
 
@@ -113,7 +113,7 @@ struct ModeDetailsView: View {
         case .cricket: "All marks on each target, extra marks included."
         case .shanghai: "Darts that hit the round's number, of all darts in that round."
         case .klockan: "Darts that hit the target, of all darts at that target."
-        case .treben, .colours, .showdown, .checkoutClash, .cartographer, .all: ""
+        case .treben, .colours, .showdown, .checkoutClash, .cartographer, .heist, .all: ""
         }
     }
 }

@@ -27,11 +27,12 @@ public enum RandomGame: Hashable, Sendable {
     case showdown(ShowdownConfig)
     case checkoutClash(CheckoutClashConfig)
     case cartographer(CartographerConfig)
+    case heist(HeistConfig)
 
     /// The modes that the Random mode can draw.
     public static let modeIDs = [X01State.modeID, CricketState.modeID, ShanghaiState.modeID, KlockanState.modeID,
                                  TrebenState.modeID, ColoursState.modeID, ShowdownState.modeID,
-                                 CheckoutClashState.modeID, CartographerState.modeID]
+                                 CheckoutClashState.modeID, CartographerState.modeID, HeistState.modeID]
 
     /// The mode IDs that `playerCount` players can play (Treben, Checkout Clash and Dart Cartographer need 2 players or more).
     public static func modeIDs(playerCount: Int) -> [String] {
@@ -58,8 +59,9 @@ public enum RandomGame: Hashable, Sendable {
     /// - Showdown: the standard game (the twists come from the seed).
     /// - Checkout Clash: 5 rounds with easy, normal or hard targets.
     /// - Dart Cartographer: the standard game (no options).
+    /// - The Heist: 3 locks and alarm 25, 5 locks and alarm 25, or 7 locks and alarm 20.
     ///
-    /// `seed` is the seed of the modes with a random draw (Colours, Showdown, Checkout Clash).
+    /// `seed` is the seed of the modes with a random draw (Colours, Showdown, Checkout Clash, The Heist).
     public static func game(modeID: String, difficulty: RandomDifficulty, seed: Int = 0) -> RandomGame? {
         switch modeID {
         case X01State.modeID:
@@ -94,6 +96,12 @@ public enum RandomGame: Hashable, Sendable {
             return .checkoutClash(CheckoutClashConfig(rounds: 5, level: level, seed: seed))
         case CartographerState.modeID:
             return .cartographer(CartographerConfig())
+        case HeistState.modeID:
+            return switch difficulty {
+            case .easy: .heist(HeistConfig(locks: 3, alarm: 25, seed: seed))
+            case .normal: .heist(HeistConfig(locks: 5, alarm: 25, seed: seed))
+            case .hard: .heist(HeistConfig(locks: 7, alarm: 20, seed: seed))
+            }
         default:
             return nil
         }
@@ -118,6 +126,7 @@ public enum RandomGame: Hashable, Sendable {
         case .showdown: ShowdownState.modeID
         case .checkoutClash: CheckoutClashState.modeID
         case .cartographer: CartographerState.modeID
+        case .heist: HeistState.modeID
         }
     }
 }

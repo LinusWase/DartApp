@@ -60,7 +60,7 @@ extension GameConfig {
 public protocol DartGame: Hashable, Sendable {
     associatedtype Config: GameConfig
 
-    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, `drill`, `checkoutTrainer` or
+    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, `heist`, `drill`, `checkoutTrainer` or
     /// `scoringDrill`. Never change it.
     static var modeID: String { get }
     /// The supported number of players.
@@ -95,8 +95,9 @@ extension DartGame {
     /// The players in 1st place. Empty until 1st place is decided.
     public var winnerIndices: [Int] { placements.first ?? [] }
 
-    /// True when 1st place is decided. The game counts as completed from this dart.
-    public var isFinished: Bool { !placements.isEmpty }
+    /// True when 1st place is decided, or the game ended without a winner (a lost game of The Heist).
+    /// The game counts as completed from this dart.
+    public var isFinished: Bool { !placements.isEmpty || isOver }
 
     /// True if the player has a place and throws no more darts.
     public func hasPlace(_ index: Int) -> Bool { placements.contains { $0.contains(index) } }
@@ -166,7 +167,7 @@ public struct GameVisitRecord: Hashable, Sendable {
 /// All game modes, for code that works with the stored mode ID.
 public enum GameModes {
     public static let all: [any DartGame.Type] = [X01State.self, CricketState.self, ShanghaiState.self, KlockanState.self,
-                                                  TrebenState.self, ColoursState.self, ShowdownState.self, CheckoutClashState.self, CartographerState.self, DrillState.self, CheckoutTrainerState.self,
+                                                  TrebenState.self, ColoursState.self, ShowdownState.self, CheckoutClashState.self, CartographerState.self, HeistState.self, DrillState.self, CheckoutTrainerState.self,
                                                   ScoringDrillState.self]
 
     public static func type(for modeID: String) -> (any DartGame.Type)? {

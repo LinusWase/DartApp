@@ -139,6 +139,28 @@ struct CartographerSetupView: View {
     }
 }
 
+/// The Heist setup: the locks and the alarm. Each game gets new random locks at Start.
+struct HeistSetupView: View {
+    let onStart: (HeistConfig, [UUID]) -> Void
+
+    var body: some View {
+        ModeSetupView(modeID: HeistState.modeID, title: "The Heist", defaultConfig: HeistConfig(),
+                      summary: \.summary, onStart: { config, players in
+                          onStart(HeistConfig.random(locks: config.locks, alarm: config.alarm), players)
+                      }) { $config in
+            Section {
+                Stepper("\(config.locks) locks", value: $config.locks, in: HeistConfig.lockRange)
+                Stepper("Alarm at \(config.alarm) misses", value: $config.alarm, in: HeistConfig.alarmRange)
+            } header: {
+                Text("Vault")
+            } footer: {
+                Text("A team game: all players win or lose together. Each lock is a random number or the bull, and "
+                     + "3 marks open it. Each dart without a mark adds 1 to the alarm.")
+            }
+        }
+    }
+}
+
 /// The Klockan setup: the variant.
 struct KlockanSetupView: View {
     let onStart: (KlockanConfig, [UUID]) -> Void

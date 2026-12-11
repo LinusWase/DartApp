@@ -58,7 +58,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | Key | Type | Description |
 |---|---|---|
 | `id` | UUID string | The unique ID of the game. |
-| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
+| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, `heist`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
 | `config` | object | The configuration of the mode. See the configuration sections. |
 | `playerIDs` | array of UUID strings | 1 to 8 different players, in throw order. Each ID must be in `players`. |
 | `status` | string | `inProgress` or `completed`. |
@@ -181,6 +181,16 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 ## Dart Cartographer configuration
 
 An empty object (`{}`). The game has no options.
+
+## Heist configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `locks` | integer | 3 to 10. |
+| `alarm` | integer | 10 to 60. The darts without a mark that set off the alarm. |
+| `seed` | integer | 0 to 4294967295. The seed of the lock draw (`HeistConfig.targets`). The same seed always gives the same locks. |
+
+A lost Heist game is completed with an empty `winnerIDs` list.
 
 ## Drill configuration
 

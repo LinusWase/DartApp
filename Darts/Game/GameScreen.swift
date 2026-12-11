@@ -13,6 +13,8 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
     var bustText: ((Int) -> String)?
     /// The text of a `.claimed` event for the player who threw, for example "Anna claims 20".
     var claimText: ((Int) -> String)?
+    /// The announcement at the end of the game, in place of "Anna wins." (The Heist: the result of the team).
+    var gameOverText: (() -> String)?
     /// A message that stays until the state changes, for example "Leg to Anna · 81 checkout".
     var persistentMessage: String?
     /// The style of `persistentMessage`, for example `.bust` for a number that the player did not finish.
@@ -82,7 +84,9 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             case .bust, .lifeLost, .knockedOut: .error
             case .attemptFailed: .warning
             case .pointScored, .claimed: .impact(weight: .medium)
-            case .legWon, .setWon, .playerFinished, .placed, .matchWon: .success
+            case .legWon, .setWon, .playerFinished, .placed: .success
+            // A game that ends without a winner (the alarm in The Heist) is a loss.
+            case .matchWon: session.state.winnerIndices.isEmpty ? .error : .success
             }
         }
         .onChange(of: session.feedback) { _, new in
@@ -181,9 +185,9 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         case .claimed: (claimText?(feedback.playerIndex) ?? thrower) + "." + (turnChanged(feedback) ? " \(next) to throw." : "")
         case .legWon: isTraining ? "Finished. Next number." : "Leg won. \(next) starts the next leg."
         case .setWon: "Set won. \(next) starts the next set."
-        case .matchWon: isTraining ? "Training complete." : session.state.winnerIndices.count > 1
+        case .matchWon: gameOverText?() ?? (isTraining ? "Training complete." : session.state.winnerIndices.count > 1
             ? "Draw. \(session.winnerNames) share the win."
-            : "\(session.winnerNames) wins."
+            : "\(session.winnerNames) wins.")
         case .placed: session.lastPlacementText
         case .undo: feedback.undone.isEmpty ? nil
             : "Undid \(feedback.undone.map(\.spokenName).formatted(.list(type: .and))), \(thrower)."
@@ -291,6 +295,12 @@ struct ResultScaffold<Table: View>: View {
     let subtitle: String
     /// For example "Shanghai!" for a special win.
     var badge: String?
+    /// The headline in place of "Anna wins" (The Heist: the result of the team).
+    var headline: String?
+    /// The symbol above the headline.
+    var systemImage = "trophy.fill"
+    /// The colour of the symbol.
+    var symbolColour = Color.yellow
     /// The place that the remaining players can play for next, or `nil` when the game is over.
     var nextPlace: Int?
     var onContinue: () -> Void = {}
@@ -306,13 +316,13 @@ struct ResultScaffold<Table: View>: View {
         ScrollView {
             VStack(spacing: 20) {
                 VStack(spacing: 8) {
-                    Image(systemName: "trophy.fill")
+                    Image(systemName: systemImage)
                         .font(.system(size: 44))
-                        .foregroundStyle(.yellow.gradient)
+                        .foregroundStyle(symbolColour.gradient)
                     HStack(spacing: -8) {
                         ForEach(winners) { PlayerAvatarView(player: $0, size: 56) }
                     }
-                    Text(headline)
+                    Text(headline ?? winnerHeadline)
                         .font(.largeTitle.bold())
                         .multilineTextAlignment(.center)
                     if let badge {
@@ -384,7 +394,7 @@ struct ResultScaffold<Table: View>: View {
         }
     }
 
-    private var headline: String {
+    private var winnerHeadline: String {
         let names = winners.map(\.name).formatted(.list(type: .and))
         return winners.count > 1 ? "Draw: \(names)" : "\(names) wins"
     }
@@ -517,6 +527,7 @@ struct ActiveGameView: View {
         case .showdown(let session): ShowdownGameView(session: session, onClose: onClose)
         case .checkoutClash(let session): CheckoutClashGameView(session: session, onClose: onClose)
         case .cartographer(let session): CartographerGameView(session: session, onClose: onClose)
+        case .heist(let session): HeistGameView(session: session, onClose: onClose)
         case .drill(let session): DrillGameView(session: session, onClose: onClose)
         case .checkoutTrainer(let session): CheckoutTrainerGameView(session: session, onClose: onClose)
         case .scoringDrill(let session): ScoringDrillGameView(session: session, onClose: onClose)

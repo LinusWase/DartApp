@@ -85,7 +85,7 @@ final class GameSession<State: DartGame>: Identifiable {
     /// The number of darts in the log.
     var dartCount: Int { darts.count }
 
-    /// The names of the winners, joined for display.
+    /// The names of the winners, joined for display. Empty for a game without a winner (a lost Heist).
     var winnerNames: String {
         state.winnerIndices.map { players[$0].name }.formatted(.list(type: .and))
     }
@@ -244,6 +244,7 @@ enum ActiveGame: Identifiable {
     case showdown(GameSession<ShowdownState>)
     case checkoutClash(GameSession<CheckoutClashState>)
     case cartographer(GameSession<CartographerState>)
+    case heist(GameSession<HeistState>)
     case drill(GameSession<DrillState>)
     case checkoutTrainer(GameSession<CheckoutTrainerState>)
     case scoringDrill(GameSession<ScoringDrillState>)
@@ -259,6 +260,7 @@ enum ActiveGame: Identifiable {
         case .showdown(let session): session.id
         case .checkoutClash(let session): session.id
         case .cartographer(let session): session.id
+        case .heist(let session): session.id
         case .drill(let session): session.id
         case .checkoutTrainer(let session): session.id
         case .scoringDrill(let session): session.id
@@ -285,6 +287,10 @@ enum ActiveGame: Identifiable {
         // A Showdown rematch draws new twists.
         if game.mode == .showdown {
             configData = try JSONEncoder().encode(ShowdownConfig.random())
+        }
+        // A Heist rematch draws new locks.
+        if game.mode == .heist, let config = try? game.decodedConfig() as HeistConfig {
+            configData = try JSONEncoder().encode(HeistConfig.random(locks: config.locks, alarm: config.alarm))
         }
         // A Checkout Clash rematch draws new targets of the same level.
         if game.mode == .checkoutClash, let config = try? game.decodedConfig() as CheckoutClashConfig {
@@ -332,6 +338,7 @@ enum ActiveGame: Identifiable {
         case .showdown: self = .showdown(try GameSession(game: game, context: context))
         case .checkoutClash: self = .checkoutClash(try GameSession(game: game, context: context))
         case .cartographer: self = .cartographer(try GameSession(game: game, context: context))
+        case .heist: self = .heist(try GameSession(game: game, context: context))
         case .drill: self = .drill(try GameSession(game: game, context: context))
         case .checkoutTrainer: self = .checkoutTrainer(try GameSession(game: game, context: context))
         case .scoringDrill: self = .scoringDrill(try GameSession(game: game, context: context))

@@ -143,6 +143,26 @@ import Testing
         #expect(loaded.state == session.state)
     }
 
+    @Test func heistLossCompletesWithoutWinners() throws {
+        let session = try GameSession<HeistState>.start(config: HeistConfig(locks: 3, alarm: 10, seed: 1), playerIDs: ids,
+                                                        context: context)
+        #expect(session.game.modeRaw == "heist")
+        for _ in 0..<9 { session.throwDart(.miss) }
+        #expect(session.game.status == .inProgress && !session.showsResult)
+        session.throwDart(.miss)
+        #expect(session.game.status == .completed && session.game.winnerIDs.isEmpty && session.showsResult)
+        #expect(session.winnerNames.isEmpty)
+        #expect(try reload(session).state == session.state)
+        session.undo()
+        #expect(session.game.status == .inProgress && session.game.completedAt == nil)
+        session.throwDart(.miss)
+        guard case .heist(let rematch) = try ActiveGame.rematch(of: session.game, context: context) else {
+            Issue.record("The rematch is not a Heist game")
+            return
+        }
+        #expect(rematch.state.config.locks == 3 && rematch.state.config.alarm == 10)
+    }
+
     @Test func trebenKnockOutCompletesTheGame() throws {
         let session = try GameSession<TrebenState>.start(config: TrebenConfig(lives: 1), playerIDs: ids, context: context)
         #expect(session.game.modeRaw == "treben")

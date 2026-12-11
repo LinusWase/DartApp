@@ -162,6 +162,33 @@ struct OtherGameDetail {
                                             + (wedges == 1 ? "1 wedge" : "\(wedges) wedges"))
                     },
                     visits: visits)
+            case .heist:
+                let config: HeistConfig = try game.decodedConfig()
+                let state = HeistState.replay(config: config, playerCount: count, darts: segments)
+                // Replay one visit at a time, so that each line can show the lock.
+                var replay = HeistState(config: config, playerCount: count)
+                var visits: [VisitLine] = []
+                for record in HeistState.visitLog(config: config, playerCount: count, darts: segments) {
+                    let lock = replay.currentTarget.map(heistTargetText) ?? ""
+                    var opened = 0
+                    for segment in record.segments {
+                        replay.play(segment)
+                        if replay.lastOpenedLock != nil { opened += 1 }
+                    }
+                    let marks = record.points == 1 ? "1 mark" : "\(record.points) marks"
+                    visits.append(VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
+                                            darts: "Lock \(lock): " + record.segments.map(\.label).joined(separator: " · "),
+                                            result: opened > 0 ? marks + " · open" : marks))
+                }
+                let result = state.isCracked ? "Vault cracked" : state.isOver ? "Alarm" : "In progress"
+                return OtherGameDetail(
+                    summary: config.summary + " · " + result,
+                    standings: state.darts.indices.map { i in
+                        Standing(playerIndex: i, place: state.place(of: i),
+                                 line: "\(state.lockIndex) of \(state.targets.count) locks · alarm \(state.alarm) · "
+                                     + (state.darts[i] == 1 ? "1 dart" : "\(state.darts[i]) darts"))
+                    },
+                    visits: visits)
             case .treben:
                 let config: TrebenConfig = try game.decodedConfig()
                 let state = TrebenState.replay(config: config, playerCount: count, darts: segments)

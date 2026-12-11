@@ -220,6 +220,12 @@ struct HistoryRow: View {
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Color.accentColor.opacity(0.15), in: Capsule())
                         .foregroundStyle(Color.accentColor)
+                } else if game.mode == .heist {
+                    // A team game: all players win or lose together.
+                    Label(winners.isEmpty ? "Alarm" : "Vault cracked", systemImage: winners.isEmpty ? "bell.fill" : "trophy.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(.primary)
                 } else if !winners.isEmpty {
                     Label(winners.count > 1 ? "Draw: " + winners.formatted(.list(type: .and)) : winners[0],
                           systemImage: "trophy.fill")

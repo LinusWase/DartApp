@@ -207,6 +207,30 @@ public struct CartographerCounters: Hashable, Sendable {
     }
 }
 
+/// The Heist counters of one player. All players of a game share the result of the team.
+public struct HeistCounters: Hashable, Sendable {
+    public var games = 0
+    /// The games where the team opened all locks.
+    public var cracked = 0
+    /// The locks that the team opened, and the locks of the games.
+    public var locksOpened = 0
+    public var locks = 0
+    /// The darts of the player, and the darts of the player that gave a mark.
+    public var darts = 0
+    public var markDarts = 0
+
+    public init() {}
+
+    public mutating func add(_ other: HeistCounters) {
+        games += other.games
+        cracked += other.cracked
+        locksOpened += other.locksOpened
+        locks += other.locks
+        darts += other.darts
+        markDarts += other.markDarts
+    }
+}
+
 /// The Klockan counters of one player.
 public struct KlockanCounters: Hashable, Sendable {
     /// The darts used for each finish.
@@ -278,6 +302,7 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var showdown: KlockanCounters?
     public var checkoutClash: CheckoutClashCounters?
     public var cartographer: CartographerCounters?
+    public var heist: HeistCounters?
     /// The result of a training game (drill, checkout trainer, scoring drill).
     public var training: TrainingCounters?
     /// The darts with a known or suggested target, in throw order (`TargetLevel`).
@@ -365,6 +390,9 @@ public struct GameAnalysis: Hashable, Sendable {
 
     /// True for a training game (`docs/STATS_DEFINITIONS.md` §1.8).
     public var isTraining: Bool { TrainingModes.ids.contains(modeID) }
+
+    /// True for a co-operative game (The Heist): the players are a team, not opponents. Head-to-head leaves it out.
+    public var isCoop: Bool { modeID == HeistState.modeID }
 }
 
 extension GameAnalysis {
@@ -400,6 +428,9 @@ extension GameAnalysis {
         case CartographerState.modeID:
             guard let config = try? decoder.decode(CartographerConfig.self, from: input.configData) else { return nil }
             return analyzeCartographer(input, config: config)
+        case HeistState.modeID:
+            guard let config = try? decoder.decode(HeistConfig.self, from: input.configData) else { return nil }
+            return analyzeHeist(input, config: config)
         case DrillState.modeID:
             guard let config = try? decoder.decode(DrillConfig.self, from: input.configData) else { return nil }
             return analyzeDrill(input, config: config)
@@ -800,6 +831,32 @@ extension GameAnalysis {
                 counters.chainTotal = state.longestChain(of: i)
                 counters.bestChain = counters.chainTotal
                 players[i].cartographer = counters
+            }
+        })
+    }
+
+    // MARK: - The Heist
+
+    /// The lock is a known target number (any ring), as in Shanghai.
+    private static func analyzeHeist(_ input: StatsGameInput, config: HeistConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: HeistState.self, perDart: { players, before, segment, outcome in
+            let p = outcome.position.playerIndex
+            var counters = players[p].heist ?? HeistCounters()
+            counters.darts += 1
+            if outcome.points > 0 { counters.markDarts += 1 }
+            players[p].heist = counters
+            if let target = before.currentTarget {
+                players[p].targetedDarts.append(TargetedDart(segment: segment, target: Target(number: target, ring: nil),
+                                                             source: .mode, dartInVisit: outcome.position.dartInVisit))
+            }
+        }, finish: { players, state in
+            for i in players.indices {
+                var counters = players[i].heist ?? HeistCounters()
+                counters.games = 1
+                counters.cracked = state.isCracked ? 1 : 0
+                counters.locksOpened = state.lockIndex
+                counters.locks = state.targets.count
+                players[i].heist = counters
             }
         })
     }

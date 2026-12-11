@@ -215,6 +215,24 @@ struct RulesView: View {
                 "The other places also go by the longest chain, then the most wedges.",
             ]),
         ]
+        case .heist: [
+            RuleSection(title: "Goal", rules: [
+                "A team game. Open all locks of the vault before the alarm goes off. All players win or lose together.",
+                "The players throw in turn, one visit each. Work together: the marks stay on the lock for the next player.",
+            ]),
+            RuleSection(title: "Locks", rules: [
+                "Each lock is a random number from 1 to 20, or the bull. The vault shows all locks, so you can see the next one.",
+                "A dart in the number of the current lock gives marks: a single 1, a double 2, a triple 3. The outer bull gives 1, the bull 2.",
+                "3 marks open the lock. Extra marks are lost. Then the next lock starts.",
+            ]),
+            RuleSection(title: "Alarm", rules: [
+                "Each dart without a mark on the current lock adds 1 to the alarm.",
+                "When the alarm reaches its limit, the game ends and the team loses.",
+            ]),
+            RuleSection(title: "Statistics", rules: [
+                "The Heist counts in your games, wins and darts. It does not count in head-to-head.",
+            ]),
+        ]
         case .treben: [
             RuleSection(title: "Goal", rules: [
                 "Each player starts with 3 lives (you can choose 1 to 9). The last player with lives wins.",

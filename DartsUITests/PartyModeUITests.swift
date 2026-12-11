@@ -79,4 +79,20 @@ final class PartyModeUITests: DartsUITestCase {
         shot("3-cartographer")
         discard()
     }
+
+    /// The Heist: the lock above the pad and the alarm. 25 misses set off the alarm, and the team loses.
+    @MainActor
+    func testHeist() throws {
+        launch()
+        start("The Heist")
+        XCTAssertTrue(element(labelBeginsWith: "Lock 1, target ").appears(within: 3), "The lock banner shows")
+        for _ in 0..<4 { app.buttons["Miss"].tap() }
+        XCTAssertTrue(element(labelBeginsWith: "Alarm 4 of 25").appears(within: 3), "The alarm counts the misses")
+        shot("4-heist")
+        for _ in 0..<21 { app.buttons["Miss"].tap() }
+        XCTAssertTrue(app.staticTexts["The Alarm Went Off"].appears(within: 5), "The team result shows")
+        shot("5-heist-result")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Play"].appears(within: 5), "Back on the Play tab")
+    }
 }

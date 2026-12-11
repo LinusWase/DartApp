@@ -49,11 +49,11 @@ public enum StatsEngine {
     /// The head-to-head records of a player against each opponent in the filtered games.
     /// The better place wins. A player without a place ranks after all players with a place.
     /// The X01 numbers (legs, average, checkout, 180s) come only from games of 2 players, because in a larger game
-    /// the counters of a player are not against one opponent. Training games never count.
+    /// the counters of a player are not against one opponent. Training games and co-operative games never count.
     public static func headToHead(_ analyses: [GameAnalysis], playerID: UUID, filter: StatsFilter) -> [HeadToHead] {
         var records: [UUID: HeadToHead] = [:]
         // Date order, so that the recent form is the last results.
-        for game in filtered(analyses, by: filter).sorted(by: { $0.date < $1.date }) where !game.isTraining {
+        for game in filtered(analyses, by: filter).sorted(by: { $0.date < $1.date }) where !game.isTraining && !game.isCoop {
             guard let me = game.player(playerID) else { continue }
             for opponent in game.players where opponent.playerID != playerID {
                 var record = records[opponent.playerID, default: HeadToHead(opponentID: opponent.playerID)]
@@ -100,7 +100,7 @@ public enum StatsEngine {
 
     /// The value of the chart for a mode: X01 3-dart average, Cricket MPR, Shanghai score,
     /// Klockan darts to finish, Treben visit average, Colours points per round, Showdown darts to finish, Checkout Clash checkout %,
-    /// Dart Cartographer wedges per game. `nil` for all modes together.
+    /// Dart Cartographer wedges per game, Heist lock hit %. `nil` for all modes together.
     public static func timeline(_ analyses: [GameAnalysis], filter: StatsFilter, granularity: Granularity,
                                 calendar: Calendar = .current) -> [TimelinePoint] {
         guard filter.gameType.modeID != nil else { return [] }
@@ -145,6 +145,7 @@ public enum StatsEngine {
         case ShowdownState.modeID: stats.showdownAverageDarts
         case CheckoutClashState.modeID: stats.clashCheckoutPercentage
         case CartographerState.modeID: stats.cartographerWedgesPerGame
+        case HeistState.modeID: stats.heistHitPercentage
         default: nil
         }
     }

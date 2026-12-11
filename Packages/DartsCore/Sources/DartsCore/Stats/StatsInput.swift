@@ -48,6 +48,7 @@ public enum StatsGameType: Hashable, Sendable {
     case showdown
     case checkoutClash
     case cartographer
+    case heist
 
     /// True if a game of `analysis` belongs to the type.
     public func includes(_ analysis: GameAnalysis) -> Bool {
@@ -63,6 +64,7 @@ public enum StatsGameType: Hashable, Sendable {
         case .showdown: analysis.modeID == ShowdownState.modeID
         case .checkoutClash: analysis.modeID == CheckoutClashState.modeID
         case .cartographer: analysis.modeID == CartographerState.modeID
+        case .heist: analysis.modeID == HeistState.modeID
         }
     }
 
@@ -79,6 +81,7 @@ public enum StatsGameType: Hashable, Sendable {
         case .showdown: ShowdownState.modeID
         case .checkoutClash: CheckoutClashState.modeID
         case .cartographer: CartographerState.modeID
+        case .heist: HeistState.modeID
         }
     }
 }
