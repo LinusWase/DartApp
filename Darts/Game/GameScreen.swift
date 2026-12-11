@@ -11,6 +11,8 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
     var highlightedNumbers: Set<Int> = []
     /// The bust text for a player, for example "Anna back to 101". X01 only.
     var bustText: ((Int) -> String)?
+    /// The text of a `.claimed` event for the player who threw, for example "Anna claims 20".
+    var claimText: ((Int) -> String)?
     /// A message that stays until the state changes, for example "Leg to Anna · 81 checkout".
     var persistentMessage: String?
     /// The style of `persistentMessage`, for example `.bust` for a number that the player did not finish.
@@ -79,7 +81,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             case .dart, .undo: .impact(weight: .light)
             case .bust, .lifeLost, .knockedOut: .error
             case .attemptFailed: .warning
-            case .pointScored: .impact(weight: .medium)
+            case .pointScored, .claimed: .impact(weight: .medium)
             case .legWon, .setWon, .playerFinished, .placed, .matchWon: .success
             }
         }
@@ -155,6 +157,9 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             return GameMessage(id: id, text: "\(thrower) is out · Next: \(next)", style: .lifeLost)
         case .pointScored:
             return GameMessage(id: id, text: "\(thrower) takes the hill · Next: \(next)", style: .hill)
+        case .claimed:
+            let nextText = turnChanged(feedback) ? " · Next: \(next)" : ""
+            return GameMessage(id: id, text: (claimText?(feedback.playerIndex) ?? thrower) + nextText, style: .claim)
         case .legWon, .setWon, .placed, .matchWon, .attemptFailed:
             // The leg-won message, the persistent message of the training screen and the result screen show these.
             return nil
@@ -173,6 +178,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
         case .knockedOut: "\(thrower) is out. \(next) to throw."
         case .attemptFailed: "Not finished. Next number."
         case .pointScored: "\(thrower) takes the hill and wins a point. \(next) to throw."
+        case .claimed: (claimText?(feedback.playerIndex) ?? thrower) + "." + (turnChanged(feedback) ? " \(next) to throw." : "")
         case .legWon: isTraining ? "Finished. Next number." : "Leg won. \(next) starts the next leg."
         case .setWon: "Set won. \(next) starts the next set."
         case .matchWon: isTraining ? "Training complete." : session.state.winnerIndices.count > 1
@@ -228,7 +234,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
 
 /// A short message on the game screen.
 struct GameMessage: Equatable {
-    enum Style { case info, bust, lifeLost, hill, undo }
+    enum Style { case info, bust, lifeLost, hill, claim, undo }
     var id: Int
     var text: String
     var style: Style
@@ -247,7 +253,8 @@ struct GameMessageView: View {
             .padding(.vertical, 10)
             // Black on yellow for the hill: white text has too little contrast on yellow.
             .foregroundStyle(message.style == .hill ? Color.black
-                             : message.style == .bust || message.style == .lifeLost ? Color.white : Color.primary)
+                             : message.style == .bust || message.style == .lifeLost || message.style == .claim
+                             ? Color.white : Color.primary)
             .background(background, in: Capsule())
             .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
             // VoiceOver gets an announcement for the short messages. The leg-won message stays, so it is readable.
@@ -260,6 +267,7 @@ struct GameMessageView: View {
         case .bust: "xmark.octagon.fill"
         case .lifeLost: "heart.slash.fill"
         case .hill: "crown.fill"
+        case .claim: "flag.fill"
         case .undo: "arrow.uturn.backward"
         }
     }
@@ -269,6 +277,8 @@ struct GameMessageView: View {
         case .info: AnyShapeStyle(.regularMaterial)
         case .bust, .lifeLost: AnyShapeStyle(Color.red)
         case .hill: AnyShapeStyle(Color.yellow)
+        // `AccentColor` is dark enough for white text (CLAUDE.md "Colours").
+        case .claim: AnyShapeStyle(Color.accentColor)
         case .undo: AnyShapeStyle(.regularMaterial)
         }
     }
@@ -506,6 +516,7 @@ struct ActiveGameView: View {
         case .colours(let session): ColoursGameView(session: session, onClose: onClose)
         case .showdown(let session): ShowdownGameView(session: session, onClose: onClose)
         case .checkoutClash(let session): CheckoutClashGameView(session: session, onClose: onClose)
+        case .cartographer(let session): CartographerGameView(session: session, onClose: onClose)
         case .drill(let session): DrillGameView(session: session, onClose: onClose)
         case .checkoutTrainer(let session): CheckoutTrainerGameView(session: session, onClose: onClose)
         case .scoringDrill(let session): ScoringDrillGameView(session: session, onClose: onClose)

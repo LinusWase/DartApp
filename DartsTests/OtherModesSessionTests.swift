@@ -126,6 +126,23 @@ import Testing
         #expect(rematch.state.config.level == .hard && rematch.state.config.rounds == 1)
     }
 
+    @Test func cartographerWinUndoAndReload() throws {
+        let session = try GameSession<CartographerState>.start(config: CartographerConfig(), playerIDs: ids, context: context)
+        #expect(session.game.modeRaw == "cartographer")
+        session.throwDart(.double(20))
+        #expect(session.feedback.kind == .claimed)
+        for dart: Segment in [.double(1), .double(18), .miss, .miss, .miss, .double(4)] { session.throwDart(dart) }
+        #expect(session.game.status == .completed && session.game.winnerIDs == [ids[0]])
+        #expect(try reload(session).state == session.state)
+        session.undo()
+        #expect(session.game.status == .inProgress && session.state.owners[4] == nil)
+        guard case .cartographer(let loaded) = try ActiveGame(game: session.game, context: ModelContext(container)) else {
+            Issue.record("Wrong mode")
+            return
+        }
+        #expect(loaded.state == session.state)
+    }
+
     @Test func trebenKnockOutCompletesTheGame() throws {
         let session = try GameSession<TrebenState>.start(config: TrebenConfig(lives: 1), playerIDs: ids, context: context)
         #expect(session.game.modeRaw == "treben")

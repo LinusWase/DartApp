@@ -120,6 +120,25 @@ struct CheckoutClashSetupView: View {
     }
 }
 
+/// The Dart Cartographer setup: only the players. The number of players sets the chain to win.
+struct CartographerSetupView: View {
+    let onStart: (CartographerConfig, [UUID]) -> Void
+
+    var body: some View {
+        ModeSetupView(modeID: CartographerState.modeID, title: "Dart Cartographer", defaultConfig: CartographerConfig(),
+                      summary: { _ in "Dart Cartographer" }, onStart: onStart) { _ in
+            Section {
+                Text("Claim a wedge with 2 marks. Connect neighbouring wedges.")
+            } header: {
+                Text("Game")
+            } footer: {
+                Text("A single gives 1 mark, a double 2 and a triple 3. 2 players connect 4 wedges, 3 or more players "
+                     + "connect 3. The first player with the chain wins at once.")
+            }
+        }
+    }
+}
+
 /// The Klockan setup: the variant.
 struct KlockanSetupView: View {
     let onStart: (KlockanConfig, [UUID]) -> Void

@@ -171,12 +171,12 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 
 ### 6.8 Random
 - The "Random" row of New Game. The setup has the players and a difficulty: Easy, Normal or Hard.
-- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown and Checkout Clash, with equal chances (Treben and Checkout Clash only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
+- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown, Checkout Clash and Dart Cartographer, with equal chances (Treben, Checkout Clash and Dart Cartographer only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
 - The settings of each difficulty:
   - X01: Easy 301 Straight Out, Normal 501 Double Out, Hard 501 Double In and Double Out. One leg.
   - Cricket: Easy and Normal standard, Hard cut-throat.
   - Shanghai: 7, 10 or 20 rounds. Klockan: Skip, Standard or Doubles only. Treben: standard. Colours: 5, 10 or 20 rounds.
-  - Showdown: standard (all difficulties). Checkout Clash: 5 rounds with Easy, Normal or Hard targets.
+  - Showdown: standard (all difficulties). Checkout Clash: 5 rounds with Easy, Normal or Hard targets. Dart Cartographer: standard (no options).
 - The game is a normal game of the drawn mode. Nothing else is stored.
 
 ### 6.9 Showdown (Around the Board: Showdown)
@@ -195,6 +195,16 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 - After the last round, the players place by points. Equal points share a place. There is no play on.
 - The panel above the pad shows the score left in large text and the standard Double Out route. The first column of the grid shows the targets. The result of the last round shows until the first dart of the next round.
 - Statistics: checkout % (checkouts ÷ visits), round win %, average score left (lower is better), highest checkout, win %.
+
+### 6.11 Dart Cartographer
+- 2 to 8 players. Mode ID `cartographer`. The setup has no options.
+- The wedges are the numbers 1 to 20 in board order (`DartboardLayout.order`). The order wraps: 20 is next to 1 and 5.
+- A dart in a free wedge gives the player marks: single 1, double 2, triple 3. Each player has their own marks. The first player with 2 marks claims the wedge. A claimed wedge stays with its owner. Darts in a claimed wedge, the bull and misses do nothing.
+- Win: the first chain of neighbouring wedges, 4 wedges with 2 players and 3 wedges with 3 or more players. The game ends at once.
+- If no player can still make the chain, the game ends. All players then place by the longest chain, then by the number of wedges. Equal players share the place.
+- The other places go by the longest chain, then by the number of wedges. There is no play on.
+- The game screen shows the board with the claimed wedges in the colour and with the initials of the owner, and a row for each player (chain, wedges, wedges with 1 mark). A claim gives a message and a haptic (`GameEvent.claimed`). The pad highlights the free wedges with a mark and the free neighbours of the own wedges.
+- Statistics: wedges per game, darts per wedge (lower is better), average chain, win %.
 
 ---
 

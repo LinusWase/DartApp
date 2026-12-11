@@ -65,4 +65,18 @@ final class PartyModeUITests: DartsUITestCase {
         shot("2-checkout-clash")
         discard()
     }
+
+    /// Dart Cartographer: a double claims a wedge, the board and the rows show it.
+    @MainActor
+    func testCartographer() throws {
+        launch()
+        start("Dart Cartographer")
+        for key in ["Double", "Double 20", "Double", "Double 1"] { app.buttons[key].tap() }
+        XCTAssertTrue(element(labelBeginsWith: "Anna claims 1").appears(within: 3), "The claim message shows")
+        XCTAssertTrue(element(labelBeginsWith: "Board. Anna: 20, 1").appears(within: 3), "The board shows the wedges")
+        app.buttons["Miss"].tap()
+        for key in ["5", "5", "Miss"] { app.buttons[key].tap() }
+        shot("3-cartographer")
+        discard()
+    }
 }

@@ -6,8 +6,15 @@ struct DartboardView: View {
     /// The fill of each segment with data, by `Segment.statsIndex`. Other segments show the board colour.
     let fills: [Int: Color]
     var selected: Segment?
+    /// A short text in the outer single area of a number, for example the initials of the owner (Dart Cartographer).
+    var wedgeLabels: [Int: WedgeLabel] = [:]
     /// Called with the tapped segment, or `nil` for a tap outside the board.
     var onSelect: (Segment?) -> Void
+
+    struct WedgeLabel: Equatable {
+        var text: String
+        var colour: Color
+    }
 
     /// The board radius (outer edge of the double ring) as a fraction of half the view size.
     /// The rest is the ring with the numbers.
@@ -29,6 +36,12 @@ struct DartboardView: View {
                     let path = Self.path(for: selected, centre: centre, radius: radius)
                     context.stroke(path, with: .color(Color(.systemBackground)), lineWidth: 5)
                     context.stroke(path, with: .color(.primary), lineWidth: 2.5)
+                }
+                for (number, label) in wedgeLabels {
+                    typealias R = DartboardLayout.Radius
+                    context.draw(Text(label.text).font(.caption2.weight(.bold)).foregroundStyle(label.colour),
+                                 at: Self.point(radius: (R.tripleOuter + R.doubleInner) / 2,
+                                                angle: DartboardLayout.centreAngle(of: number), centre: centre, size: radius))
                 }
                 for number in 1...20 {
                     let angle = DartboardLayout.centreAngle(of: number)

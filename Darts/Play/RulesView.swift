@@ -198,6 +198,23 @@ struct RulesView: View {
                 "All targets can be finished with 3 darts. Start and Rematch draw new targets.",
             ]),
         ]
+        case .cartographer: [
+            RuleSection(title: "Goal", rules: [
+                "Claim wedges of the board and connect neighbouring wedges. The wedges are the numbers 1 to 20 in board order: 20 is next to 1 and 5.",
+                "2 players: the first player with 4 neighbouring wedges wins. 3 or more players: 3 neighbouring wedges.",
+                "The game ends at once when a player has the chain.",
+            ]),
+            RuleSection(title: "Claim a wedge", rules: [
+                "A dart in a free wedge gives you marks: a single 1, a double 2, a triple 3.",
+                "With 2 marks, the wedge is yours. Each player has their own marks.",
+                "A claimed wedge stays with its owner. Darts in it, the bull and misses do nothing.",
+            ]),
+            RuleSection(title: "Blocked board", rules: [
+                "If no player can make the chain any more, the game ends.",
+                "Then the longest chain wins, then the most wedges. Equal players share the place.",
+                "The other places also go by the longest chain, then the most wedges.",
+            ]),
+        ]
         case .treben: [
             RuleSection(title: "Goal", rules: [
                 "Each player starts with 3 lives (you can choose 1 to 9). The last player with lives wins.",

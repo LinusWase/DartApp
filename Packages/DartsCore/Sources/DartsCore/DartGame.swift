@@ -18,6 +18,9 @@ public enum GameEvent: Hashable, Sendable {
     case attemptFailed
     /// The visit beat the score and won a point (King of the Hill).
     case pointScored
+    /// The dart claimed or opened something for the player or the team: a wedge (Dart Cartographer), a lock
+    /// (The Heist), or a banked pot (Double or Nothing).
+    case claimed
     /// The dart decided 1st place. `winnerIndices` of the state has the winners.
     /// With 3 or more players, the others can play on for the next places.
     case gameWon
@@ -57,7 +60,7 @@ extension GameConfig {
 public protocol DartGame: Hashable, Sendable {
     associatedtype Config: GameConfig
 
-    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `drill`, `checkoutTrainer` or
+    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, `drill`, `checkoutTrainer` or
     /// `scoringDrill`. Never change it.
     static var modeID: String { get }
     /// The supported number of players.
@@ -163,7 +166,7 @@ public struct GameVisitRecord: Hashable, Sendable {
 /// All game modes, for code that works with the stored mode ID.
 public enum GameModes {
     public static let all: [any DartGame.Type] = [X01State.self, CricketState.self, ShanghaiState.self, KlockanState.self,
-                                                  TrebenState.self, ColoursState.self, ShowdownState.self, CheckoutClashState.self, DrillState.self, CheckoutTrainerState.self,
+                                                  TrebenState.self, ColoursState.self, ShowdownState.self, CheckoutClashState.self, CartographerState.self, DrillState.self, CheckoutTrainerState.self,
                                                   ScoringDrillState.self]
 
     public static func type(for modeID: String) -> (any DartGame.Type)? {

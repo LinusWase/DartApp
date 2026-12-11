@@ -184,6 +184,29 @@ public struct CheckoutClashCounters: Hashable, Sendable {
     }
 }
 
+/// The Dart Cartographer counters of one player.
+public struct CartographerCounters: Hashable, Sendable {
+    public var games = 0
+    /// The wedges that the player claimed.
+    public var wedges = 0
+    /// The darts of the player.
+    public var darts = 0
+    /// The longest chain at the end of each game, added up.
+    public var chainTotal = 0
+    /// The longest chain of one game.
+    public var bestChain = 0
+
+    public init() {}
+
+    public mutating func add(_ other: CartographerCounters) {
+        games += other.games
+        wedges += other.wedges
+        darts += other.darts
+        chainTotal += other.chainTotal
+        bestChain = max(bestChain, other.bestChain)
+    }
+}
+
 /// The Klockan counters of one player.
 public struct KlockanCounters: Hashable, Sendable {
     /// The darts used for each finish.
@@ -254,6 +277,7 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     /// The Showdown counters: the Klockan counters, with the target of the round's twist.
     public var showdown: KlockanCounters?
     public var checkoutClash: CheckoutClashCounters?
+    public var cartographer: CartographerCounters?
     /// The result of a training game (drill, checkout trainer, scoring drill).
     public var training: TrainingCounters?
     /// The darts with a known or suggested target, in throw order (`TargetLevel`).
@@ -373,6 +397,9 @@ extension GameAnalysis {
         case CheckoutClashState.modeID:
             guard let config = try? decoder.decode(CheckoutClashConfig.self, from: input.configData) else { return nil }
             return analyzeCheckoutClash(input, config: config)
+        case CartographerState.modeID:
+            guard let config = try? decoder.decode(CartographerConfig.self, from: input.configData) else { return nil }
+            return analyzeCartographer(input, config: config)
         case DrillState.modeID:
             guard let config = try? decoder.decode(DrillConfig.self, from: input.configData) else { return nil }
             return analyzeDrill(input, config: config)
@@ -537,7 +564,7 @@ extension GameAnalysis {
                 first9Pending = [] // A busted visit scores 0, also in the first 9 darts.
             case .legWon, .setWon, .gameWon, .placed:
                 visitEnded = true
-            case .scored, .playerFinished, .lifeLost, .knockedOut, .attemptFailed, .pointScored:
+            case .scored, .playerFinished, .lifeLost, .knockedOut, .attemptFailed, .pointScored, .claimed:
                 visitEnded = position.dartInVisit == 2
             }
             if visitEnded, var visit = openVisit {
@@ -756,6 +783,23 @@ extension GameAnalysis {
                     }
                 }
                 players[i].checkoutClash = counters
+            }
+        })
+    }
+
+    // MARK: - Dart Cartographer
+
+    private static func analyzeCartographer(_ input: StatsGameInput, config: CartographerConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: CartographerState.self, perDart: { _, _, _, _ in },
+                      finish: { players, state in
+            for i in players.indices {
+                var counters = CartographerCounters()
+                counters.games = 1
+                counters.wedges = state.wedges(of: i).count
+                counters.darts = players[i].darts
+                counters.chainTotal = state.longestChain(of: i)
+                counters.bestChain = counters.chainTotal
+                players[i].cartographer = counters
             }
         })
     }

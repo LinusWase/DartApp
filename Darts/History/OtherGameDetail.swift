@@ -135,6 +135,33 @@ struct OtherGameDetail {
                                             + " · " + (checkouts == 1 ? "1 checkout" : "\(checkouts) checkouts"))
                     },
                     visits: visits)
+            case .cartographer:
+                let config: CartographerConfig = try game.decodedConfig()
+                let state = CartographerState.replay(config: config, playerCount: count, darts: segments)
+                // Replay one visit at a time, so that each line can show the claimed wedges.
+                var replay = CartographerState(config: config, playerCount: count)
+                var visits: [VisitLine] = []
+                for record in CartographerState.visitLog(config: config, playerCount: count, darts: segments) {
+                    var claims: [Int] = []
+                    for segment in record.segments {
+                        replay.play(segment)
+                        if let number = replay.lastClaimedNumber { claims.append(number) }
+                    }
+                    let marks = record.points == 1 ? "1 mark" : "\(record.points) marks"
+                    visits.append(VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
+                                            darts: record.segments.map(\.label).joined(separator: " · "),
+                                            result: claims.isEmpty ? marks
+                                                : "claims " + claims.map(String.init).joined(separator: ", ")))
+                }
+                return OtherGameDetail(
+                    summary: config.summary(playerCount: count),
+                    standings: state.marks.indices.map { i in
+                        let wedges = state.wedges(of: i).count
+                        return Standing(playerIndex: i, place: state.place(of: i),
+                                        line: "Chain \(state.longestChain(of: i)) · "
+                                            + (wedges == 1 ? "1 wedge" : "\(wedges) wedges"))
+                    },
+                    visits: visits)
             case .treben:
                 let config: TrebenConfig = try game.decodedConfig()
                 let state = TrebenState.replay(config: config, playerCount: count, darts: segments)

@@ -32,6 +32,7 @@ public struct PlayerStats: Hashable, Sendable {
     public var colours = ColoursCounters()
     public var showdown = KlockanCounters()
     public var checkoutClash = CheckoutClashCounters()
+    public var cartographer = CartographerCounters()
 
     public init(playerID: UUID) {
         self.playerID = playerID
@@ -61,6 +62,7 @@ public struct PlayerStats: Hashable, Sendable {
         if let counters = game.colours { colours.add(counters) }
         if let counters = game.showdown { showdown.add(counters) }
         if let counters = game.checkoutClash { checkoutClash.add(counters) }
+        if let counters = game.cartographer { cartographer.add(counters) }
     }
 
     private static func ratio(_ part: Int, _ whole: Int, times factor: Double = 1) -> Double? {
@@ -181,6 +183,17 @@ public struct PlayerStats: Hashable, Sendable {
 
     /// Checkout Clash average left = the sum of the scores left ÷ visits. Lower is better.
     public var clashAverageLeft: Double? { Self.ratio(checkoutClash.leftTotal, checkoutClash.visits) }
+
+    // MARK: - Dart Cartographer
+
+    /// Dart Cartographer wedges per game = claimed wedges ÷ games.
+    public var cartographerWedgesPerGame: Double? { Self.ratio(cartographer.wedges, cartographer.games) }
+
+    /// Dart Cartographer darts per wedge = darts ÷ claimed wedges. Lower is better.
+    public var cartographerDartsPerWedge: Double? { Self.ratio(cartographer.darts, cartographer.wedges) }
+
+    /// Dart Cartographer average chain = the longest chain at the end of each game ÷ games.
+    public var cartographerAverageChain: Double? { Self.ratio(cartographer.chainTotal, cartographer.games) }
 
     // MARK: - Treben
 

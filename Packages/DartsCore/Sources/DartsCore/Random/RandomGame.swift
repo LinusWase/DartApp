@@ -26,13 +26,14 @@ public enum RandomGame: Hashable, Sendable {
     case colours(ColoursConfig)
     case showdown(ShowdownConfig)
     case checkoutClash(CheckoutClashConfig)
+    case cartographer(CartographerConfig)
 
     /// The modes that the Random mode can draw.
     public static let modeIDs = [X01State.modeID, CricketState.modeID, ShanghaiState.modeID, KlockanState.modeID,
                                  TrebenState.modeID, ColoursState.modeID, ShowdownState.modeID,
-                                 CheckoutClashState.modeID]
+                                 CheckoutClashState.modeID, CartographerState.modeID]
 
-    /// The mode IDs that `playerCount` players can play (Treben and Checkout Clash need 2 players or more).
+    /// The mode IDs that `playerCount` players can play (Treben, Checkout Clash and Dart Cartographer need 2 players or more).
     public static func modeIDs(playerCount: Int) -> [String] {
         modeIDs.filter { GameModes.type(for: $0)?.playerCountRange.contains(playerCount) == true }
     }
@@ -56,6 +57,7 @@ public enum RandomGame: Hashable, Sendable {
     /// - Colours: 5, 10 or 20 rounds.
     /// - Showdown: the standard game (the twists come from the seed).
     /// - Checkout Clash: 5 rounds with easy, normal or hard targets.
+    /// - Dart Cartographer: the standard game (no options).
     ///
     /// `seed` is the seed of the modes with a random draw (Colours, Showdown, Checkout Clash).
     public static func game(modeID: String, difficulty: RandomDifficulty, seed: Int = 0) -> RandomGame? {
@@ -90,6 +92,8 @@ public enum RandomGame: Hashable, Sendable {
             case .hard: .hard
             }
             return .checkoutClash(CheckoutClashConfig(rounds: 5, level: level, seed: seed))
+        case CartographerState.modeID:
+            return .cartographer(CartographerConfig())
         default:
             return nil
         }
@@ -113,6 +117,7 @@ public enum RandomGame: Hashable, Sendable {
         case .colours: ColoursState.modeID
         case .showdown: ShowdownState.modeID
         case .checkoutClash: CheckoutClashState.modeID
+        case .cartographer: CartographerState.modeID
         }
     }
 }

@@ -60,8 +60,8 @@ struct RandomGameSetupView: View {
 
     static let rules = RulesView(title: "Random Rules", sections: [
         RulesView.RuleSection(title: "Random", rules: [
-            "Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown and Checkout Clash. Each mode has the same chance.",
-            "Treben and Checkout Clash need 2 players or more. With 1 player, the draw does not include them.",
+            "Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown, Checkout Clash and Dart Cartographer. Each mode has the same chance.",
+            "Treben, Checkout Clash and Dart Cartographer need 2 players or more. With 1 player, the draw does not include them.",
             "The game is a normal game of the mode. History and statistics show it with that mode.",
         ]),
         RulesView.RuleSection(title: "Difficulty", rules: RandomDifficulty.allCases.map { "\($0.title): \($0.detail)" }),
@@ -120,9 +120,9 @@ extension RandomDifficulty {
     /// The settings of each mode at this difficulty (`RandomGame.game(modeID:difficulty:seed:)`).
     var detail: String {
         switch self {
-        case .easy: "301 Straight Out, Cricket, Shanghai 7 rounds, Klockan Skip, Treben, Colours 5 rounds, Showdown, Checkout Clash Easy."
-        case .normal: "501 Double Out, Cricket, Shanghai 10 rounds, Klockan Standard, Treben, Colours 10 rounds, Showdown, Checkout Clash Normal."
-        case .hard: "501 Double In and Out, Cricket Cut-throat, Shanghai 20 rounds, Klockan Doubles Only, Treben, Colours 20 rounds, Showdown, Checkout Clash Hard."
+        case .easy: "301 Straight Out, Cricket, Shanghai 7 rounds, Klockan Skip, Treben, Colours 5 rounds, Showdown, Checkout Clash Easy, Dart Cartographer."
+        case .normal: "501 Double Out, Cricket, Shanghai 10 rounds, Klockan Standard, Treben, Colours 10 rounds, Showdown, Checkout Clash Normal, Dart Cartographer."
+        case .hard: "501 Double In and Out, Cricket Cut-throat, Shanghai 20 rounds, Klockan Doubles Only, Treben, Colours 20 rounds, Showdown, Checkout Clash Hard, Dart Cartographer."
         }
     }
 }
@@ -141,6 +141,7 @@ extension RandomGame {
         case .colours(let config): config.summary
         case .showdown(let config): config.summary
         case .checkoutClash(let config): config.summary
+        case .cartographer: "Dart Cartographer · Connect 4 (3 with 3 or more players)"
         }
     }
 }

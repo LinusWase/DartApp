@@ -109,6 +109,8 @@ struct PlayView: View {
                 case .mode(.showdown): ShowdownSetupView { start(ShowdownState.self, $0, $1, as: ActiveGame.showdown) }
                 case .mode(.checkoutClash):
                     CheckoutClashSetupView { start(CheckoutClashState.self, $0, $1, as: ActiveGame.checkoutClash) }
+                case .mode(.cartographer):
+                    CartographerSetupView { start(CartographerState.self, $0, $1, as: ActiveGame.cartographer) }
                 case .random: RandomGameSetupView(onStart: start)
                 case .mode(.drill), .training(.daily):
                     DailyChallengeSetupView { start(DrillState.self, $0, [$1], as: ActiveGame.drill) }
@@ -178,6 +180,7 @@ struct PlayView: View {
         case .colours(let config): start(ColoursState.self, config, playerIDs, as: ActiveGame.colours)
         case .showdown(let config): start(ShowdownState.self, config, playerIDs, as: ActiveGame.showdown)
         case .checkoutClash(let config): start(CheckoutClashState.self, config, playerIDs, as: ActiveGame.checkoutClash)
+        case .cartographer(let config): start(CartographerState.self, config, playerIDs, as: ActiveGame.cartographer)
         }
     }
 

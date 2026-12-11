@@ -11,6 +11,7 @@ enum GameMode: String, CaseIterable, Identifiable {
     case colours
     case showdown
     case checkoutClash
+    case cartographer
     /// Training: the daily challenge, target practice and the three-dart challenge.
     case drill
     case checkoutTrainer
@@ -19,7 +20,7 @@ enum GameMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The game modes of "New Game", without the training modes.
-    static let games: [GameMode] = [.x01, .cricket, .shanghai, .klockan, .treben, .colours, .showdown, .checkoutClash]
+    static let games: [GameMode] = [.x01, .cricket, .shanghai, .klockan, .treben, .colours, .showdown, .checkoutClash, .cartographer]
 
     /// True for a training mode (`docs/STATS_DEFINITIONS.md` §1.8).
     var isTraining: Bool { TrainingModes.ids.contains(rawValue) }
@@ -34,6 +35,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .colours: "Colours"
         case .showdown: "Showdown"
         case .checkoutClash: "Checkout Clash"
+        case .cartographer: "Dart Cartographer"
         case .drill: "Drill"
         case .checkoutTrainer: "Checkout Trainer"
         case .scoringDrill: "Beat Your Average"
@@ -50,6 +52,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .colours: "Each round has a colour. Only darts on it score."
         case .showdown: "Around the board, 1 to 20 and Bull. A new twist each round."
         case .checkoutClash: "One target for all. Closest to the checkout wins the round."
+        case .cartographer: "Claim wedges with 2 hits. Connect neighbouring wedges to win."
         case .drill: "Darts at a sequence of targets."
         case .checkoutTrainer: "Finish numbers within a dart limit."
         case .scoringDrill: "Score above a target average."
@@ -66,6 +69,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .colours: "paintpalette"
         case .showdown: "bolt"
         case .checkoutClash: "flag.2.crossed"
+        case .cartographer: "map"
         case .drill: "scope"
         case .checkoutTrainer: "flag.checkered"
         case .scoringDrill: "chart.line.uptrend.xyaxis"
@@ -155,6 +159,8 @@ extension Game {
         case .colours: (try? decodedConfig() as ColoursConfig)?.summary ?? "Colours"
         case .showdown: (try? decodedConfig() as ShowdownConfig)?.summary ?? "Showdown"
         case .checkoutClash: (try? decodedConfig() as CheckoutClashConfig)?.summary ?? "Checkout Clash"
+        case .cartographer: (try? decodedConfig() as CartographerConfig)?.summary(playerCount: playerIDs.count)
+            ?? "Dart Cartographer"
         case .drill: (try? decodedConfig() as DrillConfig)?.summary ?? "Drill"
         case .checkoutTrainer: (try? decodedConfig() as CheckoutTrainerConfig)?.summary ?? "Checkout Trainer"
         case .scoringDrill: (try? decodedConfig() as ScoringDrillConfig)?.summary ?? "Beat Your Average"

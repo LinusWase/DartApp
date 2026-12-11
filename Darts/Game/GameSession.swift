@@ -7,7 +7,7 @@ import SwiftUI
 /// A haptic or visual signal for one change in a game. `id` changes each time, so that
 /// the same kind twice in a row also triggers.
 struct GameFeedback: Equatable {
-    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, lifeLost, knockedOut, attemptFailed, pointScored, matchWon, placed, undo }
+    enum Kind: Equatable { case dart, bust, legWon, setWon, playerFinished, lifeLost, knockedOut, attemptFailed, pointScored, claimed, matchWon, placed, undo }
     var id = 0
     var kind = Kind.dart
     /// The player who threw the dart (for undo: the player of the removed dart).
@@ -224,6 +224,7 @@ final class GameSession<State: DartGame>: Identifiable {
         case .knockedOut: .knockedOut
         case .attemptFailed: .attemptFailed
         case .pointScored: .pointScored
+        case .claimed: .claimed
         case .gameWon: .matchWon
         case .placed: .placed
         }
@@ -242,6 +243,7 @@ enum ActiveGame: Identifiable {
     case colours(GameSession<ColoursState>)
     case showdown(GameSession<ShowdownState>)
     case checkoutClash(GameSession<CheckoutClashState>)
+    case cartographer(GameSession<CartographerState>)
     case drill(GameSession<DrillState>)
     case checkoutTrainer(GameSession<CheckoutTrainerState>)
     case scoringDrill(GameSession<ScoringDrillState>)
@@ -256,6 +258,7 @@ enum ActiveGame: Identifiable {
         case .colours(let session): session.id
         case .showdown(let session): session.id
         case .checkoutClash(let session): session.id
+        case .cartographer(let session): session.id
         case .drill(let session): session.id
         case .checkoutTrainer(let session): session.id
         case .scoringDrill(let session): session.id
@@ -328,6 +331,7 @@ enum ActiveGame: Identifiable {
         case .colours: self = .colours(try GameSession(game: game, context: context))
         case .showdown: self = .showdown(try GameSession(game: game, context: context))
         case .checkoutClash: self = .checkoutClash(try GameSession(game: game, context: context))
+        case .cartographer: self = .cartographer(try GameSession(game: game, context: context))
         case .drill: self = .drill(try GameSession(game: game, context: context))
         case .checkoutTrainer: self = .checkoutTrainer(try GameSession(game: game, context: context))
         case .scoringDrill: self = .scoringDrill(try GameSession(game: game, context: context))
