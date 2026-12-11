@@ -103,10 +103,13 @@ private let t = Segment.triple
         let stats = StatsEngine.playerStats([won, lost], filter: filter)
         #expect(stats[0].heist.games == 2 && stats[0].heistCrackedPercentage == 50)
         #expect(stats[1].heistCrackedPercentage == 50, "The team shares the result")
-        #expect(stats[0].wins == 1 && stats[1].wins == 1)
+        #expect(stats[0].wins == 0 && stats[0].gamesPlayed == 2 && stats[0].winPercentage == nil, "A team result is no win")
         #expect(stats[0].heistLocksPercentage == 50, "3 of 6 locks")
         // Anna: 3 darts with a mark in the won game, 6 of the 10 misses in the lost game.
         #expect(stats[0].heist.markDarts == 3 && stats[0].heist.darts == 9)
+        // In All Modes, The Heist counts in the games, not in the wins or the win %.
+        let all = StatsEngine.playerStats([won, lost], filter: StatsFilter(gameType: .all, playerIDs: [anna]))
+        #expect(all[0].gamesPlayed == 2 && all[0].wins == 0 && all[0].winPercentage == nil)
         // The Heist is co-operative: no head-to-head record.
         #expect(StatsEngine.headToHead([won, lost], playerID: anna, filter: filter).isEmpty)
         // The lock is a known target.

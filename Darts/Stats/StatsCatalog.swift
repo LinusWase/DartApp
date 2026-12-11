@@ -256,8 +256,8 @@ enum StatsCatalog {
         // X01 has its own "Games Played", "Games Won" and "Game Win %" (the leaderboard needs them).
         switch type {
         case .x01Combined, .x01: hidden.formUnion(["games", "wins", "winPct"])
-        // A team game: "Heists Cracked %" is the win %.
-        case .heist: hidden.formUnion(["winPct"])
+        // A team game: no wins and no win %. "Heists Cracked %" is the team result.
+        case .heist: hidden.formUnion(["wins", "winPct"])
         case .all, .cricket, .shanghai, .klockan, .treben, .colours, .showdown, .checkoutClash, .cartographer, .doubleOrNothing: break
         }
         return mode + common.filter { !hidden.contains($0.id) }

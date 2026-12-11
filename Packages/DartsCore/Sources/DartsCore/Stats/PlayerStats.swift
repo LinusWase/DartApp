@@ -6,8 +6,11 @@ public struct PlayerStats: Hashable, Sendable {
     public var playerID: UUID
     /// Completed games that the player played.
     public var gamesPlayed = 0
-    /// Games in which the player took 1st place (a shared 1st place counts).
+    /// Games in which the player took 1st place (a shared 1st place counts). Co-operative games (The Heist) never
+    /// count: the team result is no win against other players.
     public var wins = 0
+    /// The co-operative games of `gamesPlayed` (The Heist). They count in the games, not in the wins or the win %.
+    public var coopGames = 0
     public var darts = 0
     /// The count of each segment, indexed by `Segment.statsIndex`. Includes the legacy counts.
     public var segmentCounts = [Int](repeating: 0, count: 64)
@@ -41,11 +44,15 @@ public struct PlayerStats: Hashable, Sendable {
     }
 
     /// Adds a game. A training game adds only the darts, the visits and the segment counts: it is no game
-    /// played and no win (`docs/STATS_DEFINITIONS.md` §1.8).
+    /// played and no win (`docs/STATS_DEFINITIONS.md` §1.8). A co-operative game is a game played, but no win.
     mutating func add(_ game: PlayerGameAnalysis) {
         if game.training == nil {
             gamesPlayed += 1
-            if game.isWinner { wins += 1 }
+            if game.heist != nil {
+                coopGames += 1
+            } else if game.isWinner {
+                wins += 1
+            }
         }
         darts += game.darts
         if game.training != nil { trainingDarts += game.darts }
@@ -75,8 +82,8 @@ public struct PlayerStats: Hashable, Sendable {
 
     // MARK: - All modes
 
-    /// Win % = games won (1st place) ÷ games played × 100.
-    public var winPercentage: Double? { Self.ratio(wins, gamesPlayed, times: 100) }
+    /// Win % = games won (1st place) ÷ games played × 100. Co-operative games are not in the games of this ratio.
+    public var winPercentage: Double? { Self.ratio(wins, gamesPlayed - coopGames, times: 100) }
 
     /// The count of one segment.
     public func count(of segment: Segment) -> Int { segmentCounts[segment.statsIndex] }
