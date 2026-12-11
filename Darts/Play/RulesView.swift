@@ -178,6 +178,26 @@ struct RulesView: View {
                 "All players who finish in that round share the place, listed by the darts they used.",
             ]),
         ]
+        case .checkoutClash: [
+            RuleSection(title: "Goal", rules: [
+                "Each round has one target, for example 81. All players throw one visit of 3 darts at the same target.",
+                "The most points after the last round win. Equal points share the place.",
+            ]),
+            RuleSection(title: "Points", rules: [
+                "The players with the lowest score left get 1 point. Equal scores share the point.",
+                "A checkout (0 left) gets 1 bonus point: 2 points in all.",
+                "If no player scores less than the target, nobody gets a point.",
+            ]),
+            RuleSection(title: "Double Out", rules: [
+                "Finish on 0 with a double or the bull. The visit ends at the checkout.",
+                "A bust (below 0, 1 left, or 0 without a double) ends the visit. The score goes back to the target.",
+                "The panel shows a checkout route for the score left.",
+            ]),
+            RuleSection(title: "Targets", rules: [
+                "Easy: 2 to 60. Normal: 61 to 100. Hard: 101 to 170.",
+                "All targets can be finished with 3 darts. Start and Rematch draw new targets.",
+            ]),
+        ]
         case .treben: [
             RuleSection(title: "Goal", rules: [
                 "Each player starts with 3 lives (you can choose 1 to 9). The last player with lives wins.",

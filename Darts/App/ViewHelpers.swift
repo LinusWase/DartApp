@@ -44,6 +44,13 @@ extension ShowdownConfig {
     nonisolated var summary: String { "Showdown · Around the Board" }
 }
 
+extension CheckoutClashConfig {
+    /// For example "Checkout Clash · Normal · 5 rounds".
+    nonisolated var summary: String {
+        "Checkout Clash · \(level.title) · " + (rounds == 1 ? "1 round" : "\(rounds) rounds")
+    }
+}
+
 extension DrillConfig {
     /// For example "Daily Challenge · Doubles Tour", "Target Practice · D16" or "Three-Dart Challenge · Hard".
     nonisolated var summary: String {

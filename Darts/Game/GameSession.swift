@@ -241,6 +241,7 @@ enum ActiveGame: Identifiable {
     case treben(GameSession<TrebenState>)
     case colours(GameSession<ColoursState>)
     case showdown(GameSession<ShowdownState>)
+    case checkoutClash(GameSession<CheckoutClashState>)
     case drill(GameSession<DrillState>)
     case checkoutTrainer(GameSession<CheckoutTrainerState>)
     case scoringDrill(GameSession<ScoringDrillState>)
@@ -254,6 +255,7 @@ enum ActiveGame: Identifiable {
         case .treben(let session): session.id
         case .colours(let session): session.id
         case .showdown(let session): session.id
+        case .checkoutClash(let session): session.id
         case .drill(let session): session.id
         case .checkoutTrainer(let session): session.id
         case .scoringDrill(let session): session.id
@@ -280,6 +282,10 @@ enum ActiveGame: Identifiable {
         // A Showdown rematch draws new twists.
         if game.mode == .showdown {
             configData = try JSONEncoder().encode(ShowdownConfig.random())
+        }
+        // A Checkout Clash rematch draws new targets of the same level.
+        if game.mode == .checkoutClash, let config = try? game.decodedConfig() as CheckoutClashConfig {
+            configData = try JSONEncoder().encode(CheckoutClashConfig.random(rounds: config.rounds, level: config.level))
         }
         let new = Game(modeRaw: game.modeRaw, configData: configData, playerIDs: rotated,
                        statusRaw: GameStatus.inProgress.rawValue)
@@ -321,6 +327,7 @@ enum ActiveGame: Identifiable {
         case .treben: self = .treben(try GameSession(game: game, context: context))
         case .colours: self = .colours(try GameSession(game: game, context: context))
         case .showdown: self = .showdown(try GameSession(game: game, context: context))
+        case .checkoutClash: self = .checkoutClash(try GameSession(game: game, context: context))
         case .drill: self = .drill(try GameSession(game: game, context: context))
         case .checkoutTrainer: self = .checkoutTrainer(try GameSession(game: game, context: context))
         case .scoringDrill: self = .scoringDrill(try GameSession(game: game, context: context))

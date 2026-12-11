@@ -31,6 +31,7 @@ public struct PlayerStats: Hashable, Sendable {
     public var treben = TrebenCounters()
     public var colours = ColoursCounters()
     public var showdown = KlockanCounters()
+    public var checkoutClash = CheckoutClashCounters()
 
     public init(playerID: UUID) {
         self.playerID = playerID
@@ -59,6 +60,7 @@ public struct PlayerStats: Hashable, Sendable {
         if let counters = game.treben { treben.add(counters) }
         if let counters = game.colours { colours.add(counters) }
         if let counters = game.showdown { showdown.add(counters) }
+        if let counters = game.checkoutClash { checkoutClash.add(counters) }
     }
 
     private static func ratio(_ part: Int, _ whole: Int, times factor: Double = 1) -> Double? {
@@ -164,6 +166,21 @@ public struct PlayerStats: Hashable, Sendable {
     public var showdownHitPercentage: Double? {
         Self.ratio(showdown.hits.reduce(0, +), showdown.attempts.reduce(0, +), times: 100)
     }
+
+    // MARK: - Checkout Clash
+
+    /// Checkout Clash checkout % = visits that finished the target ÷ visits × 100.
+    public var clashCheckoutPercentage: Double? {
+        Self.ratio(checkoutClash.checkouts, checkoutClash.visits, times: 100)
+    }
+
+    /// Checkout Clash round win % = rounds with points ÷ rounds × 100.
+    public var clashRoundWinPercentage: Double? {
+        Self.ratio(checkoutClash.roundWins, checkoutClash.visits, times: 100)
+    }
+
+    /// Checkout Clash average left = the sum of the scores left ÷ visits. Lower is better.
+    public var clashAverageLeft: Double? { Self.ratio(checkoutClash.leftTotal, checkoutClash.visits) }
 
     // MARK: - Treben
 

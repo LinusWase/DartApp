@@ -505,6 +505,7 @@ struct ActiveGameView: View {
         case .treben(let session): TrebenGameView(session: session, onClose: onClose)
         case .colours(let session): ColoursGameView(session: session, onClose: onClose)
         case .showdown(let session): ShowdownGameView(session: session, onClose: onClose)
+        case .checkoutClash(let session): CheckoutClashGameView(session: session, onClose: onClose)
         case .drill(let session): DrillGameView(session: session, onClose: onClose)
         case .checkoutTrainer(let session): CheckoutTrainerGameView(session: session, onClose: onClose)
         case .scoringDrill(let session): ScoringDrillGameView(session: session, onClose: onClose)

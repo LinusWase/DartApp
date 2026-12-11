@@ -260,6 +260,7 @@ struct StatsDashboard: View {
         case .treben: "Visit Average"
         case .colours: "Points per Round"
         case .showdown: "Darts to Finish"
+        case .checkoutClash: "Checkout %"
         case .all: ""
         }
     }
@@ -267,7 +268,7 @@ struct StatsDashboard: View {
     private var showsVisitCounts: Bool {
         switch filter.gameType {
         case .all, .x01Combined, .x01: true
-        case .cricket, .shanghai, .klockan, .treben, .colours, .showdown: false
+        case .cricket, .shanghai, .klockan, .treben, .colours, .showdown, .checkoutClash: false
         }
     }
 
@@ -277,7 +278,7 @@ struct StatsDashboard: View {
         case .cricket: "Marks per Target"
         case .shanghai: "Hit % per Number"
         case .klockan: "Hit % per Target"
-        case .treben, .colours, .showdown, .all: nil
+        case .treben, .colours, .showdown, .checkoutClash, .all: nil
         }
     }
 }

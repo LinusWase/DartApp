@@ -171,12 +171,12 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 
 ### 6.8 Random
 - The "Random" row of New Game. The setup has the players and a difficulty: Easy, Normal or Hard.
-- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours and Showdown, with equal chances (Treben only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
+- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown and Checkout Clash, with equal chances (Treben and Checkout Clash only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
 - The settings of each difficulty:
   - X01: Easy 301 Straight Out, Normal 501 Double Out, Hard 501 Double In and Double Out. One leg.
   - Cricket: Easy and Normal standard, Hard cut-throat.
   - Shanghai: 7, 10 or 20 rounds. Klockan: Skip, Standard or Doubles only. Treben: standard. Colours: 5, 10 or 20 rounds.
-  - Showdown: standard (all difficulties).
+  - Showdown: standard (all difficulties). Checkout Clash: 5 rounds with Easy, Normal or Hard targets.
 - The game is a normal game of the drawn mode. Nothing else is stored.
 
 ### 6.9 Showdown (Around the Board: Showdown)
@@ -186,6 +186,15 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 - The other rules are the Klockan rules: equal turns, players who finish in the same round share the place (listed by darts used), play on for places.
 - The game screen shows the twist of the round above the pad.
 - Statistics: average darts to finish, best (fewest darts), target hit %, win %. A dart in a Doubles only or Triples only round has a known target ring.
+
+### 6.10 Checkout Clash
+- 2 to 8 players. 1 to 20 rounds (default 5). Mode ID `checkoutClash`.
+- The level sets the targets: Easy 2–60, Normal 61–100, Hard 101–170. The draw uses only numbers that 3 darts can finish with Double Out (no bogey numbers). The targets come from a seed in the configuration (`CheckoutClashConfig.targets`). Start and Rematch make a new seed.
+- Each round has one target. Each player throws one visit at it with X01 Double Out rules: a checkout ends the visit, a bust ends the visit and the score goes back to the target.
+- At the end of the round, the players with the lowest score left get 1 point (equal scores share it), if that score is lower than the target. A checkout gets 1 bonus point.
+- After the last round, the players place by points. Equal points share a place. There is no play on.
+- The panel above the pad shows the score left in large text and the standard Double Out route. The first column of the grid shows the targets. The result of the last round shows until the first dart of the next round.
+- Statistics: checkout % (checkouts ÷ visits), round win %, average score left (lower is better), highest checkout, win %.
 
 ---
 

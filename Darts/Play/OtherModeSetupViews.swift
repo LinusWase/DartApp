@@ -94,6 +94,32 @@ struct ShowdownSetupView: View {
     }
 }
 
+/// The Checkout Clash setup: the rounds and the level of the targets. Each game gets new random targets at Start.
+struct CheckoutClashSetupView: View {
+    let onStart: (CheckoutClashConfig, [UUID]) -> Void
+
+    var body: some View {
+        ModeSetupView(modeID: CheckoutClashState.modeID, title: "Checkout Clash", defaultConfig: CheckoutClashConfig(),
+                      summary: \.summary, onStart: { config, players in
+                          onStart(CheckoutClashConfig.random(rounds: config.rounds, level: config.level), players)
+                      }) { $config in
+            Section {
+                Picker("Targets", selection: $config.level) {
+                    ForEach(CheckoutClashLevel.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Stepper(config.rounds == 1 ? "1 round" : "\(config.rounds) rounds", value: $config.rounds,
+                        in: CheckoutClashConfig.roundRange)
+            } header: {
+                Text("Game")
+            } footer: {
+                Text("\(config.level.detail). Each round gets a random target that 3 darts can finish. All players "
+                     + "throw one visit at it with Double Out. The lowest score left wins the round, a checkout gets a bonus point.")
+            }
+        }
+    }
+}
+
 /// The Klockan setup: the variant.
 struct KlockanSetupView: View {
     let onStart: (KlockanConfig, [UUID]) -> Void

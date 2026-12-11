@@ -155,6 +155,35 @@ public struct ColoursCounters: Hashable, Sendable {
     }
 }
 
+/// The Checkout Clash counters of one player.
+public struct CheckoutClashCounters: Hashable, Sendable {
+    public var games = 0
+    /// The completed visits: one for each round.
+    public var visits = 0
+    /// The visits that finished the target.
+    public var checkouts = 0
+    /// The rounds with points (the lowest score left).
+    public var roundWins = 0
+    /// The sum of the scores left after the visits (the target after a bust).
+    public var leftTotal = 0
+    /// The sum of the targets of the visits.
+    public var targetTotal = 0
+    /// The highest target that the player finished.
+    public var highestCheckout = 0
+
+    public init() {}
+
+    public mutating func add(_ other: CheckoutClashCounters) {
+        games += other.games
+        visits += other.visits
+        checkouts += other.checkouts
+        roundWins += other.roundWins
+        leftTotal += other.leftTotal
+        targetTotal += other.targetTotal
+        highestCheckout = max(highestCheckout, other.highestCheckout)
+    }
+}
+
 /// The Klockan counters of one player.
 public struct KlockanCounters: Hashable, Sendable {
     /// The darts used for each finish.
@@ -224,6 +253,7 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var colours: ColoursCounters?
     /// The Showdown counters: the Klockan counters, with the target of the round's twist.
     public var showdown: KlockanCounters?
+    public var checkoutClash: CheckoutClashCounters?
     /// The result of a training game (drill, checkout trainer, scoring drill).
     public var training: TrainingCounters?
     /// The darts with a known or suggested target, in throw order (`TargetLevel`).
@@ -340,6 +370,9 @@ extension GameAnalysis {
         case ShowdownState.modeID:
             guard let config = try? decoder.decode(ShowdownConfig.self, from: input.configData) else { return nil }
             return analyzeShowdown(input, config: config)
+        case CheckoutClashState.modeID:
+            guard let config = try? decoder.decode(CheckoutClashConfig.self, from: input.configData) else { return nil }
+            return analyzeCheckoutClash(input, config: config)
         case DrillState.modeID:
             guard let config = try? decoder.decode(DrillConfig.self, from: input.configData) else { return nil }
             return analyzeDrill(input, config: config)
@@ -697,6 +730,32 @@ extension GameAnalysis {
                 var counters = players[i].showdown ?? KlockanCounters()
                 if let darts = state.players[i].finishedAfterDarts { counters.finishDarts.append(darts) }
                 players[i].showdown = counters
+            }
+        })
+    }
+
+    // MARK: - Checkout Clash
+
+    /// The counters come from the results of the rounds. A round that the game did not complete does not count.
+    private static func analyzeCheckoutClash(_ input: StatsGameInput, config: CheckoutClashConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: CheckoutClashState.self, perDart: { _, _, _, _ in },
+                      finish: { players, state in
+            for i in players.indices {
+                var counters = CheckoutClashCounters()
+                counters.games = 1
+                for round in 0..<state.round {
+                    guard let result = state.players[i].results[round] else { continue }
+                    let target = state.targets[round]
+                    counters.visits += 1
+                    counters.leftTotal += result.left
+                    counters.targetTotal += target
+                    if result.points > 0 { counters.roundWins += 1 }
+                    if result.isCheckout {
+                        counters.checkouts += 1
+                        counters.highestCheckout = max(counters.highestCheckout, target)
+                    }
+                }
+                players[i].checkoutClash = counters
             }
         })
     }

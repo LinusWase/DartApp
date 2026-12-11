@@ -107,6 +107,25 @@ import Testing
         #expect(rematch.game.playerIDs == [ids[1], ids[0]])
     }
 
+    @Test func checkoutClashCompletesAndRematchKeepsTheLevel() throws {
+        let config = CheckoutClashConfig.random(rounds: 1, level: .hard)
+        let session = try GameSession<CheckoutClashState>.start(config: config, playerIDs: ids, context: context)
+        #expect(session.game.modeRaw == "checkoutClash")
+        for dart: Segment in [.triple(20), .miss, .miss, .miss, .miss] { session.throwDart(dart) }
+        #expect(session.game.status == .inProgress)
+        session.throwDart(.miss)
+        #expect(session.game.status == .completed && session.game.winnerIDs == [ids[0]])
+        #expect(try reload(session).state == session.state)
+        session.undo()
+        #expect(session.game.status == .inProgress)
+        session.throwDart(.miss)
+        guard case .checkoutClash(let rematch) = try ActiveGame.rematch(of: session.game, context: context) else {
+            Issue.record("The rematch is not a Checkout Clash game")
+            return
+        }
+        #expect(rematch.state.config.level == .hard && rematch.state.config.rounds == 1)
+    }
+
     @Test func trebenKnockOutCompletesTheGame() throws {
         let session = try GameSession<TrebenState>.start(config: TrebenConfig(lives: 1), playerIDs: ids, context: context)
         #expect(session.game.modeRaw == "treben")

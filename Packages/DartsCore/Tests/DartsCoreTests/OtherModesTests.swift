@@ -401,6 +401,8 @@ private let misses: [Segment] = [.miss, .miss, .miss]
         check(X01Config(format: MatchFormat(legs: .firstTo(2))), players: players, seed: 4, as: X01State.self)
         if players >= 2 {
             check(TrebenConfig(), players: players, seed: 5, as: TrebenState.self)
+            check(CheckoutClashConfig(rounds: 20, level: .easy, seed: 3), players: players, seed: 10, as: CheckoutClashState.self)
+            check(CheckoutClashConfig(rounds: 20, level: .hard, seed: 4), players: players, seed: 11, as: CheckoutClashState.self)
             check(TrebenConfig(lives: 1, equalIsEnoughFrom100: false), players: players, seed: 6, as: TrebenState.self)
             check(TrebenConfig(variant: .kingOfTheHill, pointsToWin: 3), players: players, seed: 7, as: TrebenState.self)
         }
@@ -414,6 +416,7 @@ private let misses: [Segment] = [.miss, .miss, .miss]
         #expect(GameModes.type(for: "treben") == TrebenState.self)
         #expect(GameModes.type(for: "colours") == ColoursState.self)
         #expect(GameModes.type(for: "showdown") == ShowdownState.self)
+        #expect(GameModes.type(for: "checkoutClash") == CheckoutClashState.self)
         #expect(GameModes.type(for: "golf") == nil)
     }
 

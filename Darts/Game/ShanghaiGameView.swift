@@ -30,6 +30,12 @@ protocol RoundScoreGame: DartGame {
     var roundCount: Int { get }
     func total(of player: Int) -> Int
     func score(of player: Int, round: Int) -> Int
+    /// The text of a cell of the grid. The default is the score of the round.
+    func cellText(player: Int, round: Int) -> String
+}
+
+extension RoundScoreGame {
+    func cellText(player: Int, round: Int) -> String { "\(score(of: player, round: round))" }
 }
 
 extension ShanghaiState: RoundScoreGame {
@@ -52,13 +58,15 @@ struct RoundScoreBoard<Game: RoundScoreGame, RoundLabel: View>: View {
     @ViewBuilder var roundLabel: (Int) -> RoundLabel
     /// The name of a round for VoiceOver, for example "Round 3" or "Round 3, red".
     var spokenRound: (Int) -> String = { "Round \($0 + 1)" }
+    /// The title of the first column.
+    var roundTitle = "Round"
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(players.count > 5 ? [.vertical, .horizontal] : .vertical) {
                 Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                     GridRow {
-                        Text("Round").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(roundTitle).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                             .lineLimit(1).minimumScaleFactor(0.5).frame(width: 52)
                         ForEach(players.indices, id: \.self) { index in
                             VStack(spacing: 2) {
@@ -110,7 +118,7 @@ struct RoundScoreBoard<Game: RoundScoreGame, RoundLabel: View>: View {
 
     /// The score of a played round, empty for a future round.
     private func cellText(player: Int, round: Int) -> String {
-        isPlayed(player: player, round: round) ? "\(state.score(of: player, round: round))" : ""
+        isPlayed(player: player, round: round) ? state.cellText(player: player, round: round) : ""
     }
 
     private func isPlayed(player: Int, round: Int) -> Bool {
@@ -121,7 +129,7 @@ struct RoundScoreBoard<Game: RoundScoreGame, RoundLabel: View>: View {
     private func rowLabel(_ round: Int) -> String {
         let cells = players.indices.map { index in
             "\(players[index].name) " + (isPlayed(player: index, round: round)
-                ? "\(state.score(of: index, round: round))" : "not played")
+                ? state.cellText(player: index, round: round) : "not played")
         }
         return spokenRound(round) + (round == state.round ? ", current round" : "") + ": "
             + cells.joined(separator: ", ")

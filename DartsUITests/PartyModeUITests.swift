@@ -52,4 +52,17 @@ final class PartyModeUITests: DartsUITestCase {
         shot("1-showdown")
         discard()
     }
+
+    /// Checkout Clash: the panel shows the score left and a route, and the grid shows the result of the round.
+    @MainActor
+    func testCheckoutClash() throws {
+        launch()
+        start("Checkout Clash")
+        XCTAssertTrue(element(labelBeginsWith: "Anna throws at ").appears(within: 3), "The panel of Anna shows")
+        for key in ["Miss", "Miss", "Miss", "Triple", "Triple 1", "Miss", "Miss"] { app.buttons[key].tap() }
+        // After round 1, Erik leads: his score left is lower. The message tells it until the next dart.
+        XCTAssertTrue(element(labelBeginsWith: "Round 1 to Erik").appears(within: 3), "The round result shows")
+        shot("2-checkout-clash")
+        discard()
+    }
 }

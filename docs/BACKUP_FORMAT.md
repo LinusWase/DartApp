@@ -58,7 +58,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | Key | Type | Description |
 |---|---|---|
 | `id` | UUID string | The unique ID of the game. |
-| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
+| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
 | `config` | object | The configuration of the mode. See the configuration sections. |
 | `playerIDs` | array of UUID strings | 1 to 8 different players, in throw order. Each ID must be in `players`. |
 | `status` | string | `inProgress` or `completed`. |
@@ -169,6 +169,14 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | Key | Type | Description |
 |---|---|---|
 | `seed` | integer | 0 to 4294967295. The seed of the twist draw (`ShowdownConfig.twist(round:)`). The same seed always gives the same twists. |
+
+## Checkout Clash configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `rounds` | integer | 1 to 20. |
+| `level` | string | `easy` (targets 2 to 60), `normal` (61 to 100) or `hard` (101 to 170). |
+| `seed` | integer | 0 to 4294967295. The seed of the target draw (`CheckoutClashConfig.targets`). The same seed always gives the same targets. |
 
 ## Drill configuration
 

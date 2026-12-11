@@ -19,6 +19,8 @@ import Testing
         #expect(RandomGame.game(modeID: "colours", difficulty: .easy, seed: 3)
                 == .colours(ColoursConfig(rounds: 5, seed: 3)))
         #expect(RandomGame.game(modeID: "showdown", difficulty: .hard, seed: 5) == .showdown(ShowdownConfig(seed: 5)))
+        #expect(RandomGame.game(modeID: "checkoutClash", difficulty: .hard, seed: 6)
+                == .checkoutClash(CheckoutClashConfig(rounds: 5, level: .hard, seed: 6)))
         #expect(RandomGame.game(modeID: "drill", difficulty: .easy) == nil, "No training modes")
     }
 
@@ -35,6 +37,7 @@ import Testing
                 case .treben(let c): c.isValid
                 case .colours(let c): c.isValid
                 case .showdown(let c): c.isValid
+                case .checkoutClash(let c): c.isValid
                 case nil: nil
                 }
                 #expect(valid == true, "\(modeID) \(difficulty)")
@@ -44,11 +47,13 @@ import Testing
 
     @Test func oneOrMorePlayers() {
         #expect(!RandomGame.modeIDs(playerCount: 1).contains("treben"))
-        #expect(RandomGame.modeIDs(playerCount: 1).count == RandomGame.modeIDs.count - 1)
+        #expect(!RandomGame.modeIDs(playerCount: 1).contains("checkoutClash"))
+        #expect(RandomGame.modeIDs(playerCount: 1).count == RandomGame.modeIDs.count - 2)
         #expect(RandomGame.modeIDs(playerCount: 2) == RandomGame.modeIDs)
         var random = SeededRandom(seed: 1)
         for _ in 0..<200 {
-            #expect(RandomGame.draw(difficulty: .normal, playerCount: 1, using: &random)?.modeID != "treben")
+            let modeID = RandomGame.draw(difficulty: .normal, playerCount: 1, using: &random)?.modeID
+            #expect(modeID != "treben" && modeID != "checkoutClash")
         }
     }
 

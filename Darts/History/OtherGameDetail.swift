@@ -109,6 +109,32 @@ struct OtherGameDetail {
                                       + record.segments.map(\.label).joined(separator: " · "),
                                   result: record.points == 1 ? "1 hit" : "\(record.points) hits")
                     })
+            case .checkoutClash:
+                let config: CheckoutClashConfig = try game.decodedConfig()
+                let state = CheckoutClashState.replay(config: config, playerCount: count, darts: segments)
+                // Replay one visit at a time, so that each line can show the score left.
+                var replay = CheckoutClashState(config: config, playerCount: count)
+                var visits: [VisitLine] = []
+                for record in CheckoutClashState.visitLog(config: config, playerCount: count, darts: segments) {
+                    for segment in record.segments { replay.play(segment) }
+                    let left = replay.players[record.playerIndex].results[record.visitIndex]?.left
+                    let busted = record.points == 0 && record.segments.contains { $0.score > 0 }
+                    let result = left.map { $0 == 0 ? "Checkout" : (busted ? "Bust" : "\($0) left") } ?? ""
+                    visits.append(VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
+                                            darts: "\(state.targets[record.visitIndex]): "
+                                                + record.segments.map(\.label).joined(separator: " · "),
+                                            result: result))
+                }
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: state.players.indices.map { i in
+                        let p = state.players[i]
+                        let checkouts = p.results.filter { $0?.isCheckout == true }.count
+                        return Standing(playerIndex: i, place: state.place(of: i),
+                                        line: (p.total == 1 ? "1 point" : "\(p.total) points")
+                                            + " · " + (checkouts == 1 ? "1 checkout" : "\(checkouts) checkouts"))
+                    },
+                    visits: visits)
             case .treben:
                 let config: TrebenConfig = try game.decodedConfig()
                 let state = TrebenState.replay(config: config, playerCount: count, darts: segments)

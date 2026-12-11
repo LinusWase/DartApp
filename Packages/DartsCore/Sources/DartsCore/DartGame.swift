@@ -57,7 +57,7 @@ extension GameConfig {
 public protocol DartGame: Hashable, Sendable {
     associatedtype Config: GameConfig
 
-    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `drill`, `checkoutTrainer` or
+    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `drill`, `checkoutTrainer` or
     /// `scoringDrill`. Never change it.
     static var modeID: String { get }
     /// The supported number of players.
@@ -163,7 +163,7 @@ public struct GameVisitRecord: Hashable, Sendable {
 /// All game modes, for code that works with the stored mode ID.
 public enum GameModes {
     public static let all: [any DartGame.Type] = [X01State.self, CricketState.self, ShanghaiState.self, KlockanState.self,
-                                                  TrebenState.self, ColoursState.self, ShowdownState.self, DrillState.self, CheckoutTrainerState.self,
+                                                  TrebenState.self, ColoursState.self, ShowdownState.self, CheckoutClashState.self, DrillState.self, CheckoutTrainerState.self,
                                                   ScoringDrillState.self]
 
     public static func type(for modeID: String) -> (any DartGame.Type)? {
