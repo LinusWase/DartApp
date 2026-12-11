@@ -232,7 +232,8 @@ struct StatsDashboard: View {
     /// More players: the best player on average.
     private func timelineTakeaway(_ points: [StatsEngine.TimelinePoint]) -> String? {
         let higherIsBetter = filter.gameType != .klockan && filter.gameType != .showdown
-        let format: StatItem.Format = .decimal
+        // Checkout Clash and The Heist have a percentage timeline.
+        let format: StatItem.Format = filter.gameType == .checkoutClash || filter.gameType == .heist ? .percent : .decimal
         let byPlayer = Dictionary(grouping: points, by: \.playerID)
         func mean(_ values: some Collection<Double>) -> Double { values.reduce(0, +) / Double(max(values.count, 1)) }
         if byPlayer.count == 1, let series = byPlayer.values.first {

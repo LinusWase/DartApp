@@ -37,10 +37,10 @@ struct HeistGameView: View {
         }
     }
 
-    /// For example "Lock 2 open · Next: 17".
+    /// For example "Lock 2 open · Lock 3: 17". "Next:" names only the next player (`GameScreen`).
     private var claimText: String {
         let opened = (state.lastOpenedLock ?? 0) + 1
-        return "Lock \(opened) open" + (state.currentTarget.map { " · Next: \(heistTargetText($0))" } ?? "")
+        return "Lock \(opened) open" + (state.currentTarget.map { " · Lock \(opened + 1): \(heistTargetText($0))" } ?? "")
     }
 
     private var gameOverText: String {

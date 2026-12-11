@@ -119,7 +119,7 @@ struct OtherGameDetail {
                 for record in CheckoutClashState.visitLog(config: config, playerCount: count, darts: segments) {
                     for segment in record.segments { replay.play(segment) }
                     let left = replay.players[record.playerIndex].results[record.visitIndex]?.left
-                    let busted = record.points == 0 && record.segments.contains { $0.score > 0 }
+                    let busted = replay.players[record.playerIndex].lastVisit?.isBust == true
                     let result = left.map { $0 == 0 ? "Checkout" : (busted ? "Bust" : "\($0) left") } ?? ""
                     visits.append(VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
                                             darts: "\(state.targets[record.visitIndex]): "

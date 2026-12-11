@@ -12,7 +12,8 @@ struct CheckoutClashGameView: View {
     var body: some View {
         GameScreen(session: session, title: session.config.summary,
                    progress: "Round \(min(state.round, state.config.rounds - 1) + 1) of \(state.config.rounds)",
-                   bustText: { "\(session.players[$0].name) back to \(state.target)" },
+                   // The target of the busted visit: the bust can end the round, so `state.target` can be the next one.
+                   bustText: { "\(session.players[$0].name) back to \(state.players[$0].results.last { $0 != nil }??.left ?? state.target)" },
                    persistentMessage: roundMessage, onClose: onClose) {
             RoundScoreBoard(players: session.players, state: state,
                             roundLabel: { Text("\(state.targets[$0])").lineLimit(1).minimumScaleFactor(0.6) },

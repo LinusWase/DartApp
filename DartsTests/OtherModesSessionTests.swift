@@ -167,6 +167,14 @@ import Testing
         session.undo()
         #expect(session.game.status == .inProgress && session.game.winnerIDs.isEmpty && session.state.canBank)
 
+        // Undo Last Visit removes Erik's dart and its bank together.
+        session.bank()
+        session.undoVisit()
+        #expect(session.dartCount == 1 && session.state.currentPlayerIndex == 1 && session.state.pot == 0)
+        #expect(session.game.status == .inProgress)
+        #expect(try reload(session).state == session.state)
+        session.throwDart(.single(20))
+
         // The statistics use the banks.
         session.bank()
         let analysis = try #require(GameAnalysis.analyze(session.statsInput()))

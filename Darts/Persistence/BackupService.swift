@@ -74,11 +74,12 @@ nonisolated enum BackupService {
                     playerIDs: game.playerIDs, status: game.statusRaw, createdAt: game.createdAt,
                     updatedAt: game.updatedAt, completedAt: game.completedAt, winnerIDs: game.winnerIDs,
                     isImported: game.isImported,
-                    darts: game.sortedDarts.map {
+                    // Only Double or Nothing darts have banks, so the other modes do not read that property.
+                    darts: game.sortedDarts.map { [banks = game.modeRaw == DoubleOrNothingState.modeID] in
                         BackupDart(id: $0.id, playerID: $0.playerID, sequence: $0.sequence, setIndex: $0.setIndex,
                                    legIndex: $0.legIndex, visitIndex: $0.visitIndex, dartInVisit: $0.dartInVisit,
                                    segment: $0.segmentCode, timestamp: $0.timestamp,
-                                   suggestedTarget: $0.suggestedTargetCode, banked: $0.bankedAfter ? true : nil)
+                                   suggestedTarget: $0.suggestedTargetCode, banked: banks && $0.bankedAfter ? true : nil)
                     },
                     tournament: game.tournamentLink)
             },

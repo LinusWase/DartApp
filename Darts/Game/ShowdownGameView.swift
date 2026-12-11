@@ -8,9 +8,16 @@ struct ShowdownGameView: View {
 
     private var state: ShowdownState { session.state }
 
+    /// The twist of a new round, until the first dart of the round. It comes from the state only.
+    private var twistMessage: String? {
+        guard !state.isOver, state.round > 0, state.currentVisit.count == 0,
+              (0..<state.currentPlayerIndex).allSatisfy({ state.players[$0].hasFinished }) else { return nil }
+        return "Round \(state.round + 1) · Twist: \(state.twist.title)"
+    }
+
     var body: some View {
         GameScreen(session: session, title: session.config.summary, progress: "Round \(state.round + 1)",
-                   highlightedNumbers: highlighted, onClose: onClose) {
+                   highlightedNumbers: highlighted, persistentMessage: twistMessage, onClose: onClose) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 8) {

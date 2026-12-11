@@ -176,7 +176,7 @@ When to run which tests (the UI tests are slow, the other tests are fast):
 
 Results on 2026-12-11 (iPhone 17 simulator): `swift test` 8 s, app unit tests 35 s (with the build), all tests in parallel 6.8 min. Before the parallel classes, the full run took 28 min.
 
-UI test classes (`DartsUITests/`, all subclasses of `DartsUITestCase`): `DartsUITests` (main X01 flows, rematch, player editor), `ModeUITests` (other modes, play on, delete), `NewModeUITests` (Klockan rows, Colours, Random), `TrainingUITests`, `StatsUITests`, `ProfileUITests` (profile, board, strategy, presets), `PolishUITests`, `CompetitionUITests` (handicap, King of the Hill, tournament, scoreboard) and `ScreenshotTourUITests` (screenshots only). The parallel test runner gives each class to a simulator clone, so a new UI test goes into the class of its area. Keep each class below about 2 minutes.
+UI test classes (`DartsUITests/`, all subclasses of `DartsUITestCase`): `DartsUITests` (main X01 flows, rematch, player editor), `ModeUITests` (other modes, play on, delete), `NewModeUITests` (Klockan rows, Colours, Random), `TrainingUITests`, `StatsUITests`, `ProfileUITests` (profile, board, strategy, presets), `PolishUITests`, `CompetitionUITests` (handicap, King of the Hill, tournament, scoreboard), `PartyModeUITests` (Showdown, Checkout Clash, Dart Cartographer, The Heist, Double or Nothing) and `ScreenshotTourUITests` (screenshots only). The parallel test runner gives each class to a simulator clone, so a new UI test goes into the class of its area. Keep each class below about 2 minutes.
 
 UI test speed rules:
 

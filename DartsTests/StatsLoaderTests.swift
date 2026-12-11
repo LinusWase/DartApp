@@ -198,6 +198,19 @@ import Testing
         #expect(player.targetedDarts.first?.isHit == false)
     }
 
+    @Test func storedBanksReachTheAnalysis() async throws {
+        // Double or Nothing, 1 round: 20 and a bank. The analysis must apply the stored bank.
+        let session = try GameSession<DoubleOrNothingState>.start(config: DoubleOrNothingConfig(rounds: 1),
+                                                                  playerIDs: [ids[0]], context: context)
+        session.throwDart(.single(20))
+        session.bank()
+        #expect(session.game.status == .completed)
+        let store = StatsStore()
+        await store.refreshIfNeeded(container: container)
+        let player = try #require(store.analyses.first?.players.first)
+        #expect(player.doubleOrNothing?.totalScore == 20 && player.doubleOrNothing?.banks == 1)
+    }
+
     @Test func replaceAllWithFewerGamesRemovesTheOldOnes() async throws {
         let backup = try BackupService.makeBackup(context: context) // no games yet
         _ = try win()
