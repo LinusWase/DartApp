@@ -4,11 +4,11 @@ import SwiftData
 /// The migration plan of the persistent store. Add each new schema version and its stage here.
 enum DartsMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self]
     }
 
     static var stages: [MigrationStage] {
-        [v1ToV2, v2ToV3, v3ToV4, v4ToV5]
+        [v1ToV2, v2ToV3, v3ToV4, v4ToV5, v5ToV6]
     }
 
     /// Version 2 adds `LegacyPlayerStats`. The other models do not change, so the migration is lightweight.
@@ -25,6 +25,10 @@ enum DartsMigrationPlan: SchemaMigrationPlan {
     /// Version 5 adds the `Tournament` model and three optional fields of `Game` (`nil` for old games),
     /// so the migration is lightweight.
     static let v4ToV5 = MigrationStage.lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self)
+
+    /// Version 6 adds `DartThrow.bankedAfter` with the default value false (no bank in old darts),
+    /// so the migration is lightweight.
+    static let v5ToV6 = MigrationStage.lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self)
 }
 
 extension ModelContainer {
@@ -33,7 +37,7 @@ extension ModelContainer {
     ///   - inMemory: True for tests and previews.
     ///   - url: A store file for tests. `nil` uses the default store of the app.
     static func makeDarts(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: SchemaV5.self)
+        let schema = Schema(versionedSchema: SchemaV6.self)
         let configuration = if let url {
             ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
         } else {

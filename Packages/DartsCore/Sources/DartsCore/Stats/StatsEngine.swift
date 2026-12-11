@@ -100,7 +100,7 @@ public enum StatsEngine {
 
     /// The value of the chart for a mode: X01 3-dart average, Cricket MPR, Shanghai score,
     /// Klockan darts to finish, Treben visit average, Colours points per round, Showdown darts to finish, Checkout Clash checkout %,
-    /// Dart Cartographer wedges per game, Heist lock hit %. `nil` for all modes together.
+    /// Dart Cartographer wedges per game, Heist lock hit %, Double or Nothing points per round. `nil` for all modes together.
     public static func timeline(_ analyses: [GameAnalysis], filter: StatsFilter, granularity: Granularity,
                                 calendar: Calendar = .current) -> [TimelinePoint] {
         guard filter.gameType.modeID != nil else { return [] }
@@ -146,6 +146,7 @@ public enum StatsEngine {
         case CheckoutClashState.modeID: stats.clashCheckoutPercentage
         case CartographerState.modeID: stats.cartographerWedgesPerGame
         case HeistState.modeID: stats.heistHitPercentage
+        case DoubleOrNothingState.modeID: stats.doubleOrNothingPointsPerRound
         default: nil
         }
     }

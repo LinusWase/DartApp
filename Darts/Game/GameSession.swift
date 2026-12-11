@@ -14,6 +14,8 @@ struct GameFeedback: Equatable {
     var playerIndex = 0
     /// For undo: the removed darts, in throw order (1 dart, or the darts of the last visit).
     var undone: [Segment] = []
+    /// For undo: true when the undo removed a bank (Double or Nothing), not a dart.
+    var undoneBank = false
 }
 
 /// The view model of a running game of any mode.
@@ -42,6 +44,8 @@ final class GameSession<State: DartGame>: Identifiable {
     private var segments: [Segment]
     /// The stored suggestion of each dart, as plain values (a SwiftData property read is slow).
     private var suggestions: [Segment?]
+    /// The index of each dart that the player banked after (Double or Nothing).
+    private var banks: Set<Int>
 
     var id: UUID { game.id }
 
@@ -63,7 +67,10 @@ final class GameSession<State: DartGame>: Identifiable {
         darts = sorted
         segments = loaded
         suggestions = sorted.map { $0.suggestedTargetCode.flatMap(Segment.init(code:)) }
-        state = State.replay(config: config, playerCount: game.playerIDs.count, darts: loaded)
+        // Only Double or Nothing has banks, so the other modes do not read that property.
+        let banked = State.modeID == DoubleOrNothingState.modeID ? Set(sorted.indices.filter { sorted[$0].bankedAfter }) : []
+        banks = banked
+        state = State.replay(config: config, playerCount: game.playerIDs.count, darts: loaded, banks: banked)
     }
 
     /// Makes, saves and loads a new game.
@@ -79,7 +86,7 @@ final class GameSession<State: DartGame>: Identifiable {
     /// The dart log as the input of the statistics, for the new records on the result screen.
     func statsInput() -> StatsGameInput {
         StatsGameInput(id: game.id, modeID: State.modeID, configData: game.configData, playerIDs: game.playerIDs,
-                       date: game.completedAt ?? game.updatedAt, darts: segments, storedSuggestions: suggestions)
+                       date: game.completedAt ?? game.updatedAt, darts: segments, storedSuggestions: suggestions, banks: banks)
     }
 
     /// The number of darts in the log.
@@ -108,20 +115,46 @@ final class GameSession<State: DartGame>: Identifiable {
         segments.append(segment)
         suggestions.append(suggestedNextTarget)
         game.updatedAt = now
-        if next.isFinished, game.status != .completed {
-            game.status = .completed
-            game.completedAt = now
-            game.winnerIDs = next.winnerIndices.map { players[$0].id }
-            TournamentService.refreshTournament(of: game, context: context)
-        }
+        completeIfFinished(next, at: now)
         state = next
         feedback = GameFeedback(id: feedback.id + 1, kind: Self.feedbackKind(for: outcome.event),
                                 playerIndex: position.playerIndex)
         save()
     }
 
-    /// Deletes the last dart of the log, replays and saves. Reopens a completed game.
-    func undo() { removeLast(1) }
+    /// Marks the game as completed when `next` decided 1st place or ended the game.
+    private func completeIfFinished(_ next: State, at now: Date) {
+        guard next.isFinished, game.status != .completed else { return }
+        game.status = .completed
+        game.completedAt = now
+        game.winnerIDs = next.winnerIndices.map { players[$0].id }
+        TournamentService.refreshTournament(of: game, context: context)
+    }
+
+    /// Banks the pot (Double or Nothing): the last dart gets the bank, and the visit ends. Saves.
+    func bank() {
+        var next = state
+        guard let last = darts.last, let event = next.bank() else { return }
+        let now = Date.now
+        last.bankedAfter = true
+        banks.insert(darts.count - 1)
+        game.updatedAt = now
+        completeIfFinished(next, at: now)
+        let player = state.currentPlayerIndex
+        state = next
+        feedback = GameFeedback(id: feedback.id + 1, kind: Self.feedbackKind(for: event), playerIndex: player)
+        save()
+    }
+
+    /// Undoes the last step and saves: a bank after the last dart, else the last dart (with a replay).
+    /// Reopens a completed game.
+    func undo() {
+        guard let last = darts.last, banks.contains(darts.count - 1) else { return removeLast(1) }
+        let player = players.firstIndex { $0.id == last.playerID } ?? 0
+        last.bankedAfter = false
+        banks.remove(darts.count - 1)
+        reload(feedback: GameFeedback(id: feedback.id + 1, kind: .undo, playerIndex: player, undoneBank: true))
+    }
 
     /// The number of darts in the visit of the last dart (1 to 3), or 0 without darts.
     var lastVisitDartCount: Int {
@@ -144,8 +177,14 @@ final class GameSession<State: DartGame>: Identifiable {
         darts.removeLast(count)
         segments.removeLast(count)
         suggestions.removeLast(count)
+        banks = banks.filter { $0 < darts.count }
+        reload(feedback: GameFeedback(id: feedback.id + 1, kind: .undo, playerIndex: removedPlayer, undone: removed))
+    }
+
+    /// Replays the log after an undo, reopens a game that is no longer finished, and saves.
+    private func reload(feedback undoFeedback: GameFeedback) {
         game.updatedAt = .now
-        state = State.replay(config: config, playerCount: players.count, darts: segments)
+        state = State.replay(config: config, playerCount: players.count, darts: segments, banks: banks)
         continuedAtDartCount = nil
         placementsBeforeLastDart = nil
         if !state.isFinished, game.status == .completed {
@@ -155,7 +194,7 @@ final class GameSession<State: DartGame>: Identifiable {
             game.winnerIDs = []
             TournamentService.refreshTournament(of: game, context: context)
         }
-        feedback = GameFeedback(id: feedback.id + 1, kind: .undo, playerIndex: removedPlayer, undone: removed)
+        feedback = undoFeedback
         save()
     }
 
@@ -245,6 +284,7 @@ enum ActiveGame: Identifiable {
     case checkoutClash(GameSession<CheckoutClashState>)
     case cartographer(GameSession<CartographerState>)
     case heist(GameSession<HeistState>)
+    case doubleOrNothing(GameSession<DoubleOrNothingState>)
     case drill(GameSession<DrillState>)
     case checkoutTrainer(GameSession<CheckoutTrainerState>)
     case scoringDrill(GameSession<ScoringDrillState>)
@@ -261,6 +301,7 @@ enum ActiveGame: Identifiable {
         case .checkoutClash(let session): session.id
         case .cartographer(let session): session.id
         case .heist(let session): session.id
+        case .doubleOrNothing(let session): session.id
         case .drill(let session): session.id
         case .checkoutTrainer(let session): session.id
         case .scoringDrill(let session): session.id
@@ -339,6 +380,7 @@ enum ActiveGame: Identifiable {
         case .checkoutClash: self = .checkoutClash(try GameSession(game: game, context: context))
         case .cartographer: self = .cartographer(try GameSession(game: game, context: context))
         case .heist: self = .heist(try GameSession(game: game, context: context))
+        case .doubleOrNothing: self = .doubleOrNothing(try GameSession(game: game, context: context))
         case .drill: self = .drill(try GameSession(game: game, context: context))
         case .checkoutTrainer: self = .checkoutTrainer(try GameSession(game: game, context: context))
         case .scoringDrill: self = .scoringDrill(try GameSession(game: game, context: context))

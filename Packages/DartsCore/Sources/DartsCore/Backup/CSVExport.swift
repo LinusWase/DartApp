@@ -57,7 +57,7 @@ public enum CSVExport {
         var visits = Rows(header: ["game_id", "game_date", "mode", "player", "set", "leg", "visit", "darts",
                                    "dart_count", "face_total", "x01_points", "bust"])
         var darts = Rows(header: ["game_id", "game_date", "mode", "player", "set", "leg", "visit", "dart", "segment",
-                                  "score", "suggested_target", "time"])
+                                  "score", "suggested_target", "time", "banked"])
 
         init(file: BackupFile, timeZone: TimeZone) {
             self.file = file
@@ -92,7 +92,8 @@ public enum CSVExport {
                 let segment = Segment(code: dart.segment)
                 darts.add([id, gameDate, game.mode, name(dart.playerID), "\(dart.setIndex + 1)", "\(dart.legIndex + 1)",
                            "\(dart.visitIndex + 1)", "\(dart.dartInVisit + 1)", dart.segment,
-                           segment.map { "\($0.score)" } ?? "", dart.suggestedTarget ?? "", date(dart.timestamp)])
+                           segment.map { "\($0.score)" } ?? "", dart.suggestedTarget ?? "", date(dart.timestamp),
+                           dart.banked == true ? "1" : ""])
             }
 
             // The visits: the darts of one player with the same set, leg and visit, in throw order.
@@ -165,7 +166,8 @@ public enum CSVExport {
             guard segments.count == darts.count, let data = try? JSONEncoder().encode(game.config) else { return nil }
             return GameAnalysis.analyze(StatsGameInput(id: game.id, modeID: game.mode, configData: data,
                                                        playerIDs: game.playerIDs, date: game.completedAt ?? game.createdAt,
-                                                       darts: segments))
+                                                       darts: segments,
+                                                       banks: Set(darts.indices.filter { darts[$0].banked == true })))
         }
     }
 }

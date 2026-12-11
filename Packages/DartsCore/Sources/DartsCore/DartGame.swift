@@ -60,7 +60,7 @@ extension GameConfig {
 public protocol DartGame: Hashable, Sendable {
     associatedtype Config: GameConfig
 
-    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, `heist`, `drill`, `checkoutTrainer` or
+    /// The stored mode ID: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, `heist`, `doubleOrNothing`, `drill`, `checkoutTrainer` or
     /// `scoringDrill`. Never change it.
     static var modeID: String { get }
     /// The supported number of players.
@@ -89,9 +89,20 @@ public protocol DartGame: Hashable, Sendable {
 
     /// Applies the next dart. Returns `nil` and changes nothing when the game ended or the segment is not valid.
     mutating func play(_ segment: Segment) -> GameDartOutcome?
+
+    /// True when the current player can bank now (Double or Nothing). False in the other modes.
+    var canBank: Bool { get }
+
+    /// Banks the pot and ends the visit (Double or Nothing). The bank is not a dart: the dart log stores it with the
+    /// dart before it. Returns the event, or `nil` and changes nothing when `canBank` is false.
+    mutating func bank() -> GameEvent?
 }
 
 extension DartGame {
+    public var canBank: Bool { false }
+
+    public mutating func bank() -> GameEvent? { nil }
+
     /// The players in 1st place. Empty until 1st place is decided.
     public var winnerIndices: [Int] { placements.first ?? [] }
 
@@ -135,6 +146,18 @@ extension DartGame {
         return state
     }
 
+    /// Calculates the state from the dart log with the banks (Double or Nothing): `banks` has the index of each
+    /// dart that the player banked after.
+    public static func replay(config: Config, playerCount: Int, darts: some Sequence<Segment>, banks: Set<Int>) -> Self {
+        guard !banks.isEmpty else { return replay(config: config, playerCount: playerCount, darts: darts) }
+        var state = Self(config: config, playerCount: playerCount)
+        for (index, segment) in darts.enumerated() {
+            _ = state.play(segment)
+            if banks.contains(index) { _ = state.bank() }
+        }
+        return state
+    }
+
     /// All visits of a game in throw order. The points are the sum of the dart points of the mode.
     public static func visitLog(config: Config, playerCount: Int, darts: some Sequence<Segment>) -> [GameVisitRecord] {
         var state = Self(config: config, playerCount: playerCount)
@@ -167,7 +190,7 @@ public struct GameVisitRecord: Hashable, Sendable {
 /// All game modes, for code that works with the stored mode ID.
 public enum GameModes {
     public static let all: [any DartGame.Type] = [X01State.self, CricketState.self, ShanghaiState.self, KlockanState.self,
-                                                  TrebenState.self, ColoursState.self, ShowdownState.self, CheckoutClashState.self, CartographerState.self, HeistState.self, DrillState.self, CheckoutTrainerState.self,
+                                                  TrebenState.self, ColoursState.self, ShowdownState.self, CheckoutClashState.self, CartographerState.self, HeistState.self, DoubleOrNothingState.self, DrillState.self, CheckoutTrainerState.self,
                                                   ScoringDrillState.self]
 
     public static func type(for modeID: String) -> (any DartGame.Type)? {

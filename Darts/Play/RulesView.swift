@@ -215,6 +215,21 @@ struct RulesView: View {
                 "The other places also go by the longest chain, then the most wedges.",
             ]),
         ]
+        case .doubleOrNothing: [
+            RuleSection(title: "Goal", rules: [
+                "Get the highest total after the last round. Each round, each player throws one visit.",
+            ]),
+            RuleSection(title: "The Pot", rules: [
+                "Dart 1 starts the pot with its points. A dart 1 with no points ends the visit.",
+                "Before dart 2 and dart 3, tap Bank to end the visit and add the pot to your total. Or throw again.",
+                "A dart after dart 1 that hits a double or the bull doubles the pot. Any other dart loses the pot: the round gives 0, and the visit ends.",
+                "When dart 3 doubles the pot, the pot banks automatically.",
+            ]),
+            RuleSection(title: "End", rules: [
+                "After the last round, the highest total wins. Equal totals share the place.",
+                "Undo removes the bank first, then the darts.",
+            ]),
+        ]
         case .heist: [
             RuleSection(title: "Goal", rules: [
                 "A team game. Open all locks of the vault before the alarm goes off. All players win or lose together.",

@@ -58,7 +58,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | Key | Type | Description |
 |---|---|---|
 | `id` | UUID string | The unique ID of the game. |
-| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, `heist`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
+| `mode` | string | The game mode: `x01`, `cricket`, `shanghai`, `klockan`, `treben`, `colours`, `showdown`, `checkoutClash`, `cartographer`, `heist`, `doubleOrNothing`, or a training mode: `drill`, `checkoutTrainer` or `scoringDrill`. |
 | `config` | object | The configuration of the mode. See the configuration sections. |
 | `playerIDs` | array of UUID strings | 1 to 8 different players, in throw order. Each ID must be in `players`. |
 | `status` | string | `inProgress` or `completed`. |
@@ -104,6 +104,7 @@ Example: `812345678.987654` is 2026-09-29 03:34:38.988 UTC.
 | `segment` | string | The segment code. See "Segment codes". |
 | `timestamp` | date | The time when the dart was entered. |
 | `suggestedTarget` | string or absent | X01 and the checkout trainer only: the next dart of the checkout route that the game screen showed before this dart, as a segment code that scores. Absent when no route showed, and for darts from before the feature. |
+| `banked` | boolean or absent | Double or Nothing only: `true` when the player banked the pot after this dart. Absent for all other darts. |
 
 ## Segment codes
 
@@ -192,6 +193,12 @@ An empty object (`{}`). The game has no options.
 
 A lost Heist game is completed with an empty `winnerIDs` list.
 
+## Double or Nothing configuration
+
+| Key | Type | Description |
+|---|---|---|
+| `rounds` | integer | 1 to 20. |
+
 ## Drill configuration
 
 A drill is the daily challenge, target practice or the three-dart challenge. The player throws `dartsPerTarget` darts at each target, in sequence.
@@ -232,7 +239,7 @@ The app examines the complete file before it changes data. If one check fails, t
 3. Each player has a name. The checkout keys, if present, have permitted values.
 4. Each game has a known mode, a valid configuration, a known status and 1 to 8 different players from the file.
 5. The darts of each game have the sequence 0, 1, 2, … and known segment codes. Each code must have the exact form in the table (for example `S5`, not `S05`).
-6. The app replays each game with the rules engine. The player and the position of each dart must agree with the engine. No dart can come after the end of the match.
+6. The app replays each game with the rules engine. The player and the position of each dart must agree with the engine. No dart can come after the end of the match. A dart with `banked` must come at a point where the rules permit a bank.
 7. A completed game must have the stored winners in 1st place and must have `completedAt`. A game in progress must not have a 1st place and must not have `completedAt`.
 8. A completed game can have darts after the dart that decided 1st place. These darts are the play on for the next places. The app replays them with the rules engine.
 9. Each tournament has 3 to 8 different players from the file and a valid configuration for that number of players.
@@ -250,6 +257,10 @@ The app examines the complete file before it changes data. If one check fails, t
 - **Merge**: the app adds the tournaments whose IDs are not on the iPhone, and the new games with their tournament match. Then it links the games of the file that are already on the iPhone, and it makes each bracket agree: a game whose match already has a game, or is not playable, becomes a normal game. The champion updates.
 - **Replace all**: the app deletes all tournaments, then adds the tournaments of the file.
 - An older app version ignores the `tournaments` key and the `tournament` key of a game. It imports the matches as normal X01 games.
+
+## Banks in an import
+
+- The `banked` key is optional, so the format version stays 1. An app version without Double or Nothing stops the import of a file with a `doubleOrNothing` game (unknown mode).
 
 ## Import
 
@@ -275,6 +286,6 @@ The files follow RFC 4180: comma separated, CRLF line ends, and quotes around a 
 | `games.csv` | each game | `game_id`, `mode`, `status`, `started`, `completed`, `players` (throw order, " / " between names), `winners`, `darts`, `tournament_id` |
 | `legs.csv` | each player and X01 leg | `game_id`, `game_date`, `start_score` (the handicap start score, if the game has one), `set`, `leg`, `player`, `darts`, `points`, `average`, `won` (1 or 0) |
 | `visits.csv` | each visit | `game_id`, `game_date`, `mode`, `player`, `set`, `leg`, `visit`, `darts` (segment codes), `dart_count`, `face_total`, `x01_points` (X01 rules, 0 for a bust; empty for other modes), `bust` (X01: 1 or 0) |
-| `darts.csv` | each dart | `game_id`, `game_date`, `mode`, `player`, `set`, `leg`, `visit`, `dart`, `segment` (code), `score` (face value), `suggested_target`, `time` |
+| `darts.csv` | each dart | `game_id`, `game_date`, `mode`, `player`, `set`, `leg`, `visit`, `dart`, `segment` (code), `score` (face value), `suggested_target`, `time`, `banked` (1 when the player banked after the dart, else empty) |
 
 `game_date` is the completion time, or the start time of a game in progress. In modes other than X01, `visit` is the round.

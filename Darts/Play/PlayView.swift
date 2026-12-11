@@ -112,6 +112,8 @@ struct PlayView: View {
                 case .mode(.cartographer):
                     CartographerSetupView { start(CartographerState.self, $0, $1, as: ActiveGame.cartographer) }
                 case .mode(.heist): HeistSetupView { start(HeistState.self, $0, $1, as: ActiveGame.heist) }
+                case .mode(.doubleOrNothing):
+                    DoubleOrNothingSetupView { start(DoubleOrNothingState.self, $0, $1, as: ActiveGame.doubleOrNothing) }
                 case .random: RandomGameSetupView(onStart: start)
                 case .mode(.drill), .training(.daily):
                     DailyChallengeSetupView { start(DrillState.self, $0, [$1], as: ActiveGame.drill) }
@@ -183,6 +185,8 @@ struct PlayView: View {
         case .checkoutClash(let config): start(CheckoutClashState.self, config, playerIDs, as: ActiveGame.checkoutClash)
         case .cartographer(let config): start(CartographerState.self, config, playerIDs, as: ActiveGame.cartographer)
         case .heist(let config): start(HeistState.self, config, playerIDs, as: ActiveGame.heist)
+        case .doubleOrNothing(let config):
+            start(DoubleOrNothingState.self, config, playerIDs, as: ActiveGame.doubleOrNothing)
         }
     }
 

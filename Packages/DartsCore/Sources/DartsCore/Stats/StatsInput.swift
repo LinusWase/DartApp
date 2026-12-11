@@ -17,9 +17,11 @@ public struct StatsGameInput: Sendable, Hashable {
     /// or `nil` when no route showed or the app did not store it (games before schema version 4).
     /// `nil` for the whole list when the game has no stored suggestions. Same count as `darts`.
     public var suggestedTargets: [Segment?]?
+    /// The index of each dart that the player banked after (Double or Nothing). Empty in the other modes.
+    public var banks: Set<Int>
 
     public init(id: UUID, modeID: String, configData: Data, playerIDs: [UUID], date: Date, darts: [Segment],
-                suggestedTargets: [Segment?]? = nil) {
+                suggestedTargets: [Segment?]? = nil, banks: Set<Int> = []) {
         precondition(suggestedTargets.map { $0.count == darts.count } ?? true, "One suggestion for each dart")
         self.id = id
         self.modeID = modeID
@@ -28,6 +30,7 @@ public struct StatsGameInput: Sendable, Hashable {
         self.date = date
         self.darts = darts
         self.suggestedTargets = suggestedTargets
+        self.banks = banks
     }
 }
 
@@ -49,6 +52,7 @@ public enum StatsGameType: Hashable, Sendable {
     case checkoutClash
     case cartographer
     case heist
+    case doubleOrNothing
 
     /// True if a game of `analysis` belongs to the type.
     public func includes(_ analysis: GameAnalysis) -> Bool {
@@ -65,6 +69,7 @@ public enum StatsGameType: Hashable, Sendable {
         case .checkoutClash: analysis.modeID == CheckoutClashState.modeID
         case .cartographer: analysis.modeID == CartographerState.modeID
         case .heist: analysis.modeID == HeistState.modeID
+        case .doubleOrNothing: analysis.modeID == DoubleOrNothingState.modeID
         }
     }
 
@@ -82,6 +87,7 @@ public enum StatsGameType: Hashable, Sendable {
         case .checkoutClash: CheckoutClashState.modeID
         case .cartographer: CartographerState.modeID
         case .heist: HeistState.modeID
+        case .doubleOrNothing: DoubleOrNothingState.modeID
         }
     }
 }

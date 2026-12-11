@@ -78,7 +78,7 @@ nonisolated enum BackupService {
                         BackupDart(id: $0.id, playerID: $0.playerID, sequence: $0.sequence, setIndex: $0.setIndex,
                                    legIndex: $0.legIndex, visitIndex: $0.visitIndex, dartInVisit: $0.dartInVisit,
                                    segment: $0.segmentCode, timestamp: $0.timestamp,
-                                   suggestedTarget: $0.suggestedTargetCode)
+                                   suggestedTarget: $0.suggestedTargetCode, banked: $0.bankedAfter ? true : nil)
                     },
                     tournament: game.tournamentLink)
             },
@@ -255,7 +255,8 @@ nonisolated enum BackupService {
                 let stored = DartThrow(id: dart.id, playerID: dart.playerID, sequence: dart.sequence,
                                        setIndex: dart.setIndex, legIndex: dart.legIndex, visitIndex: dart.visitIndex,
                                        dartInVisit: dart.dartInVisit, segmentCode: dart.segment,
-                                       timestamp: dart.timestamp, suggestedTargetCode: dart.suggestedTarget)
+                                       timestamp: dart.timestamp, suggestedTargetCode: dart.suggestedTarget,
+                                       bankedAfter: dart.banked ?? false)
                 context.insert(stored)
                 stored.game = game
             }

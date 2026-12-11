@@ -95,4 +95,27 @@ final class PartyModeUITests: DartsUITestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Play"].appears(within: 5), "Back on the Play tab")
     }
+
+    /// Double or Nothing: Bank after dart 1, undo the bank, then risk the pot on a double.
+    @MainActor
+    func testDoubleOrNothing() throws {
+        launch()
+        start("Double or Nothing")
+        let bank = app.buttons["Bank"]
+        XCTAssertTrue(bank.appears(within: 3) && !bank.isEnabled, "No bank before dart 1")
+        app.buttons["20"].tap()
+        XCTAssertTrue(bank.isEnabled, "Bank after dart 1")
+        bank.tap()
+        XCTAssertTrue(element(labelBeginsWith: "Anna banks 20").appears(within: 3), "The bank message shows")
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(element(labelBeginsWith: "Undid Bank").appears(within: 3), "Undo removes the bank first")
+        for key in ["Double", "Double 5"] { app.buttons[key].tap() }
+        XCTAssertTrue(element(labelBeginsWith: "Anna, pot 40").appears(within: 3), "The double doubles the pot")
+        bank.tap()
+        app.buttons["19"].tap()
+        shot("6-double-or-nothing")
+        app.buttons["3"].tap()
+        XCTAssertTrue(element(labelBeginsWith: "Bust – Erik loses the pot").appears(within: 3), "A miss of the double loses the pot")
+        discard()
+    }
 }

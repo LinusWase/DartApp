@@ -34,6 +34,7 @@ public struct PlayerStats: Hashable, Sendable {
     public var checkoutClash = CheckoutClashCounters()
     public var cartographer = CartographerCounters()
     public var heist = HeistCounters()
+    public var doubleOrNothing = DoubleOrNothingCounters()
 
     public init(playerID: UUID) {
         self.playerID = playerID
@@ -65,6 +66,7 @@ public struct PlayerStats: Hashable, Sendable {
         if let counters = game.checkoutClash { checkoutClash.add(counters) }
         if let counters = game.cartographer { cartographer.add(counters) }
         if let counters = game.heist { heist.add(counters) }
+        if let counters = game.doubleOrNothing { doubleOrNothing.add(counters) }
     }
 
     private static func ratio(_ part: Int, _ whole: Int, times factor: Double = 1) -> Double? {
@@ -196,6 +198,22 @@ public struct PlayerStats: Hashable, Sendable {
 
     /// Dart Cartographer average chain = the longest chain at the end of each game ÷ games.
     public var cartographerAverageChain: Double? { Self.ratio(cartographer.chainTotal, cartographer.games) }
+
+    // MARK: - Double or Nothing
+
+    /// Points per round = the sum of the game totals ÷ the rounds of the games.
+    public var doubleOrNothingPointsPerRound: Double? { Self.ratio(doubleOrNothing.totalScore, doubleOrNothing.rounds) }
+
+    /// Bank % = visits that banked a pot ÷ rounds × 100.
+    public var doubleOrNothingBankPercentage: Double? { Self.ratio(doubleOrNothing.banks, doubleOrNothing.rounds, times: 100) }
+
+    /// Double hit % = darts at a double that hit ÷ darts at a double × 100 (dart 2 and 3 of a visit).
+    public var doubleOrNothingDoublePercentage: Double? {
+        Self.ratio(doubleOrNothing.riskHits, doubleOrNothing.riskDarts, times: 100)
+    }
+
+    /// The highest banked pot, or `nil` without a bank.
+    public var doubleOrNothingBestBank: Double? { doubleOrNothing.banks > 0 ? Double(doubleOrNothing.bestBank) : nil }
 
     // MARK: - The Heist
 

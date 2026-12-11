@@ -48,7 +48,7 @@ import Testing
 
         let darts = lines(tables[3])
         #expect(darts.count == 9)
-        #expect(darts[0] == "game_id,game_date,mode,player,set,leg,visit,dart,segment,score,suggested_target,time")
+        #expect(darts[0] == "game_id,game_date,mode,player,set,leg,visit,dart,segment,score,suggested_target,time,banked")
         #expect(darts[8].contains(",Anna,1,1,2,3,D20,40,,"))
     }
 

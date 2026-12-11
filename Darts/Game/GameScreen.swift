@@ -147,6 +147,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             let nextText = turnChanged(feedback) ? " · Next: \(next)" : ""
             return GameMessage(id: id, text: "Bust – \(detail)" + nextText, style: .bust)
         case .undo:
+            if feedback.undoneBank { return GameMessage(id: id, text: "Undid Bank · \(thrower)", style: .undo) }
             guard !feedback.undone.isEmpty else { return nil }
             let darts = feedback.undone.map(\.label).joined(separator: ", ")
             let text = feedback.undone.count == 1 ? "Undid \(darts)" : "Undid visit: \(darts)"
@@ -189,7 +190,7 @@ struct GameScreen<State: DartGame, Board: View, Accessory: View, Result: View>: 
             ? "Draw. \(session.winnerNames) share the win."
             : "\(session.winnerNames) wins.")
         case .placed: session.lastPlacementText
-        case .undo: feedback.undone.isEmpty ? nil
+        case .undo: feedback.undoneBank ? "Undid bank, \(thrower)." : feedback.undone.isEmpty ? nil
             : "Undid \(feedback.undone.map(\.spokenName).formatted(.list(type: .and))), \(thrower)."
         case .dart: turnChanged(feedback) ? "\(next) to throw." : nil
         }
@@ -528,6 +529,7 @@ struct ActiveGameView: View {
         case .checkoutClash(let session): CheckoutClashGameView(session: session, onClose: onClose)
         case .cartographer(let session): CartographerGameView(session: session, onClose: onClose)
         case .heist(let session): HeistGameView(session: session, onClose: onClose)
+        case .doubleOrNothing(let session): DoubleOrNothingGameView(session: session, onClose: onClose)
         case .drill(let session): DrillGameView(session: session, onClose: onClose)
         case .checkoutTrainer(let session): CheckoutTrainerGameView(session: session, onClose: onClose)
         case .scoringDrill(let session): ScoringDrillGameView(session: session, onClose: onClose)

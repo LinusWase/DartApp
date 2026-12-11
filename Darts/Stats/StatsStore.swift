@@ -121,14 +121,18 @@ final class StatsStore {
                 // Only X01 and checkout trainer darts have stored suggestions, so other modes do not read that property.
                 let modeID = game.modeRaw
                 let hasSuggestions = modeID == X01State.modeID || modeID == CheckoutTrainerState.modeID
-                let darts = game.darts.map { ($0.sequence, $0.segmentCode, hasSuggestions ? $0.suggestedTargetCode : nil) }
+                // Only Double or Nothing darts have banks.
+                let hasBanks = modeID == DoubleOrNothingState.modeID
+                let darts = game.darts.map { ($0.sequence, $0.segmentCode, hasSuggestions ? $0.suggestedTargetCode : nil,
+                                              hasBanks && $0.bankedAfter) }
                     .sorted { $0.0 < $1.0 }
                 let segments = darts.compactMap { Segment(code: $0.1) }
                 guard segments.count == darts.count else { continue }
                 let input = StatsGameInput(id: game.id, modeID: modeID, configData: game.configData,
                                            playerIDs: game.playerIDs, date: game.completedAt ?? game.updatedAt,
                                            darts: segments,
-                                           storedSuggestions: darts.map { $0.2.flatMap(Segment.init(code:)) })
+                                           storedSuggestions: darts.map { $0.2.flatMap(Segment.init(code:)) },
+                                           banks: Set(darts.indices.filter { darts[$0].3 }))
                 if let analysis = GameAnalysis.analyze(input) { delta.analyses.append(analysis) }
             }
         }
@@ -146,11 +150,11 @@ final class StatsStore {
 
 extension StatsGameInput {
     /// The input of a stored game. `storedSuggestions` has one entry for each dart; without any suggestion
-    /// the input has none (old games and other modes).
+    /// the input has none (old games and other modes). `banks` are the darts with a bank after them (Double or Nothing).
     nonisolated init(id: UUID, modeID: String, configData: Data, playerIDs: [UUID], date: Date, darts: [Segment],
-                     storedSuggestions: [Segment?]) {
+                     storedSuggestions: [Segment?], banks: Set<Int> = []) {
         self.init(id: id, modeID: modeID, configData: configData, playerIDs: playerIDs, date: date, darts: darts,
-                  suggestedTargets: storedSuggestions.contains { $0 != nil } ? storedSuggestions : nil)
+                  suggestedTargets: storedSuggestions.contains { $0 != nil } ? storedSuggestions : nil, banks: banks)
     }
 }
 

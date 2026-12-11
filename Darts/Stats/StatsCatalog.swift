@@ -83,6 +83,7 @@ extension StatsGameType {
         case .checkoutClash: "Checkout Clash"
         case .cartographer: "Dart Cartographer"
         case .heist: "The Heist"
+        case .doubleOrNothing: "Double or Nothing"
         }
     }
 }
@@ -218,6 +219,13 @@ enum StatsCatalog {
         StatItem(id: "hsHit", title: "Lock Hit %", format: .percent, higherIsBetter: true) { $0.heistHitPercentage },
     ]
 
+    static let doubleOrNothing: [StatItem] = [
+        StatItem(id: "dnRound", title: "Points per Round", format: .decimal, higherIsBetter: true) { $0.doubleOrNothingPointsPerRound },
+        StatItem(id: "dnBank", title: "Bank %", format: .percent, higherIsBetter: true) { $0.doubleOrNothingBankPercentage },
+        StatItem(id: "dnDouble", title: "Double Hit %", format: .percent, higherIsBetter: true) { $0.doubleOrNothingDoublePercentage },
+        StatItem(id: "dnBest", title: "Best Bank", format: .integer, higherIsBetter: true) { $0.doubleOrNothingBestBank },
+    ]
+
     /// The visit counts of the "Scoring" card: 60+, 100+, 140+ and 180 (each count includes the higher visits).
     static var visitCounts: [StatItem] { ["v60", "v100", "v140", "v180"].compactMap { id in x01.first { $0.id == id } } }
 
@@ -242,6 +250,7 @@ enum StatsCatalog {
         case .checkoutClash: checkoutClash
         case .cartographer: cartographer
         case .heist: heist
+        case .doubleOrNothing: doubleOrNothing
         }
         var hidden = Set(mode.map(\.id))
         // X01 has its own "Games Played", "Games Won" and "Game Win %" (the leaderboard needs them).
@@ -249,7 +258,7 @@ enum StatsCatalog {
         case .x01Combined, .x01: hidden.formUnion(["games", "wins", "winPct"])
         // A team game: "Heists Cracked %" is the win %.
         case .heist: hidden.formUnion(["winPct"])
-        case .all, .cricket, .shanghai, .klockan, .treben, .colours, .showdown, .checkoutClash, .cartographer: break
+        case .all, .cricket, .shanghai, .klockan, .treben, .colours, .showdown, .checkoutClash, .cartographer, .doubleOrNothing: break
         }
         return mode + common.filter { !hidden.contains($0.id) }
     }
@@ -270,6 +279,7 @@ enum StatsCatalog {
         case .checkoutClash: ["ccCheckout", "ccRound", "ccLeft", "winPct"]
         case .cartographer: ["caWedges", "caDarts", "caChain", "winPct"]
         case .heist: ["hsCracked", "hsLocks", "hsHit", "games"]
+        case .doubleOrNothing: ["dnRound", "dnBank", "dnDouble", "winPct"]
         }
         let all = items(for: type)
         return ids.compactMap { id in all.first { $0.id == id } }

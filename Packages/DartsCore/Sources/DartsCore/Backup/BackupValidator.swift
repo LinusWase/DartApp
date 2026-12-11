@@ -211,6 +211,9 @@ public enum BackupValidator {
                   p.dartInVisit == dart.dartInVisit else {
                 throw fail("Dart \(dart.sequence) has a position that does not agree with the rules.")
             }
+            if dart.banked == true, state.bank() == nil {
+                throw fail("Dart \(dart.sequence) has a bank that the rules do not permit.")
+            }
         }
         if game.status == "completed" {
             guard state.isFinished, game.winnerIDs == state.winnerIndices.map({ game.playerIDs[$0] }) else {

@@ -161,6 +161,26 @@ struct HeistSetupView: View {
     }
 }
 
+/// The Double or Nothing setup: the rounds.
+struct DoubleOrNothingSetupView: View {
+    let onStart: (DoubleOrNothingConfig, [UUID]) -> Void
+
+    var body: some View {
+        ModeSetupView(modeID: DoubleOrNothingState.modeID, title: "Double or Nothing",
+                      defaultConfig: DoubleOrNothingConfig(), summary: \.summary, onStart: onStart) { $config in
+            Section {
+                Stepper(config.rounds == 1 ? "1 round" : "\(config.rounds) rounds", value: $config.rounds,
+                        in: DoubleOrNothingConfig.roundRange)
+            } header: {
+                Text("Rounds")
+            } footer: {
+                Text("Dart 1 starts the pot. Then bank it, or throw at a double: a double doubles the pot, "
+                     + "any other dart loses it.")
+            }
+        }
+    }
+}
+
 /// The Klockan setup: the variant.
 struct KlockanSetupView: View {
     let onStart: (KlockanConfig, [UUID]) -> Void

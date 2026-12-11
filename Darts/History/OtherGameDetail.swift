@@ -22,7 +22,8 @@ struct OtherGameDetail {
 
     static func load(_ game: Game) -> Result<OtherGameDetail, any Error> {
         Result {
-            let segments = try game.segments(of: game.sortedDarts)
+            let sorted = game.sortedDarts
+            let segments = try game.segments(of: sorted)
             let count = game.playerIDs.count
             switch game.mode {
             case .cricket:
@@ -160,6 +161,36 @@ struct OtherGameDetail {
                         return Standing(playerIndex: i, place: state.place(of: i),
                                         line: "Chain \(state.longestChain(of: i)) · "
                                             + (wedges == 1 ? "1 wedge" : "\(wedges) wedges"))
+                    },
+                    visits: visits)
+            case .doubleOrNothing:
+                let config: DoubleOrNothingConfig = try game.decodedConfig()
+                // Replay with the banks, one dart at a time, so that each line can show how the visit ended.
+                var state = DoubleOrNothingState(config: config, playerCount: count)
+                var visits: [VisitLine] = []
+                var darts: [Segment] = []
+                for (dart, segment) in zip(sorted, segments) {
+                    let player = state.currentPlayerIndex
+                    let round = state.round
+                    guard state.play(segment) != nil else { break }
+                    if dart.bankedAfter { state.bank() }
+                    darts.append(segment)
+                    guard state.currentVisit.count == 0, let visit = state.players[player].lastVisit else { continue }
+                    let result = visit.isBust ? "Lost" : visit.points > 0 ? "Bank \(visit.points)" : "0"
+                    visits.append(VisitLine(round: round, playerIndex: player,
+                                            darts: darts.map(\.label).joined(separator: " · "), result: result))
+                    darts = []
+                }
+                if !darts.isEmpty {
+                    visits.append(VisitLine(round: state.round, playerIndex: state.currentPlayerIndex,
+                                            darts: darts.map(\.label).joined(separator: " · "), result: "Pot \(state.pot)"))
+                }
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: state.players.indices.map { i in
+                        Standing(playerIndex: i, place: state.place(of: i),
+                                 line: "Total \(state.players[i].total) · \(state.players[i].banks) banks · "
+                                     + "best \(state.players[i].bestBank)")
                     },
                     visits: visits)
             case .heist:

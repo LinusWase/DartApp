@@ -227,9 +227,3 @@ enum SchemaV5: VersionedSchema {
         }
     }
 }
-
-typealias Player = SchemaV5.Player
-typealias Game = SchemaV5.Game
-typealias DartThrow = SchemaV5.DartThrow
-typealias LegacyPlayerStats = SchemaV5.LegacyPlayerStats
-typealias Tournament = SchemaV5.Tournament

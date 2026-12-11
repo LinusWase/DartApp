@@ -130,6 +130,35 @@ public struct ShanghaiCounters: Hashable, Sendable {
     }
 }
 
+/// The Double or Nothing counters of one player.
+public struct DoubleOrNothingCounters: Hashable, Sendable {
+    public var games = 0
+    /// The rounds of the games (one visit each).
+    public var rounds = 0
+    /// The sum of the game totals, and the best game total.
+    public var totalScore = 0
+    public var bestScore = 0
+    /// The visits that banked a pot, and the highest banked pot.
+    public var banks = 0
+    public var bestBank = 0
+    /// The darts at a double to double the pot (dart 2 and 3), and the darts of them that hit.
+    public var riskDarts = 0
+    public var riskHits = 0
+
+    public init() {}
+
+    public mutating func add(_ other: DoubleOrNothingCounters) {
+        games += other.games
+        rounds += other.rounds
+        totalScore += other.totalScore
+        bestScore = max(bestScore, other.bestScore)
+        banks += other.banks
+        bestBank = max(bestBank, other.bestBank)
+        riskDarts += other.riskDarts
+        riskHits += other.riskHits
+    }
+}
+
 /// The Colours counters of one player.
 public struct ColoursCounters: Hashable, Sendable {
     /// The sum of the game totals.
@@ -303,6 +332,7 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var checkoutClash: CheckoutClashCounters?
     public var cartographer: CartographerCounters?
     public var heist: HeistCounters?
+    public var doubleOrNothing: DoubleOrNothingCounters?
     /// The result of a training game (drill, checkout trainer, scoring drill).
     public var training: TrainingCounters?
     /// The darts with a known or suggested target, in throw order (`TargetLevel`).
@@ -431,6 +461,9 @@ extension GameAnalysis {
         case HeistState.modeID:
             guard let config = try? decoder.decode(HeistConfig.self, from: input.configData) else { return nil }
             return analyzeHeist(input, config: config)
+        case DoubleOrNothingState.modeID:
+            guard let config = try? decoder.decode(DoubleOrNothingConfig.self, from: input.configData) else { return nil }
+            return analyzeDoubleOrNothing(input, config: config)
         case DrillState.modeID:
             guard let config = try? decoder.decode(DrillConfig.self, from: input.configData) else { return nil }
             return analyzeDrill(input, config: config)
@@ -456,7 +489,7 @@ extension GameAnalysis {
         var state = G(config: config, playerCount: input.playerIDs.count)
         var players = input.playerIDs.map { PlayerGameAnalysis(playerID: $0) }
         var lastVisitKey: DartPosition?
-        for segment in input.darts {
+        for (index, segment) in input.darts.enumerated() {
             let before = state
             guard let outcome = state.play(segment) else { break }
             let p = outcome.position.playerIndex
@@ -471,6 +504,8 @@ extension GameAnalysis {
             }
             lastVisitKey = key
             perDart(&players, before, segment, outcome)
+            // Double or Nothing: the player banked after this dart.
+            if input.banks.contains(index) { _ = state.bank() }
         }
         for i in players.indices { players[i].place = state.place(of: i) }
         finish(&players, state)
@@ -831,6 +866,28 @@ extension GameAnalysis {
                 counters.chainTotal = state.longestChain(of: i)
                 counters.bestChain = counters.chainTotal
                 players[i].cartographer = counters
+            }
+        })
+    }
+
+    // MARK: - Double or Nothing
+
+    /// The counters come from the state at the end (the banks are part of the replay). The darts have no known target.
+    private static func analyzeDoubleOrNothing(_ input: StatsGameInput, config: DoubleOrNothingConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: DoubleOrNothingState.self, perDart: { _, _, _, _ in
+        }, finish: { players, state in
+            for i in players.indices {
+                let player = state.players[i]
+                var counters = DoubleOrNothingCounters()
+                counters.games = 1
+                counters.rounds = config.rounds
+                counters.totalScore = player.total
+                counters.bestScore = player.total
+                counters.banks = player.banks
+                counters.bestBank = player.bestBank
+                counters.riskDarts = player.riskDarts
+                counters.riskHits = player.riskHits
+                players[i].doubleOrNothing = counters
             }
         })
     }

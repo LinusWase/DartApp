@@ -28,11 +28,12 @@ public enum RandomGame: Hashable, Sendable {
     case checkoutClash(CheckoutClashConfig)
     case cartographer(CartographerConfig)
     case heist(HeistConfig)
+    case doubleOrNothing(DoubleOrNothingConfig)
 
     /// The modes that the Random mode can draw.
     public static let modeIDs = [X01State.modeID, CricketState.modeID, ShanghaiState.modeID, KlockanState.modeID,
                                  TrebenState.modeID, ColoursState.modeID, ShowdownState.modeID,
-                                 CheckoutClashState.modeID, CartographerState.modeID, HeistState.modeID]
+                                 CheckoutClashState.modeID, CartographerState.modeID, HeistState.modeID, DoubleOrNothingState.modeID]
 
     /// The mode IDs that `playerCount` players can play (Treben, Checkout Clash and Dart Cartographer need 2 players or more).
     public static func modeIDs(playerCount: Int) -> [String] {
@@ -60,6 +61,7 @@ public enum RandomGame: Hashable, Sendable {
     /// - Checkout Clash: 5 rounds with easy, normal or hard targets.
     /// - Dart Cartographer: the standard game (no options).
     /// - The Heist: 3 locks and alarm 25, 5 locks and alarm 25, or 7 locks and alarm 20.
+    /// - Double or Nothing: 3, 5 or 8 rounds.
     ///
     /// `seed` is the seed of the modes with a random draw (Colours, Showdown, Checkout Clash, The Heist).
     public static func game(modeID: String, difficulty: RandomDifficulty, seed: Int = 0) -> RandomGame? {
@@ -102,6 +104,8 @@ public enum RandomGame: Hashable, Sendable {
             case .normal: .heist(HeistConfig(locks: 5, alarm: 25, seed: seed))
             case .hard: .heist(HeistConfig(locks: 7, alarm: 20, seed: seed))
             }
+        case DoubleOrNothingState.modeID:
+            return .doubleOrNothing(DoubleOrNothingConfig(rounds: difficulty == .easy ? 3 : (difficulty == .normal ? 5 : 8)))
         default:
             return nil
         }
@@ -127,6 +131,7 @@ public enum RandomGame: Hashable, Sendable {
         case .checkoutClash: CheckoutClashState.modeID
         case .cartographer: CartographerState.modeID
         case .heist: HeistState.modeID
+        case .doubleOrNothing: DoubleOrNothingState.modeID
         }
     }
 }

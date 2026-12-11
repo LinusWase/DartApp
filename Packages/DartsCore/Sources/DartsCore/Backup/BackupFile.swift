@@ -197,9 +197,11 @@ public struct BackupDart: Hashable, Sendable, Codable {
     /// The next dart of the X01 checkout route that the game screen showed before this dart (a segment code
     /// that scores). Absent when no route showed, and in files from before the feature.
     public var suggestedTarget: String?
+    /// Double or Nothing only: true when the player banked the pot after this dart. Absent for the other darts.
+    public var banked: Bool?
 
     public init(id: UUID, playerID: UUID, sequence: Int, setIndex: Int, legIndex: Int, visitIndex: Int,
-                dartInVisit: Int, segment: String, timestamp: Date, suggestedTarget: String? = nil) {
+                dartInVisit: Int, segment: String, timestamp: Date, suggestedTarget: String? = nil, banked: Bool? = nil) {
         self.id = id
         self.playerID = playerID
         self.sequence = sequence
@@ -210,5 +212,6 @@ public struct BackupDart: Hashable, Sendable, Codable {
         self.segment = segment
         self.timestamp = timestamp
         self.suggestedTarget = suggestedTarget
+        self.banked = banked
     }
 }

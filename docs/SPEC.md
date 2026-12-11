@@ -171,12 +171,12 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 
 ### 6.8 Random
 - The "Random" row of New Game. The setup has the players and a difficulty: Easy, Normal or Hard.
-- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown, Checkout Clash, Dart Cartographer and The Heist, with equal chances (Treben, Checkout Clash and Dart Cartographer only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
+- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours, Showdown, Checkout Clash, Dart Cartographer, The Heist and Double or Nothing, with equal chances (Treben, Checkout Clash and Dart Cartographer only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
 - The settings of each difficulty:
   - X01: Easy 301 Straight Out, Normal 501 Double Out, Hard 501 Double In and Double Out. One leg.
   - Cricket: Easy and Normal standard, Hard cut-throat.
   - Shanghai: 7, 10 or 20 rounds. Klockan: Skip, Standard or Doubles only. Treben: standard. Colours: 5, 10 or 20 rounds.
-  - Showdown: standard (all difficulties). Checkout Clash: 5 rounds with Easy, Normal or Hard targets. Dart Cartographer: standard (no options). The Heist: 3 locks and alarm 25, 5 locks and alarm 25, or 7 locks and alarm 20.
+  - Showdown: standard (all difficulties). Checkout Clash: 5 rounds with Easy, Normal or Hard targets. Dart Cartographer: standard (no options). The Heist: 3 locks and alarm 25, 5 locks and alarm 25, or 7 locks and alarm 20. Double or Nothing: 3, 5 or 8 rounds.
 - The game is a normal game of the drawn mode. Nothing else is stored.
 
 ### 6.9 Showdown (Around the Board: Showdown)
@@ -216,6 +216,17 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 - The game screen shows the locks in sequence, the alarm as a bar with numbers, a row for each player, and the current lock with its marks above the pad. An open lock gives a message and a haptic (`GameEvent.claimed`). A lost game gives an error haptic.
 - History shows "Vault cracked" or "Alarm" in place of the winners.
 - Statistics: heists cracked % (in place of the win %), locks open %, lock hit % (darts with a mark ÷ darts). The lock is a known target number. Head-to-head leaves out The Heist (`GameAnalysis.isCoop`).
+
+### 6.13 Double or Nothing
+- 1 to 8 players. Mode ID `doubleOrNothing`. 1 to 20 rounds (default 5). Each round, each player throws one visit.
+- Dart 1 starts the pot with its face value. A dart 1 that scores 0 ends the visit.
+- Before dart 2 and dart 3, the player can tap Bank: the visit ends, and the pot goes onto the total of the player.
+- A dart after dart 1 that hits a double or the bull doubles the pot. Any other dart (also the outer bull) loses the pot: the round gives 0, and the visit ends (`GameEvent.bust`).
+- When dart 3 doubles the pot, the pot banks automatically.
+- After the last round, the players place by total. Equal totals share the place. There is no play on.
+- The bank is not a dart. The dart log stores it with the dart before it (`DartThrow.bankedAfter`, schema version 6). The replay calls `bank()` after that dart. Undo removes a bank after the last dart first, then the darts.
+- The game screen shows the score grid (the pot in the cell of the current visit) and a panel above the pad with the pot and the Bank button. A bank gives a message and a haptic (`GameEvent.claimed`).
+- Statistics: points per round, bank % (visits with a bank ÷ rounds), double hit % (dart 2 and 3), best bank, win %. The darts have no known target.
 
 ---
 

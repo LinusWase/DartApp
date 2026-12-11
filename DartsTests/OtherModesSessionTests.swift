@@ -143,6 +143,36 @@ import Testing
         #expect(loaded.state == session.state)
     }
 
+    @Test func doubleOrNothingBankUndoAndReload() throws {
+        let session = try GameSession<DoubleOrNothingState>.start(config: DoubleOrNothingConfig(rounds: 1),
+                                                                  playerIDs: Array(ids.prefix(2)), context: context)
+        #expect(session.game.modeRaw == "doubleOrNothing")
+        session.throwDart(.triple(20))
+        session.bank()
+        #expect(session.feedback.kind == .claimed && session.state.players[0].total == 60)
+        #expect(session.game.sortedDarts.map(\.bankedAfter) == [true])
+        #expect(try reload(session).state == session.state, "The bank is part of the stored log")
+
+        // Undo removes the bank first, then the dart.
+        session.undo()
+        #expect(session.feedback.undoneBank && session.state.pot == 60 && session.state.canBank)
+        #expect(session.game.sortedDarts.map(\.bankedAfter) == [false] && session.dartCount == 1)
+        session.bank()
+        // Erik banks and ends the game.
+        session.throwDart(.single(20))
+        session.bank()
+        #expect(session.game.status == .completed && session.showsResult)
+        #expect(session.game.winnerIDs == [ids[0]])
+        #expect(try reload(session).state == session.state)
+        session.undo()
+        #expect(session.game.status == .inProgress && session.game.winnerIDs.isEmpty && session.state.canBank)
+
+        // The statistics use the banks.
+        session.bank()
+        let analysis = try #require(GameAnalysis.analyze(session.statsInput()))
+        #expect(analysis.players.map { $0.doubleOrNothing?.totalScore } == [60, 20])
+    }
+
     @Test func heistLossCompletesWithoutWinners() throws {
         let session = try GameSession<HeistState>.start(config: HeistConfig(locks: 3, alarm: 10, seed: 1), playerIDs: ids,
                                                         context: context)

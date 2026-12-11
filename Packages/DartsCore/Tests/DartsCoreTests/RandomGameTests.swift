@@ -23,6 +23,7 @@ import Testing
                 == .checkoutClash(CheckoutClashConfig(rounds: 5, level: .hard, seed: 6)))
         #expect(RandomGame.game(modeID: "cartographer", difficulty: .easy) == .cartographer(CartographerConfig()))
         #expect(RandomGame.game(modeID: "heist", difficulty: .hard, seed: 2) == .heist(HeistConfig(locks: 7, alarm: 20, seed: 2)))
+        #expect(RandomGame.game(modeID: "doubleOrNothing", difficulty: .easy) == .doubleOrNothing(DoubleOrNothingConfig(rounds: 3)))
         #expect(RandomGame.game(modeID: "drill", difficulty: .easy) == nil, "No training modes")
     }
 
@@ -42,6 +43,7 @@ import Testing
                 case .checkoutClash(let c): c.isValid
                 case .cartographer(let c): c.isValid
                 case .heist(let c): c.isValid
+                case .doubleOrNothing(let c): c.isValid
                 case nil: nil
                 }
                 #expect(valid == true, "\(modeID) \(difficulty)")

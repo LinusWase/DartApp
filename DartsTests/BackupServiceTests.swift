@@ -87,6 +87,31 @@ import Testing
         #expect(players.allSatisfy { $0.checkoutStyle == .learned && $0.scoringNumber == 20 && $0.favouriteDouble == nil })
     }
 
+    @Test func doubleOrNothingBanksRoundTrip() throws {
+        let source = try ModelContainer.makeDarts(inMemory: true)
+        let context = source.mainContext
+        let anna = Player(name: "Anna", colorName: "green")
+        context.insert(anna)
+        try context.save()
+        let session = try GameSession<DoubleOrNothingState>.start(config: DoubleOrNothingConfig(rounds: 2),
+                                                                  playerIDs: [anna.id], context: context)
+        session.throwDart(.single(20))
+        session.throwDart(.double(1))
+        session.bank()
+        session.throwDart(.single(5))
+        let original = try BackupService.makeBackup(context: context)
+        #expect(original.games[0].darts.map(\.banked) == [nil, true, nil])
+
+        let target = try ModelContainer.makeDarts(inMemory: true)
+        _ = try BackupService.importBackup(try BackupService.read(try original.encoded()), mode: .merge,
+                                           context: target.mainContext)
+        let fresh = ModelContext(target)
+        let imported = try #require(try fresh.fetch(FetchDescriptor<Game>()).first)
+        #expect(imported.sortedDarts.map(\.bankedAfter) == [false, true, false])
+        let reloaded = try GameSession<DoubleOrNothingState>(game: imported, context: fresh)
+        #expect(reloaded.state == session.state && reloaded.state.players[0].total == 40)
+    }
+
     @Test func scoringTargetAndSuggestionsRoundTrip() throws {
         let source = try Self.makeStore()
         let context = source.mainContext
