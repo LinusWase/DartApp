@@ -9,6 +9,7 @@ enum GameMode: String, CaseIterable, Identifiable {
     case klockan
     case treben
     case colours
+    case showdown
     /// Training: the daily challenge, target practice and the three-dart challenge.
     case drill
     case checkoutTrainer
@@ -17,7 +18,7 @@ enum GameMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The game modes of "New Game", without the training modes.
-    static let games: [GameMode] = [.x01, .cricket, .shanghai, .klockan, .treben, .colours]
+    static let games: [GameMode] = [.x01, .cricket, .shanghai, .klockan, .treben, .colours, .showdown]
 
     /// True for a training mode (`docs/STATS_DEFINITIONS.md` §1.8).
     var isTraining: Bool { TrainingModes.ids.contains(rawValue) }
@@ -30,6 +31,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .klockan: "Klockan"
         case .treben: "Treben"
         case .colours: "Colours"
+        case .showdown: "Showdown"
         case .drill: "Drill"
         case .checkoutTrainer: "Checkout Trainer"
         case .scoringDrill: "Beat Your Average"
@@ -44,6 +46,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .klockan: "Around the clock: 1 to 20, then Bull."
         case .treben: "Beat the score before you, or lose a life."
         case .colours: "Each round has a colour. Only darts on it score."
+        case .showdown: "Around the board, 1 to 20 and Bull. A new twist each round."
         case .drill: "Darts at a sequence of targets."
         case .checkoutTrainer: "Finish numbers within a dart limit."
         case .scoringDrill: "Score above a target average."
@@ -58,6 +61,7 @@ enum GameMode: String, CaseIterable, Identifiable {
         case .klockan: "clock"
         case .treben: "heart"
         case .colours: "paintpalette"
+        case .showdown: "bolt"
         case .drill: "scope"
         case .checkoutTrainer: "flag.checkered"
         case .scoringDrill: "chart.line.uptrend.xyaxis"
@@ -145,6 +149,7 @@ extension Game {
         case .klockan: (try? decodedConfig() as KlockanConfig)?.summary ?? "Klockan"
         case .treben: (try? decodedConfig() as TrebenConfig)?.summary ?? "Treben"
         case .colours: (try? decodedConfig() as ColoursConfig)?.summary ?? "Colours"
+        case .showdown: (try? decodedConfig() as ShowdownConfig)?.summary ?? "Showdown"
         case .drill: (try? decodedConfig() as DrillConfig)?.summary ?? "Drill"
         case .checkoutTrainer: (try? decodedConfig() as CheckoutTrainerConfig)?.summary ?? "Checkout Trainer"
         case .scoringDrill: (try? decodedConfig() as ScoringDrillConfig)?.summary ?? "Beat Your Average"

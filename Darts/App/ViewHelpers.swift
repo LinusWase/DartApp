@@ -40,6 +40,10 @@ extension ColoursConfig {
     nonisolated var summary: String { "Colours · " + (rounds == 1 ? "1 round" : "\(rounds) rounds") }
 }
 
+extension ShowdownConfig {
+    nonisolated var summary: String { "Showdown · Around the Board" }
+}
+
 extension DrillConfig {
     /// For example "Daily Challenge · Doubles Tour", "Target Practice · D16" or "Three-Dart Challenge · Hard".
     nonisolated var summary: String {

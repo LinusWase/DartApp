@@ -56,6 +56,7 @@ struct StatsFilterValues: Equatable {
         case .klockan: "klockan"
         case .treben: "treben"
         case .colours: "colours"
+        case .showdown: "showdown"
         }
         return [type, period.rawValue, includeLegacy ? "1" : "0"].joined(separator: "|")
     }
@@ -72,6 +73,7 @@ struct StatsFilterValues: Equatable {
         case "klockan": gameType = .klockan
         case "treben": gameType = .treben
         case "colours": gameType = .colours
+        case "showdown": gameType = .showdown
         case let text where text.hasPrefix("x01-"):
             if let score = Int(text.dropFirst(4)) { gameType = .x01(startScore: score) }
         default: break
@@ -155,6 +157,7 @@ struct StatsFilterSection<Extra: View>: View {
                 Text("Klockan").tag(StatsGameType.klockan)
                 Text("Treben").tag(StatsGameType.treben)
                 Text("Colours").tag(StatsGameType.colours)
+                Text("Showdown").tag(StatsGameType.showdown)
             }
             Picker("Period", selection: $values.period) {
                 ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }

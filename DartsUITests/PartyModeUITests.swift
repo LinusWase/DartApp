@@ -1,0 +1,55 @@
+import XCTest
+
+/// The modes Showdown, Checkout Clash, Dart Cartographer, The Heist and Double or Nothing.
+final class PartyModeUITests: DartsUITestCase {
+    private var app: XCUIApplication!
+
+    /// Starts the app with the sample data in an in-memory store.
+    @MainActor
+    private func launch() {
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingSampleData"]
+        app.launch()
+    }
+
+    @MainActor
+    private func shot(_ name: String) {
+        screenshot(app, "\(ProcessInfo.processInfo.environment["SCREENSHOT_PREFIX"] ?? "pm")-\(name)")
+    }
+
+    /// Opens the setup of a mode, adds Anna and Erik and starts the game.
+    @MainActor
+    private func start(_ mode: String, players: [String] = ["Anna", "Erik"]) {
+        tapWhenReachable(app, app.staticTexts[mode].firstMatch)
+        for name in players { tapWhenReachable(app, app.buttons["Add \(name)"], timeout: 2) }
+        tapWhenReachable(app, app.buttons["Start"])
+        XCTAssertTrue(app.buttons["Miss"].appears(within: 5), "The \(mode) game starts")
+    }
+
+    @MainActor
+    private func element(labelBeginsWith text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
+    }
+
+    @MainActor
+    private func discard() {
+        app.buttons["Leave game"].tap()
+        app.buttons["Discard Game"].tap()
+        let confirm = app.alerts.buttons["Discard Game"]
+        XCTAssertTrue(confirm.appears(within: 3))
+        confirm.tap()
+        XCTAssertTrue(app.navigationBars["Play"].appears(within: 5), "Back on the Play tab")
+    }
+
+    /// Showdown: the twist of the round shows above the pad, and the rows are the Klockan rows.
+    @MainActor
+    func testShowdown() throws {
+        launch()
+        start("Showdown")
+        XCTAssertTrue(element(labelBeginsWith: "Twist ").appears(within: 3), "The twist banner shows")
+        for key in ["Double", "Double 1", "Triple", "Triple 2", "3", "Miss", "Miss", "Miss"] { app.buttons[key].tap() }
+        XCTAssertTrue(app.staticTexts["Round 2"].appears(within: 3), "The second round starts after 2 visits")
+        shot("1-showdown")
+        discard()
+    }
+}

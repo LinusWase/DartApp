@@ -24,10 +24,11 @@ public enum RandomGame: Hashable, Sendable {
     case klockan(KlockanConfig)
     case treben(TrebenConfig)
     case colours(ColoursConfig)
+    case showdown(ShowdownConfig)
 
     /// The modes that the Random mode can draw.
     public static let modeIDs = [X01State.modeID, CricketState.modeID, ShanghaiState.modeID, KlockanState.modeID,
-                                 TrebenState.modeID, ColoursState.modeID]
+                                 TrebenState.modeID, ColoursState.modeID, ShowdownState.modeID]
 
     /// The mode IDs that `playerCount` players can play (Treben needs 2 players or more).
     public static func modeIDs(playerCount: Int) -> [String] {
@@ -41,8 +42,7 @@ public enum RandomGame: Hashable, Sendable {
         let modes = modeIDs(playerCount: playerCount)
         let choices = modes.count > 1 ? modes.filter { $0 != excluding } : modes
         guard let modeID = choices.randomElement(using: &random) else { return nil }
-        return game(modeID: modeID, difficulty: difficulty, coloursSeed: Int.random(in: ColoursConfig.seedRange,
-                                                                                   using: &random))
+        return game(modeID: modeID, difficulty: difficulty, seed: Int.random(in: ColoursConfig.seedRange, using: &random))
     }
 
     /// The game of a mode at a difficulty:
@@ -52,7 +52,10 @@ public enum RandomGame: Hashable, Sendable {
     /// - Klockan: easy Skip mode, normal standard, hard Doubles only.
     /// - Treben: the standard game (3 lives).
     /// - Colours: 5, 10 or 20 rounds.
-    public static func game(modeID: String, difficulty: RandomDifficulty, coloursSeed: Int = 0) -> RandomGame? {
+    /// - Showdown: the standard game (the twists come from the seed).
+    ///
+    /// `seed` is the seed of the modes with a random draw (Colours, Showdown).
+    public static func game(modeID: String, difficulty: RandomDifficulty, seed: Int = 0) -> RandomGame? {
         switch modeID {
         case X01State.modeID:
             return switch difficulty {
@@ -74,7 +77,9 @@ public enum RandomGame: Hashable, Sendable {
             return .treben(TrebenConfig())
         case ColoursState.modeID:
             return .colours(ColoursConfig(rounds: difficulty == .easy ? 5 : (difficulty == .normal ? 10 : 20),
-                                          seed: coloursSeed))
+                                          seed: seed))
+        case ShowdownState.modeID:
+            return .showdown(ShowdownConfig(seed: seed))
         default:
             return nil
         }
@@ -96,6 +101,7 @@ public enum RandomGame: Hashable, Sendable {
         case .klockan: KlockanState.modeID
         case .treben: TrebenState.modeID
         case .colours: ColoursState.modeID
+        case .showdown: ShowdownState.modeID
         }
     }
 }

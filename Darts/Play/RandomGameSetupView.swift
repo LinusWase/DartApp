@@ -60,7 +60,7 @@ struct RandomGameSetupView: View {
 
     static let rules = RulesView(title: "Random Rules", sections: [
         RulesView.RuleSection(title: "Random", rules: [
-            "Start draws one of X01, Cricket, Shanghai, Klockan, Treben and Colours. Each mode has the same chance.",
+            "Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours and Showdown. Each mode has the same chance.",
             "Treben needs 2 players or more. With 1 player, the draw does not include it.",
             "The game is a normal game of the mode. History and statistics show it with that mode.",
         ]),
@@ -117,12 +117,12 @@ extension RandomDifficulty {
         }
     }
 
-    /// The settings of each mode at this difficulty (`RandomGame.game(modeID:difficulty:coloursSeed:)`).
+    /// The settings of each mode at this difficulty (`RandomGame.game(modeID:difficulty:seed:)`).
     var detail: String {
         switch self {
-        case .easy: "301 Straight Out, Cricket, Shanghai 7 rounds, Klockan Skip, Treben, Colours 5 rounds."
-        case .normal: "501 Double Out, Cricket, Shanghai 10 rounds, Klockan Standard, Treben, Colours 10 rounds."
-        case .hard: "501 Double In and Out, Cricket Cut-throat, Shanghai 20 rounds, Klockan Doubles Only, Treben, Colours 20 rounds."
+        case .easy: "301 Straight Out, Cricket, Shanghai 7 rounds, Klockan Skip, Treben, Colours 5 rounds, Showdown."
+        case .normal: "501 Double Out, Cricket, Shanghai 10 rounds, Klockan Standard, Treben, Colours 10 rounds, Showdown."
+        case .hard: "501 Double In and Out, Cricket Cut-throat, Shanghai 20 rounds, Klockan Doubles Only, Treben, Colours 20 rounds, Showdown."
         }
     }
 }
@@ -139,6 +139,7 @@ extension RandomGame {
         case .klockan(let config): config.summary
         case .treben(let config): config.summary
         case .colours(let config): config.summary
+        case .showdown(let config): config.summary
         }
     }
 }

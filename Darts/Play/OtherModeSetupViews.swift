@@ -73,6 +73,27 @@ struct ColoursSetupView: View {
     }
 }
 
+/// The Showdown setup: only the players. Each game gets new random twists at Start.
+struct ShowdownSetupView: View {
+    let onStart: (ShowdownConfig, [UUID]) -> Void
+
+    var body: some View {
+        ModeSetupView(modeID: ShowdownState.modeID, title: "Showdown", defaultConfig: ShowdownConfig(),
+                      summary: \.summary, onStart: { _, players in
+                          onStart(ShowdownConfig.random(), players)
+                      }) { _ in
+            Section {
+                Text("Hit 1 to 20 in sequence, then Bull.")
+            } header: {
+                Text("Game")
+            } footer: {
+                Text("Each round gets a random twist for all players: Standard, Skip, Doubles only or Triples only. "
+                     + "When a player finishes, the round continues so that all players have the same number of visits.")
+            }
+        }
+    }
+}
+
 /// The Klockan setup: the variant.
 struct KlockanSetupView: View {
     let onStart: (KlockanConfig, [UUID]) -> Void

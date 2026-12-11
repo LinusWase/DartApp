@@ -161,6 +161,23 @@ struct RulesView: View {
                 "All players who finish in that round share the place, listed by the darts they used.",
             ]),
         ]
+        case .showdown: [
+            RuleSection(title: "Goal", rules: [
+                "Hit 1, 2, 3 … up to 20 in sequence, then the bull to finish. This is Around the Board (Klockan) with a twist.",
+                "After a hit, continue at the next number with the darts left of the visit.",
+            ]),
+            RuleSection(title: "Twists", rules: [
+                "Each round gets a random twist. The twist is the same for all players in that round.",
+                "Standard: a single, double or triple of the number is one hit.",
+                "Skip: a double moves 2 numbers on, a triple 3. You cannot skip past 20 to the bull.",
+                "Doubles only / Triples only: only a double / triple of the number counts.",
+                "The outer bull (25) and the bull (50) both finish, in all twists.",
+            ]),
+            RuleSection(title: "Equal turns", rules: [
+                "When a player finishes, the round continues so that all players have the same number of visits.",
+                "All players who finish in that round share the place, listed by the darts they used.",
+            ]),
+        ]
         case .treben: [
             RuleSection(title: "Goal", rules: [
                 "Each player starts with 3 lives (you can choose 1 to 9). The last player with lives wins.",

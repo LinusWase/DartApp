@@ -222,6 +222,8 @@ public struct PlayerGameAnalysis: Hashable, Sendable {
     public var klockan: KlockanCounters?
     public var treben: TrebenCounters?
     public var colours: ColoursCounters?
+    /// The Showdown counters: the Klockan counters, with the target of the round's twist.
+    public var showdown: KlockanCounters?
     /// The result of a training game (drill, checkout trainer, scoring drill).
     public var training: TrainingCounters?
     /// The darts with a known or suggested target, in throw order (`TargetLevel`).
@@ -335,6 +337,9 @@ extension GameAnalysis {
         case ColoursState.modeID:
             guard let config = try? decoder.decode(ColoursConfig.self, from: input.configData) else { return nil }
             return analyzeColours(input, config: config)
+        case ShowdownState.modeID:
+            guard let config = try? decoder.decode(ShowdownConfig.self, from: input.configData) else { return nil }
+            return analyzeShowdown(input, config: config)
         case DrillState.modeID:
             guard let config = try? decoder.decode(DrillConfig.self, from: input.configData) else { return nil }
             return analyzeDrill(input, config: config)
@@ -668,6 +673,30 @@ extension GameAnalysis {
                 var counters = players[i].klockan ?? KlockanCounters()
                 if let darts = state.players[i].finishedAfterDarts { counters.finishDarts.append(darts) }
                 players[i].klockan = counters
+            }
+        })
+    }
+
+    // MARK: - Showdown
+
+    /// As Klockan. The ring of a target is known in the rounds with the twist Doubles only or Triples only.
+    private static func analyzeShowdown(_ input: StatsGameInput, config: ShowdownConfig) -> GameAnalysis? {
+        analyzeCommon(input, config: config, as: ShowdownState.self, perDart: { players, before, segment, outcome in
+            let p = outcome.position.playerIndex
+            var counters = players[p].showdown ?? KlockanCounters()
+            let target = before.players[p].target
+            if target <= KlockanState.bullTarget {
+                counters.attempts[target] += 1
+                if outcome.points > 0 { counters.hits[target] += 1 }
+                players[p].targetedDarts.append(TargetedDart(segment: segment, target: before.roundConfig.dartTarget(for: target),
+                                                             source: .mode, dartInVisit: outcome.position.dartInVisit))
+            }
+            players[p].showdown = counters
+        }, finish: { players, state in
+            for i in players.indices {
+                var counters = players[i].showdown ?? KlockanCounters()
+                if let darts = state.players[i].finishedAfterDarts { counters.finishDarts.append(darts) }
+                players[i].showdown = counters
             }
         })
     }

@@ -231,7 +231,7 @@ struct StatsDashboard: View {
     /// The main message of the timeline. One player: the trend of the later half against the earlier half.
     /// More players: the best player on average.
     private func timelineTakeaway(_ points: [StatsEngine.TimelinePoint]) -> String? {
-        let higherIsBetter = filter.gameType != .klockan
+        let higherIsBetter = filter.gameType != .klockan && filter.gameType != .showdown
         let format: StatItem.Format = .decimal
         let byPlayer = Dictionary(grouping: points, by: \.playerID)
         func mean(_ values: some Collection<Double>) -> Double { values.reduce(0, +) / Double(max(values.count, 1)) }
@@ -259,6 +259,7 @@ struct StatsDashboard: View {
         case .klockan: "Darts to Finish"
         case .treben: "Visit Average"
         case .colours: "Points per Round"
+        case .showdown: "Darts to Finish"
         case .all: ""
         }
     }
@@ -266,7 +267,7 @@ struct StatsDashboard: View {
     private var showsVisitCounts: Bool {
         switch filter.gameType {
         case .all, .x01Combined, .x01: true
-        case .cricket, .shanghai, .klockan, .treben, .colours: false
+        case .cricket, .shanghai, .klockan, .treben, .colours, .showdown: false
         }
     }
 
@@ -276,7 +277,7 @@ struct StatsDashboard: View {
         case .cricket: "Marks per Target"
         case .shanghai: "Hit % per Number"
         case .klockan: "Hit % per Target"
-        case .treben, .colours, .all: nil
+        case .treben, .colours, .showdown, .all: nil
         }
     }
 }

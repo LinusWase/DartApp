@@ -16,8 +16,9 @@ import Testing
         #expect(RandomGame.game(modeID: "klockan", difficulty: .easy) == .klockan(KlockanConfig(variant: .skip)))
         #expect(RandomGame.game(modeID: "klockan", difficulty: .hard) == .klockan(KlockanConfig(variant: .doublesOnly)))
         #expect(RandomGame.game(modeID: "treben", difficulty: .hard) == .treben(TrebenConfig()))
-        #expect(RandomGame.game(modeID: "colours", difficulty: .easy, coloursSeed: 3)
+        #expect(RandomGame.game(modeID: "colours", difficulty: .easy, seed: 3)
                 == .colours(ColoursConfig(rounds: 5, seed: 3)))
+        #expect(RandomGame.game(modeID: "showdown", difficulty: .hard, seed: 5) == .showdown(ShowdownConfig(seed: 5)))
         #expect(RandomGame.game(modeID: "drill", difficulty: .easy) == nil, "No training modes")
     }
 
@@ -33,6 +34,7 @@ import Testing
                 case .klockan(let c): c.isValid
                 case .treben(let c): c.isValid
                 case .colours(let c): c.isValid
+                case .showdown(let c): c.isValid
                 case nil: nil
                 }
                 #expect(valid == true, "\(modeID) \(difficulty)")
@@ -42,7 +44,7 @@ import Testing
 
     @Test func oneOrMorePlayers() {
         #expect(!RandomGame.modeIDs(playerCount: 1).contains("treben"))
-        #expect(RandomGame.modeIDs(playerCount: 1).count == 5)
+        #expect(RandomGame.modeIDs(playerCount: 1).count == RandomGame.modeIDs.count - 1)
         #expect(RandomGame.modeIDs(playerCount: 2) == RandomGame.modeIDs)
         var random = SeededRandom(seed: 1)
         for _ in 0..<200 {

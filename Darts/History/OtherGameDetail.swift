@@ -1,7 +1,7 @@
 import DartsCore
 import SwiftUI
 
-/// The history data of a Cricket, Shanghai, Klockan, Treben or Colours game.
+/// The history data of the games other than X01 and training.
 struct OtherGameDetail {
     struct Standing {
         var playerIndex: Int
@@ -89,6 +89,24 @@ struct OtherGameDetail {
                     visits: log.map { record in
                         VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
                                   darts: record.segments.map(\.label).joined(separator: " · "),
+                                  result: record.points == 1 ? "1 hit" : "\(record.points) hits")
+                    })
+            case .showdown:
+                let config: ShowdownConfig = try game.decodedConfig()
+                let state = ShowdownState.replay(config: config, playerCount: count, darts: segments)
+                let log = ShowdownState.visitLog(config: config, playerCount: count, darts: segments)
+                return OtherGameDetail(
+                    summary: config.summary,
+                    standings: state.players.indices.map { i in
+                        let p = state.players[i]
+                        let line = p.finishedAfterDarts.map { "Finished in \($0) darts" }
+                            ?? "Next target \(klockanTargetText(p.target)) · \(p.darts) darts"
+                        return Standing(playerIndex: i, place: state.place(of: i), line: line)
+                    },
+                    visits: log.map { record in
+                        VisitLine(round: record.visitIndex, playerIndex: record.playerIndex,
+                                  darts: config.twist(round: record.visitIndex).title + ": "
+                                      + record.segments.map(\.label).joined(separator: " · "),
                                   result: record.points == 1 ? "1 hit" : "\(record.points) hits")
                     })
             case .treben:

@@ -30,6 +30,7 @@ public struct PlayerStats: Hashable, Sendable {
     public var klockan = KlockanCounters()
     public var treben = TrebenCounters()
     public var colours = ColoursCounters()
+    public var showdown = KlockanCounters()
 
     public init(playerID: UUID) {
         self.playerID = playerID
@@ -57,6 +58,7 @@ public struct PlayerStats: Hashable, Sendable {
         if let counters = game.klockan { klockan.add(counters) }
         if let counters = game.treben { treben.add(counters) }
         if let counters = game.colours { colours.add(counters) }
+        if let counters = game.showdown { showdown.add(counters) }
     }
 
     private static func ratio(_ part: Int, _ whole: Int, times factor: Double = 1) -> Double? {
@@ -147,6 +149,21 @@ public struct PlayerStats: Hashable, Sendable {
 
     /// Colours hit % = darts that hit the round's colour ÷ darts × 100.
     public var coloursHitPercentage: Double? { Self.ratio(colours.colourHits, colours.darts, times: 100) }
+
+    // MARK: - Showdown
+
+    /// Showdown average darts to finish = darts of all finishes ÷ finishes.
+    public var showdownAverageDarts: Double? {
+        Self.ratio(showdown.finishDarts.reduce(0, +), showdown.finishDarts.count)
+    }
+
+    /// Showdown best = the fewest darts to finish.
+    public var showdownBestDarts: Int? { showdown.finishDarts.min() }
+
+    /// Showdown hit % = darts that hit the target ÷ darts at a target × 100.
+    public var showdownHitPercentage: Double? {
+        Self.ratio(showdown.hits.reduce(0, +), showdown.attempts.reduce(0, +), times: 100)
+    }
 
     // MARK: - Treben
 

@@ -79,6 +79,7 @@ extension StatsGameType {
         case .klockan: "Klockan"
         case .treben: "Treben"
         case .colours: "Colours"
+        case .showdown: "Showdown"
         }
     }
 }
@@ -186,6 +187,13 @@ enum StatsCatalog {
         winPercentage,
     ]
 
+    static let showdown: [StatItem] = [
+        StatItem(id: "sdAvg", title: "Average Darts", format: .decimal, higherIsBetter: false) { $0.showdownAverageDarts },
+        StatItem(id: "sdBest", title: "Best (darts)", format: .integer, higherIsBetter: false) { $0.showdownBestDarts.map(Double.init) },
+        StatItem(id: "sdHit", title: "Target Hit %", format: .percent, higherIsBetter: true) { $0.showdownHitPercentage },
+        winPercentage,
+    ]
+
     /// The visit counts of the "Scoring" card: 60+, 100+, 140+ and 180 (each count includes the higher visits).
     static var visitCounts: [StatItem] { ["v60", "v100", "v140", "v180"].compactMap { id in x01.first { $0.id == id } } }
 
@@ -206,12 +214,13 @@ enum StatsCatalog {
         case .klockan: klockan
         case .treben: treben
         case .colours: colours
+        case .showdown: showdown
         }
         var hidden = Set(mode.map(\.id))
         // X01 has its own "Games Played", "Games Won" and "Game Win %" (the leaderboard needs them).
         switch type {
         case .x01Combined, .x01: hidden.formUnion(["games", "wins", "winPct"])
-        case .all, .cricket, .shanghai, .klockan, .treben, .colours: break
+        case .all, .cricket, .shanghai, .klockan, .treben, .colours, .showdown: break
         }
         return mode + common.filter { !hidden.contains($0.id) }
     }
@@ -228,6 +237,7 @@ enum StatsCatalog {
         case .klockan: ["klAvg", "klBest", "winPct", "games"]
         case .treben: ["trSurvive", "trAvg", "winPct", "games"]
         case .colours: ["coAvg", "coBest", "coHit", "winPct"]
+        case .showdown: ["sdAvg", "sdBest", "sdHit", "winPct"]
         }
         let all = items(for: type)
         return ids.compactMap { id in all.first { $0.id == id } }

@@ -61,7 +61,8 @@ public struct KlockanState: DartGame {
     /// The target number of the Bull.
     public static let bullTarget = 21
 
-    public let config: KlockanConfig
+    /// The configuration. Showdown changes the variant at the start of each round (`ShowdownState`).
+    public internal(set) var config: KlockanConfig
     public private(set) var players: [KlockanPlayerState]
     public private(set) var currentPlayerIndex = 0
     public private(set) var currentVisit = Visit()

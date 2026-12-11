@@ -87,6 +87,26 @@ import Testing
         #expect(again.state == session.state)
     }
 
+    @Test func showdownKeepsItsTwistsAfterReloadAndRematch() throws {
+        let config = ShowdownConfig.random()
+        let session = try GameSession<ShowdownState>.start(config: config, playerIDs: ids, context: context)
+        #expect(session.game.modeRaw == "showdown")
+        for dart: Segment in [.double(1), .triple(2), .single(3), .miss] { session.throwDart(dart) }
+        let again = try reload(session)
+        #expect(again.state == session.state)
+        #expect(again.state.twist == config.twist(round: 0))
+        guard case .showdown(let loaded) = try ActiveGame(game: session.game, context: ModelContext(container)) else {
+            Issue.record("Wrong mode")
+            return
+        }
+        #expect(loaded.state == session.state)
+        guard case .showdown(let rematch) = try ActiveGame.rematch(of: session.game, context: context) else {
+            Issue.record("The rematch is not a Showdown game")
+            return
+        }
+        #expect(rematch.game.playerIDs == [ids[1], ids[0]])
+    }
+
     @Test func trebenKnockOutCompletesTheGame() throws {
         let session = try GameSession<TrebenState>.start(config: TrebenConfig(lives: 1), playerIDs: ids, context: context)
         #expect(session.game.modeRaw == "treben")

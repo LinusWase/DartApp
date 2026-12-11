@@ -240,6 +240,7 @@ enum ActiveGame: Identifiable {
     case klockan(GameSession<KlockanState>)
     case treben(GameSession<TrebenState>)
     case colours(GameSession<ColoursState>)
+    case showdown(GameSession<ShowdownState>)
     case drill(GameSession<DrillState>)
     case checkoutTrainer(GameSession<CheckoutTrainerState>)
     case scoringDrill(GameSession<ScoringDrillState>)
@@ -252,6 +253,7 @@ enum ActiveGame: Identifiable {
         case .klockan(let session): session.id
         case .treben(let session): session.id
         case .colours(let session): session.id
+        case .showdown(let session): session.id
         case .drill(let session): session.id
         case .checkoutTrainer(let session): session.id
         case .scoringDrill(let session): session.id
@@ -274,6 +276,10 @@ enum ActiveGame: Identifiable {
         // A Colours rematch draws new colours.
         if game.mode == .colours, let config = try? game.decodedConfig() as ColoursConfig {
             configData = try JSONEncoder().encode(ColoursConfig.random(rounds: config.rounds))
+        }
+        // A Showdown rematch draws new twists.
+        if game.mode == .showdown {
+            configData = try JSONEncoder().encode(ShowdownConfig.random())
         }
         let new = Game(modeRaw: game.modeRaw, configData: configData, playerIDs: rotated,
                        statusRaw: GameStatus.inProgress.rawValue)
@@ -314,6 +320,7 @@ enum ActiveGame: Identifiable {
         case .klockan: self = .klockan(try GameSession(game: game, context: context))
         case .treben: self = .treben(try GameSession(game: game, context: context))
         case .colours: self = .colours(try GameSession(game: game, context: context))
+        case .showdown: self = .showdown(try GameSession(game: game, context: context))
         case .drill: self = .drill(try GameSession(game: game, context: context))
         case .checkoutTrainer: self = .checkoutTrainer(try GameSession(game: game, context: context))
         case .scoringDrill: self = .scoringDrill(try GameSession(game: game, context: context))

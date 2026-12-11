@@ -171,12 +171,21 @@ You are building a personal iOS darts scoring app in this folder. Read this enti
 
 ### 6.8 Random
 - The "Random" row of New Game. The setup has the players and a difficulty: Easy, Normal or Hard.
-- Start draws one of X01, Cricket, Shanghai, Klockan, Treben and Colours, with equal chances (Treben only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
+- Start draws one of X01, Cricket, Shanghai, Klockan, Treben, Colours and Showdown, with equal chances (Treben only with 2 players or more). A sheet shows the drawn game with "Play" and "Draw Again".
 - The settings of each difficulty:
   - X01: Easy 301 Straight Out, Normal 501 Double Out, Hard 501 Double In and Double Out. One leg.
   - Cricket: Easy and Normal standard, Hard cut-throat.
   - Shanghai: 7, 10 or 20 rounds. Klockan: Skip, Standard or Doubles only. Treben: standard. Colours: 5, 10 or 20 rounds.
+  - Showdown: standard (all difficulties).
 - The game is a normal game of the drawn mode. Nothing else is stored.
+
+### 6.9 Showdown (Around the Board: Showdown)
+- 1 to 8 players. Mode ID `showdown`. The setup has no options.
+- The Klockan race: hit 1 to 20 in sequence, then Bull. The outer bull (25) and the bull (50) both finish.
+- Each round has a twist for all players: Standard, Skip, Doubles only or Triples only (the Klockan variants). The twists come from a seed in the configuration (`ShowdownConfig.twist(round:)`), so that a replay gives the same twists. Start and Rematch make a new random seed.
+- The other rules are the Klockan rules: equal turns, players who finish in the same round share the place (listed by darts used), play on for places.
+- The game screen shows the twist of the round above the pad.
+- Statistics: average darts to finish, best (fewest darts), target hit %, win %. A dart in a Doubles only or Triples only round has a known target ring.
 
 ---
 

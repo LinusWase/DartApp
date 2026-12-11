@@ -106,6 +106,7 @@ struct PlayView: View {
                 case .mode(.klockan): KlockanSetupView { start(KlockanState.self, $0, $1, as: ActiveGame.klockan) }
                 case .mode(.treben): TrebenSetupView { start(TrebenState.self, $0, $1, as: ActiveGame.treben) }
                 case .mode(.colours): ColoursSetupView { start(ColoursState.self, $0, $1, as: ActiveGame.colours) }
+                case .mode(.showdown): ShowdownSetupView { start(ShowdownState.self, $0, $1, as: ActiveGame.showdown) }
                 case .random: RandomGameSetupView(onStart: start)
                 case .mode(.drill), .training(.daily):
                     DailyChallengeSetupView { start(DrillState.self, $0, [$1], as: ActiveGame.drill) }
@@ -173,6 +174,7 @@ struct PlayView: View {
         case .klockan(let config): start(KlockanState.self, config, playerIDs, as: ActiveGame.klockan)
         case .treben(let config): start(TrebenState.self, config, playerIDs, as: ActiveGame.treben)
         case .colours(let config): start(ColoursState.self, config, playerIDs, as: ActiveGame.colours)
+        case .showdown(let config): start(ShowdownState.self, config, playerIDs, as: ActiveGame.showdown)
         }
     }
 
